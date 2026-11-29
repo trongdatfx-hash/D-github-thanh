@@ -6,14 +6,14 @@ export function oiBodyWidth(spacing){
   return spacing*(.72+.18*emphasis);
 }
 export function oiBodyContrast(color,kind){
-  if(kind==='up-oi-increase')return {body:'#66ccff',border:null};
-  if(kind==='down-oi-increase')return {body:'#ffffff',border:null};
-  if(kind==='up-oi-decrease')return {body:'#66ccff',border:'#fff3bf'};
-  if(kind==='down-oi-decrease')return {body:'#ffffff',border:'#fff3bf'};
+  if(kind==='up-oi-increase')return {body:'#1243be',border:null};
+  if(kind==='down-oi-increase')return {body:'#9333ea',border:null};
+  if(kind==='up-oi-decrease')return {body:'#1351ee',border:'#fff3bf'};
+  if(kind==='down-oi-decrease')return {body:'#a855f7',border:'#fff3bf'};
   const hex=/^#([0-9a-f]{6})$/i.exec(color??'');
   const [r,g,b]=hex?[0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16)):[0,0,0];
   // Follow the existing candle's UP/DOWN/WAIT tone, including H1/H4 colors.
-  const body=g>r&&g>b?'#1351ee':r>g&&r>b?'#8b5cf6':'#788391';
+  const body=g>r&&g>b?'#1351ee':r>g&&r>b?'#a855f7':'#788391';
   return {body,border:'#fff3bf'};
 }
 export class OiBoldCandles {
