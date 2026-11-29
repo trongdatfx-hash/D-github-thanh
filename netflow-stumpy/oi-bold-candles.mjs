@@ -6,10 +6,10 @@ export function oiBodyWidth(spacing){
   return spacing*(.72+.18*emphasis);
 }
 export function oiBodyContrast(color,kind){
-  if(kind==='up-oi-increase')return {body:'#1243be',border:null};
-  if(kind==='down-oi-increase')return {body:'#9333ea',border:null};
-  if(kind==='up-oi-decrease')return {body:'#1351ee',border:'#fff3bf'};
-  if(kind==='down-oi-decrease')return {body:'#a855f7',border:'#fff3bf'};
+  if(kind==='up-oi-increase')return {body:'#1243be',border:'#ffffff'};
+  if(kind==='down-oi-increase')return {body:'#9333ea',border:'#ffffff'};
+  if(kind==='up-oi-decrease')return {body:'#1351ee',border:'#ffb020'};
+  if(kind==='down-oi-decrease')return {body:'#a855f7',border:'#ffb020'};
   const hex=/^#([0-9a-f]{6})$/i.exec(color??'');
   const [r,g,b]=hex?[0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16)):[0,0,0];
   // Follow the existing candle's UP/DOWN/WAIT tone, including H1/H4 colors.
@@ -40,7 +40,7 @@ export class OiBoldCandles {
         context.fillStyle=palette.body;context.fillRect(left,top,w,h);
         // Draw inside the body bounds to preserve the original OHLC height.
         if(palette.border&&w>=3*rx&&h>=3*ry){
-          const edge=Math.max(1,Math.min(rx,ry));context.strokeStyle=palette.border;context.lineWidth=edge;
+          const edge=Math.max(1,Math.min(2*rx,2*ry,w/3,h/3));context.strokeStyle=palette.border;context.lineWidth=edge;
           context.strokeRect(left+edge/2,top+edge/2,w-edge,h-edge);
         }
       }
