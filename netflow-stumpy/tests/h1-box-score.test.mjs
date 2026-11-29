@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {h1ScoreBars,lockedH1Blocks,scoreableH1Blocks,randomWalkBounds,scoreH1Box,H1ScoreLedger,scoreTitle,H1_SCORE_VERSION,SCORE_STEP as S,HOUR} from '../h1-box-score.mjs';
 const start=1793959200000;
+
+test('72-slot histogram includes preview while retaining the generic 36-slot default',()=>{
+ const f=fixture(),states=new Map();for(let i=1;i<=110;i++){const t=start-i*HOUR;states.set(t,{blockStart:t,blockEnd:t+HOUR-1,preview:false,direction:1,t});}
+ states.set(start,{...f.block,preview:true,t:start+3*S});
+ const slots=scoreableH1Blocks(states,f.input.bars,start+3*S,Infinity,72);
+ assert.equal(slots.length,72);assert.equal(slots[0].blockStart,start-71*HOUR);assert.equal(slots.at(-1).preview,true);
+ assert.equal(scoreableH1Blocks(states,f.input.bars,start+3*S).length,36);
+ const past=scoreableH1Blocks(states,f.input.bars,start+3*S,start-10*HOUR,72);
+ assert.equal(past.length,72);assert.ok(past.every(b=>b.blockEnd<=start-10*HOUR));
+});
 test('bounded score window preserves full-history score including gaps and three-bar preview',()=>{
  for(const direction of [-1,1]){
   const f=fixture(direction),older=Array.from({length:20000},(_,i)=>({...f.prior[0],t:f.prior[0].t-(20000-i)*S}));f.input.bars=[...older,...f.input.bars];

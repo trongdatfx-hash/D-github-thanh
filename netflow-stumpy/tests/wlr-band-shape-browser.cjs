@@ -34,6 +34,8 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   assert.equal(await page.locator('#spy-adaptive-mode, #spy-adaptive-toggle, #spy-adaptive-wedge-toggle').count(),0);
   assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),true);
   assert.equal(await page.locator('#chart').getAttribute('data-spy-body-divergence-source'),'SPY_BODY_FIXED_EWMA');
+  await page.waitForFunction(()=>document.querySelector('#h1-score-histogram')?.dataset.selected==='72');
+  assert.match(await page.locator('.h1-score-heading').textContent(),/^72 H1/);
   await page.locator('#fullscreen').click();
   await page.locator('#chart-settings > summary').click();
   await page.locator('#wlr-band-shape').selectOption('zigzag');
@@ -58,6 +60,6 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:path.join(root,'wlr-band-shape-mobile.png')});
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({browser:'headless',modes:3,saveReload:true,divergenceToggle:true,retiredNN:true,hideShow:true,mobile:true,pageErrors:errors}));
+  console.log(JSON.stringify({browser:'headless',modes:3,saveReload:true,divergenceToggle:true,retiredNN:true,h1Slots:72,hideShow:true,mobile:true,pageErrors:errors}));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
