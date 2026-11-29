@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-11-29T12:34:10.701Z",
+  "updatedAt": "2026-11-29T20:53:18.882Z",
   "events": [
     {
       "title": "OPEC-JMMC Meetings",
@@ -31,7 +31,7 @@
       "impact": "Low",
       "actual": "",
       "forecast": "2.0%",
-      "previous": "2.0%"
+      "previous": "2.2%"
     },
     {
       "title": "Retail Sales y/y",
@@ -41,7 +41,7 @@
       "impact": "Low",
       "actual": "",
       "forecast": "2.7%",
-      "previous": "2.4%"
+      "previous": "2.3%"
     },
     {
       "title": "MI Inflation Gauge m/m",
@@ -221,7 +221,7 @@
       "impact": "Low",
       "actual": "",
       "forecast": "-0.2%",
-      "previous": "1.0%"
+      "previous": "0.9%"
     },
     {
       "title": "GDP m/m",
@@ -461,7 +461,7 @@
       "impact": "Medium",
       "actual": "",
       "forecast": "2.6%",
-      "previous": "2.6%"
+      "previous": "2.5%"
     },
     {
       "title": "CPI Flash Estimate y/y",
@@ -771,7 +771,7 @@
       "impact": "Low",
       "actual": "",
       "forecast": "",
-      "previous": "2.77"
+      "previous": "2.77|3.2"
     },
     {
       "title": "Spanish Services PMI",
@@ -1041,7 +1041,7 @@
       "impact": "Medium",
       "actual": "",
       "forecast": "53.1",
-      "previous": "51.5"
+      "previous": "51.0"
     },
     {
       "title": "Prelim UoM Inflation Expectations",
@@ -1051,7 +1051,7 @@
       "impact": "Medium",
       "actual": "",
       "forecast": "",
-      "previous": "3.7%"
+      "previous": "4.3%"
     },
     {
       "title": "German Buba President Nagel Speaks",
