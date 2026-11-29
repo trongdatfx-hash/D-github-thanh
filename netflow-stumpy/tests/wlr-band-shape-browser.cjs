@@ -55,11 +55,15 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   assert.equal(await page.locator('#chart').getAttribute('data-wlr-band-locked-segments'),'0');
   await page.locator('#wlr-band-shape').selectOption('segments');
   await page.locator('#price-bands').uncheck();await page.locator('#price-bands').check();
+  const divergenceCount=Number(await page.locator('#chart').getAttribute('data-spy-body-divergences'));
+  assert.ok(divergenceCount>0);
+  await page.locator('#spy-volume-body-toggle').uncheck();
+  assert.equal(Number(await page.locator('#chart').getAttribute('data-spy-body-divergences')),divergenceCount);
   await page.locator('#chart-settings > summary').click();
   await page.locator('#fullscreen').click();
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:path.join(root,'wlr-band-shape-mobile.png')});
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({browser:'headless',modes:3,saveReload:true,divergenceToggle:true,retiredNN:true,h1Slots:72,hideShow:true,mobile:true,pageErrors:errors}));
+  console.log(JSON.stringify({browser:'headless',modes:3,saveReload:true,divergenceToggle:true,bodyHiddenDivergence:true,retiredNN:true,h1Slots:72,hideShow:true,mobile:true,pageErrors:errors}));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

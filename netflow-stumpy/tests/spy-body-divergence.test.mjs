@@ -51,17 +51,22 @@ test('UI draws matched lines in the two native panes, toggles and restores',()=>
   try{
     const pricePrimitives=[],bodyPrimitives=[],host=new Element();let renders=0;
     const price={attachPrimitive:p=>pricePrimitives.push(p),priceToCoordinate:v=>v};
-    const bodySeries={attachPrimitive:p=>bodyPrimitives.push(p),priceToCoordinate:v=>v*100};
-    const ui=mountSpyBodyDivergence({chart:{timeScale:()=>({timeToCoordinate:t=>(t-start/1000)/900})},price,bodySeries,controls:new Element(),actions:new Element(),host,requestRender:()=>renders++});
+    let visible,anchorData,anchorOptions;
+    const bodySeries={attachPrimitive:p=>bodyPrimitives.push(p),priceToCoordinate:v=>v*100,applyOptions:o=>visible=o.visible};
+    const chart={timeScale:()=>({timeToCoordinate:t=>(t-start/1000)/900}),addSeries:(_type,options,pane)=>{assert.equal(pane,1);anchorOptions=options;return bodySeries;}};
+    const ui=mountSpyBodyDivergence({chart,L:{LineSeries:'line'},price,writeSeries:(_name,_series,data)=>anchorData=data,controls:new Element(),actions:new Element(),host,requestRender:()=>renders++});
     const {bars,body}=fixture(),context={bars,bodyRows:body,now:Infinity,symbol:'SPYUSDT',interval:'15m',bodyVisible:true};
     ui.update(context);assert.equal(host.dataset.spyBodyDivergences,'1');
     function paint(primitive){const strokes=[],ctx={beginPath(){},rect(){},clip(){},setLineDash(){},moveTo(x,y){strokes.push([x,y]);},lineTo(x,y){strokes.push([x,y]);},stroke(){},arc(){},fill(){}};primitive.paint({context:ctx,mediaSize:{width:100,height:1000}});return strokes;}
     assert.deepEqual(paint(pricePrimitives[0]),[[20,105],[40,107]]);
     assert.deepEqual(paint(bodyPrimitives[0]),[[20,70],[40,30]]);
+    assert.equal(anchorOptions.lineVisible,false);assert.equal(visible,true);assert.equal(anchorData.length,body.length);
     ui.button.onclick();ui.update(context);assert.equal(renders,1);assert.equal(host.dataset.spyBodyDivergences,'0');assert.deepEqual(paint(pricePrimitives[0]),[]);
     restoreSetupControls({'spy-body-divergence-toggle':true},['spy-body-divergence-toggle'],()=>ui.input);
     ui.update(context);assert.equal(host.dataset.spyBodyDivergences,'1');
     ui.update({...context,symbol:'QQQUSDT'});assert.equal(host.dataset.spyBodyDivergences,'0');
-    ui.update({...context,bodyVisible:false});assert.equal(host.dataset.spyBodyDivergences,'0');
+    ui.update({...context,bodyVisible:false});assert.equal(host.dataset.spyBodyDivergences,'1');
+    assert.equal(visible,true);assert.deepEqual(paint(pricePrimitives[0]),[[20,105],[40,107]]);assert.deepEqual(paint(bodyPrimitives[0]),[[20,70],[40,30]]);
+    ui.button.onclick();ui.update({...context,bodyVisible:false});assert.equal(visible,false);assert.deepEqual(anchorData,[]);
   }finally{globalThis.document=originalDocument;}
 });
