@@ -1,3 +1,6 @@
+import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261129-band-shape1';
+import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261129-band-shape1';
+let wlrBandShapeControl;
 import {mountSpyAdaptive} from './spy-adaptive-ui.mjs?v=20261129-wedge-nn1';
 let spyAdaptiveLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
@@ -390,6 +393,9 @@ function init(){
   if(!L){status('Không tải được thư viện chart cục bộ. Kiểm tra network hoặc tải lại trang.',true);return false;}
   const controls=document.querySelector('.toggles'),card=document.querySelector('.chart-card');
   mountChartSettings(controls,card);
+  let bandStorage=null;try{bandStorage=globalThis.localStorage;}catch{}
+  wlrBandShapeControl=mountWlrBandShape({document,storage:bandStorage,onChange:()=>updateAbaBandColors()});
+  SETUP_CONTROL_IDS.push('wlr-band-shape');
   chart=L.createChart($('chart'),{autoSize:true,layout:{background:{type:'solid',color:'#0e1726'},textColor:'#91a5bd',fontSize:12,attributionLogo:true},grid:{vertLines:{color:'#1a283a'},horzLines:{color:'#1a283a'}},crosshair:{mode:L.CrosshairMode.Normal,doNotSnapToHiddenSeriesIndices:true,vertLine:{visible:true,labelVisible:true},horzLine:{visible:true,labelVisible:true}},timeScale:{timeVisible:true,secondsVisible:false,rightOffsetPixels:96,barSpacing:6,minBarSpacing:.5,lockVisibleTimeRangeOnResize:true},rightPriceScale:{autoScale:true,minimumWidth:64,tickMarkDensity:2.5},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},kineticScroll:{touch:true,mouse:false},localization:{locale:'vi-VN',timeFormatter:t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}});
   applyResponsiveChartOptions();
   price=chart.addSeries(L.CandlestickSeries,{title:'',priceFormat:{type:'price',precision:1,minMove:.1},priceLineVisible:true,priceLineColor:'#36ddbd',priceLineWidth:1,priceLineStyle:L.LineStyle.Dashed,lastValueVisible:true,borderVisible:false},0);
@@ -418,6 +424,7 @@ function init(){
   h1OiMarkerLayer={root:markerLayer,detail:markerDetail,status:markerStatus,signature:''};
   series.priceMid=chart.addCustomSeries(new VariableWidthLineSeries,{color:'#8794a5',baseLineVisible:false,priceLineVisible:false,lastValueVisible:false,title:''},0);
   for(const key of ['priceUpper','priceLower'])series[key]=chart.addSeries(L.LineSeries,{color:'#4aa3ff',lineWidth:2,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,title:''},0);
+  for(const key of ['priceUpperPreview','priceLowerPreview'])series[key]=chart.addSeries(L.LineSeries,{color:'#4aa3ff',lineWidth:2,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,title:''},0);
   for(const [key,color,width,style,last,title] of [
     ['pivotResistanceMid','#ffb454',1,L.LineStyle.Solid,true,'KC'],
     ['pivotSupportMid','#5bc8ff',1,L.LineStyle.Solid,true,'HT']
@@ -567,7 +574,17 @@ function updateAbaBandColors(){
  const channels=enabled?(causalChannelState.trends??[]).filter(c=>!c.provisional):[],result=causalChannelAba({channels,bands,now:cache?.serverTime??0});
  abaBandPhaseMap=result.phases;
  $('aba-band-history').disabled=!abaBandPhaseMap.size;
- for(const [name,field] of [['priceUpper','upper'],['priceLower','lower']])writeSeries(name,series[name],bands.map(r=>Number.isFinite(r[field])?{time:r.t/1000,value:r[field],color:wlrBandColor(field,r.slope,enabled&&!result.phases.has(r.t))}:{time:r.t/1000}),[$('symbol').value,$('interval').value,enabled,$('wlr-soft-colors').checked].join('|'));
+ const mode=$('wlr-band-shape')?.value??'original',step=STEPS[$('interval').value];
+ const shaped=shapeWlrBands(bands,{mode,step,now:cache?.serverTime??Date.now()+serverOffsetMs,atrByTime:priorBandAtr(rows[$('symbol').value]??[],step)});
+ const context=[$('symbol').value,$('interval').value,enabled,$('wlr-soft-colors').checked,mode].join('|');
+ for(const [name,field] of [['priceUpper','upper'],['priceLower','lower']]){
+   const color=r=>wlrBandColor(field,r.slope,enabled&&!result.phases.has(r.t));
+   setOptions(series[name],{visible:$('price-bands').checked,lineStyle:mode==='original'?L.LineStyle.Dashed:L.LineStyle.Solid});
+   writeSeries(name,series[name],wlrBandPlotData(shaped.rows,field,{step,color}),context);
+   setOptions(series[name+'Preview'],{visible:$('price-bands').checked&&mode!=='original'});
+   writeSeries(name+'Preview',series[name+'Preview'],wlrBandPlotData(shaped.rows,field,{step,color,preview:true}),context);
+ }
+ $('chart').dataset.wlrBandShape=mode;$('chart').dataset.wlrBandLockedSegments=String(shaped.segments.length);
  $('chart').dataset.causalA1Count=String(result.channelCount);
  $('aba-band-color-status').textContent=!on?'Đã tắt màu biên theo kênh causal.':!supported?'Biên theo kênh causal hỗ trợ SPY M15.':`Biên theo kênh trend causal · ${result.channelCount} kênh. Hộp sức mạnh ghi loại hộp thay nhãn A1.`;
 }
@@ -1074,6 +1091,7 @@ function toggle(){
   $('geometry-overlay').style.display=$('causal-trend-channel').checked||$('geometry-pivots').checked?'block':'none';scheduleGeometryOverlay();updateH1TrendAgeReadout();
   setOptions(series.alignment,{visible:$('alignment').checked});
   for(const key of ['priceMid','priceUpper','priceLower'])setOptions(series[key],{visible:$('price-bands').checked});
+  for(const key of ['priceUpperPreview','priceLowerPreview'])setOptions(series[key],{visible:$('price-bands').checked&&$('wlr-band-shape')?.value!=='original'});
   updatePivotZones();
   updateFixedPaneReadouts();
   setOptions(marks,{visible:$('markers').checked});
@@ -1234,6 +1252,7 @@ if(init()){
   gexLayer=mountGex({chart,price,context:()=>({symbol:$('symbol').value,anchor:cvdAnchorTime,bars:rows[$('symbol').value]??[],step:STEPS[$('interval').value],now:Date.now()+serverOffsetMs})});
   SETUP_CONTROL_IDS.push(...TPO_CONTROL_IDS);
   restoreSavedSetup();syncChartFrameButtons();
+  wlrBandShapeControl.restore(readChartSetup());
   // Restore the C histogram once for setups saved before the taker plot cleanup.
   // Subsequent user choices remain under the normal Save setup control.
   try{
