@@ -34,3 +34,21 @@ export function restoreSetupControls(saved,ids,lookup){
     }
   }
 }
+
+function normalizePaneHeightRatios(value,count){
+  if(!Array.isArray(value)||value.length!==count||!count||value.some(ratio=>typeof ratio!=='number'||!Number.isFinite(ratio)||ratio<=0))return null;
+  const total=value.reduce((sum,ratio)=>sum+ratio,0);
+  return Number.isFinite(total)&&total>0?value.map(ratio=>ratio/total):null;
+}
+export function capturePaneHeightRatios(chart){
+  const panes=chart.panes();
+  // Capture the visible split after dragging, independent of viewport pixels.
+  return normalizePaneHeightRatios(panes.map(pane=>pane.getHeight()),panes.length)
+    ??normalizePaneHeightRatios(panes.map(pane=>pane.getStretchFactor()),panes.length);
+}
+export function restorePaneHeightRatios(chart,ratios){
+  const panes=chart.panes(),normalized=normalizePaneHeightRatios(ratios,panes.length);
+  if(!normalized)return false;
+  panes.forEach((pane,index)=>pane.setStretchFactor(normalized[index]));
+  return true;
+}
