@@ -6,9 +6,9 @@ export function oiBodyWidth(spacing){
   return spacing*(.72+.18*emphasis);
 }
 export function oiBodyContrast(color,kind){
-  if(kind==='up-oi-increase')return {body:'#1243be',border:'#ffffff'};
-  if(kind==='down-oi-increase')return {body:'#9333ea',border:'#ffffff'};
-  if(kind==='up-oi-decrease')return {body:'#1351ee',border:'#ffb020'};
+  if(kind==='up-oi-increase')return {body:'#1243be',border:null};
+  if(kind==='down-oi-increase')return {body:'#9333ea',border:null};
+  if(kind==='up-oi-decrease')return {body:'#1351ee',border:'#5eeaff'};
   if(kind==='down-oi-decrease')return {body:'#a855f7',border:'#ffb020'};
   const hex=/^#([0-9a-f]{6})$/i.exec(color??'');
   const [r,g,b]=hex?[0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16)):[0,0,0];

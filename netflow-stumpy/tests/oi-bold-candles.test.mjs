@@ -15,18 +15,18 @@ test('body uses original OHLC and state palette, with no wick or autoscale chang
   primitive.setData([]);primitive.draw({useBitmapCoordinateSpace(){throw Error('disabled must not paint');}});
   primitive.detached();assert.equal(primitive.series,null);
 });
-test('downward OI expansion uses vivid purple and a visible white outline',()=>{
+test('downward OI expansion uses vivid purple with no outline',()=>{
   const primitive=new OiBoldCandles(),fills=[];let borders=0;
   primitive.attached({chart:{timeScale:()=>({options:()=>({barSpacing:10}),timeToCoordinate:()=>20})},series:{priceToCoordinate:p=>100-p},requestUpdate(){}});
   primitive.setData([{time:1,open:60,close:40,color:'#18d6a3',oiKind:'down-oi-increase'}]);
   const context={save(){},restore(){},fillRect(){fills.push(this.fillStyle);},strokeRect(){borders++;}};
   primitive.draw({useBitmapCoordinateSpace:fn=>fn({context,horizontalPixelRatio:1,verticalPixelRatio:1,bitmapSize:{width:200,height:200}})});
-  assert.deepEqual(fills,['#9333ea']);assert.equal(borders,1);
+  assert.deepEqual(fills,['#9333ea']);assert.equal(borders,0);
   assert.equal(oiBodyContrast('#18d6a3','same-sign').border,'#fff3bf');
 });
-test('white borders mark increasing OI; amber borders mark decreasing OI on both sides',()=>{
-  assert.deepEqual(oiBodyContrast('#ff4d70','up-oi-increase'),{body:'#1243be',border:'#ffffff'});
-  assert.deepEqual(oiBodyContrast('#18d6a3','down-oi-increase'),{body:'#9333ea',border:'#ffffff'});
-  assert.deepEqual(oiBodyContrast('#788391','up-oi-decrease'),{body:'#1351ee',border:'#ffb020'});
+test('increasing OI has no border; decreasing OI uses cyan for up and amber for down',()=>{
+  assert.deepEqual(oiBodyContrast('#ff4d70','up-oi-increase'),{body:'#1243be',border:null});
+  assert.deepEqual(oiBodyContrast('#18d6a3','down-oi-increase'),{body:'#9333ea',border:null});
+  assert.deepEqual(oiBodyContrast('#788391','up-oi-decrease'),{body:'#1351ee',border:'#5eeaff'});
   assert.deepEqual(oiBodyContrast('#788391','down-oi-decrease'),{body:'#a855f7',border:'#ffb020'});
 });

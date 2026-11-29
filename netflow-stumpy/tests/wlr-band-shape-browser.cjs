@@ -36,8 +36,8 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   assert.equal(await page.locator('#chart').getAttribute('data-price-chart-style'),'CANDLES');
   await page.waitForFunction(()=>document.querySelector('#chart').dataset.slBreakReplay==='ready',null,{timeout:45000});
   assert.ok(Number(await page.locator('#chart').getAttribute('data-sl-broken-markers'))<=2);
-  const palette=await page.evaluate(async()=>{const {oiBodyContrast}=await import('/netflow-stumpy/oi-bold-candles.mjs?v=20261129-oi-border1');return ['up-oi-increase','down-oi-increase','up-oi-decrease','down-oi-decrease'].map(kind=>oiBodyContrast('',kind));});
-  assert.deepEqual(palette,[{body:'#1243be',border:'#ffffff'},{body:'#9333ea',border:'#ffffff'},{body:'#1351ee',border:'#ffb020'},{body:'#a855f7',border:'#ffb020'}]);
+  const palette=await page.evaluate(async()=>{const {oiBodyContrast}=await import('/netflow-stumpy/oi-bold-candles.mjs?v=20261129-oi-border2');return ['up-oi-increase','down-oi-increase','up-oi-decrease','down-oi-decrease'].map(kind=>oiBodyContrast('',kind));});
+  assert.deepEqual(palette,[{body:'#1243be',border:null},{body:'#9333ea',border:null},{body:'#1351ee',border:'#5eeaff'},{body:'#a855f7',border:'#ffb020'}]);
   assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),true);
   assert.equal(await page.locator('#chart').getAttribute('data-spy-body-divergence-source'),'SPY_BODY_FIXED_EWMA');
   await page.waitForFunction(()=>document.querySelector('#h1-score-histogram')?.dataset.selected==='72');
