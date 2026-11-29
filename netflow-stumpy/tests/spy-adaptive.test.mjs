@@ -68,10 +68,10 @@ test('comparison toggle draws in pane 1, handles unsupported symbols and live la
  const chart={addSeries:(_type,_options,index)=>{pane=index;return line;}};
  const ui=mount({chart,L:{BaselineSeries:'baseline',LineStyle:{Dashed:2}},controls:fakeElement('div'),actions:fakeElement('div'),writeSeries:(...args)=>writes.push(args),requestRender:()=>renders++});
  ui.update({bars,qqq,baseRows:bodyStrengthRows(bars),symbol:'SPYUSDT',interval:'15m',now:bars.at(-1).t+1000});
- assert.equal(pane,1);assert.match(ui.status.textContent,/NN th?.*t?m/);assert.ok(writes.at(-1)[2].some(r=>Number.isFinite(r.value)));
+ assert.equal(pane,1);assert.match(ui.status.textContent,/NN thử.*tạm/);assert.ok(writes.at(-1)[2].some(r=>Number.isFinite(r.value)));
  ui.button.onclick();assert.equal(ui.input.checked,false);assert.equal(renders,1);
  ui.update({symbol:'SPYUSDT',interval:'15m'});assert.equal(options.at(-1).visible,false);assert.equal(writes.at(-1)[2].length,0);
- ui.input.checked=true;ui.update({symbol:'QQQUSDT',interval:'15m'});assert.match(ui.status.textContent,/ch? SPY M15/);assert.equal(options.at(-1).visible,false);
+ ui.input.checked=true;ui.update({symbol:'QQQUSDT',interval:'15m'});assert.match(ui.status.textContent,/chỉ SPY M15/);assert.equal(options.at(-1).visible,false);
 });
 
 test('saved setup captures the adaptive toggle without changing existing original consumers',()=>{

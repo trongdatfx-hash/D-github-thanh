@@ -1,0 +1,31 @@
+{
+  "before": {
+    "exitCode": 1,
+    "failures": [
+      "main restores cache without setting LIVE and removes it on archive mismatch",
+      "studies worker core supports matrix mode and restores classic selection when disabled",
+      "main/worker no longer calculate or display the retired age predictor",
+      "M15 status renders closed group, opens details and hides on other charts"
+    ],
+    "counts": [
+      "# tests 85",
+      "# pass 81",
+      "# fail 4"
+    ]
+  },
+  "after": {
+    "exitCode": 1,
+    "failures": [
+      "main restores cache without setting LIVE and removes it on archive mismatch",
+      "studies worker core supports matrix mode and restores classic selection when disabled",
+      "main/worker no longer calculate or display the retired age predictor",
+      "M15 status renders closed group, opens details and hides on other charts"
+    ],
+    "counts": [
+      "# tests 85",
+      "# pass 81",
+      "# fail 4"
+    ]
+  },
+  "sameFailures": true
+}
