@@ -1,0 +1,117 @@
+{
+  "model": {
+    "seed": 1729,
+    "trainSamples": 5548,
+    "validationSamples": 1147,
+    "selectedEpoch": 100,
+    "horizonBars": 4,
+    "labelAtrThreshold": 0.5,
+    "method": "soft-label expert distillation; tanh MLP 21-16-9",
+    "inputs": "SPY OHLCV, taker quote flow, QQQ quote flow; OI excluded (no aligned archive)",
+    "liveValidated": false,
+    "profitabilityValidated": false
+  },
+  "history": [
+    {
+      "epoch": 5,
+      "trainCE": 2.15914404873835,
+      "validationCE": 2.176627194090882
+    },
+    {
+      "epoch": 10,
+      "trainCE": 2.1582789676048075,
+      "validationCE": 2.1757636864349945
+    },
+    {
+      "epoch": 15,
+      "trainCE": 2.157095237884337,
+      "validationCE": 2.1750672976896794
+    },
+    {
+      "epoch": 20,
+      "trainCE": 2.153981106369099,
+      "validationCE": 2.1713700581071262
+    },
+    {
+      "epoch": 25,
+      "trainCE": 2.1474253081714285,
+      "validationCE": 2.1655689193245258
+    },
+    {
+      "epoch": 30,
+      "trainCE": 2.1399807447709365,
+      "validationCE": 2.158289129197682
+    },
+    {
+      "epoch": 35,
+      "trainCE": 2.1350292591525406,
+      "validationCE": 2.1539425102171355
+    },
+    {
+      "epoch": 40,
+      "trainCE": 2.131464087376277,
+      "validationCE": 2.1505878684570896
+    },
+    {
+      "epoch": 45,
+      "trainCE": 2.127175983107501,
+      "validationCE": 2.146038140785322
+    },
+    {
+      "epoch": 50,
+      "trainCE": 2.1231372566544184,
+      "validationCE": 2.14237014953382
+    },
+    {
+      "epoch": 55,
+      "trainCE": 2.120446168427035,
+      "validationCE": 2.140061545103446
+    },
+    {
+      "epoch": 60,
+      "trainCE": 2.1186416607819334,
+      "validationCE": 2.1384467373688913
+    },
+    {
+      "epoch": 65,
+      "trainCE": 2.1172109220657913,
+      "validationCE": 2.137500069569092
+    },
+    {
+      "epoch": 70,
+      "trainCE": 2.1161233205210945,
+      "validationCE": 2.1378887072682913
+    },
+    {
+      "epoch": 75,
+      "trainCE": 2.115065929950407,
+      "validationCE": 2.1377019626317884
+    },
+    {
+      "epoch": 80,
+      "trainCE": 2.1137184905960016,
+      "validationCE": 2.1365431864678057
+    },
+    {
+      "epoch": 85,
+      "trainCE": 2.112757768030171,
+      "validationCE": 2.1358189159733367
+    },
+    {
+      "epoch": 90,
+      "trainCE": 2.112128205932743,
+      "validationCE": 2.1365012562155705
+    },
+    {
+      "epoch": 95,
+      "trainCE": 2.1105458785563274,
+      "validationCE": 2.1355264628221784
+    },
+    {
+      "epoch": 100,
+      "trainCE": 2.1095702623839334,
+      "validationCE": 2.134975156793797
+    }
+  ],
+  "datasetSha256": "db7ab71914c15dd51fa4e76fec970bc06549fc258f4c021dbc84314e302331a8"
+}
