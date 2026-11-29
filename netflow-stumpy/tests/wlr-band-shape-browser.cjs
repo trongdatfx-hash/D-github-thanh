@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
  const browser=await chromium.launch({headless:true,...(process.env.CI?{}:{channel:'msedge'})});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));
+  page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});
   await page.addInitScript(()=>{window.WebSocket=class{static CONNECTING=0;static OPEN=1;constructor(){this.readyState=0;}close(){this.readyState=3;}};});
   await page.route('http://wlr.test/**',route=>{
    const pathname=new URL(route.request().url()).pathname;
@@ -16,6 +16,7 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   });
   await page.route('https://fapi.binance.com/**',route=>{
    const u=new URL(route.request().url()),name=u.pathname;
+   if(name.endsWith('/exchangeInfo'))return route.fulfill({json:{symbols:read(path.join(root,'netflow-stumpy/symbol-validation.json'))}});
    if(name.endsWith('/time'))return route.fulfill({json:read(path.join(root,'netflow-ml/tests/fixtures/time.json'))});
    if(name.endsWith('/klines')){
     const symbol=u.searchParams.get('symbol');
@@ -27,7 +28,8 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
    return route.fulfill({json:[]});
   });
   await page.goto('http://wlr.test/');
-  await page.waitForFunction(()=>Number(document.querySelector('#chart').dataset.wlrBandLockedSegments)>5,null,{timeout:45000});
+  try{await page.waitForFunction(()=>Number(document.querySelector('#chart').dataset.wlrBandLockedSegments)>5,null,{timeout:45000});}
+  catch(e){console.error(await page.evaluate(()=>({url:location.href,status:document.querySelector('#status')?.textContent,chart:document.querySelector('#chart')?.dataset,body:document.body.innerText.slice(-2500)})));throw e;}
   assert.equal(await page.locator('#wlr-band-shape').inputValue(),'segments');
   assert.equal(await page.locator('#spy-adaptive-mode, #spy-adaptive-toggle, #spy-adaptive-wedge-toggle').count(),0);
   assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),true);
