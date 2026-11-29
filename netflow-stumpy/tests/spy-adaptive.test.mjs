@@ -78,10 +78,9 @@ test('comparison toggle draws in pane 1, handles unsupported symbols and live la
  ui.input.checked=true;ui.update({symbol:'QQQUSDT',interval:'15m'});assert.match(ui.status.textContent,/chỉ SPY M15/);assert.equal(options.at(-1).visible,false);
 });
 
-test('saved setup captures the adaptive toggle without changing existing original consumers',()=>{
+test('retired NN is absent from the app and original body consumers remain unchanged',()=>{
  const app=fs.readFileSync(new URL('../app.mjs',import.meta.url),'utf8');
- assert.match(app,/SETUP_CONTROL_IDS=\['spy-adaptive-toggle'/);
- assert.match(app,/'spy-adaptive-wedge-toggle'/);
- assert.match(app,/spyAdaptiveLayer\?\.update\(\{bars:cache\?\.SPYUSDT/);
+ assert.doesNotMatch(app,/mountSpyAdaptive|spyAdaptiveLayer|spy-adaptive-toggle|spy-adaptive-wedge-toggle/);
+ assert.match(app,/'spy-body-divergence-toggle'/);
  assert.match(app,/bodyRows:bodyVolumeRows/);assert.match(app,/spyVByTime:bodyVolumeByTime/);
 });

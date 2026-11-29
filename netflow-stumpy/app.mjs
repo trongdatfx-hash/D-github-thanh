@@ -1,8 +1,8 @@
-import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261129-band-shape1';
-import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261129-band-shape1';
+import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261129-body-div1';
+import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261129-body-div1';
 let wlrBandShapeControl;
-import {mountSpyAdaptive} from './spy-adaptive-ui.mjs?v=20261129-wedge-nn1';
-let spyAdaptiveLayer;
+import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261129-body-div1';
+let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
 import {mountGex} from './gex-ui.mjs?v=20261127-gex6';
@@ -111,7 +111,7 @@ const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol')
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 const oi8PivotLines={low:[],high:[]};
 const strengthOi8Enabled=()=>$('strength-oi8-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
-const SETUP_CONTROL_IDS=['spy-adaptive-toggle','spy-adaptive-wedge-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','oi8-phase-reset-toggle','oi8-pivot-toggle','strength-oi8-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','aba-band-colors','pivot-zones','phase-width','candle-agreement-color','candle-h1-box-color','cvd-spectrum-toggle','h1-oi-markers-toggle','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','causal-trend-channel','geometry-pivots','geometry-score','calendar-impact','calendar-currency','strength-box-toggle','strength-box-trigger','strength-box-back','strength-box-early','strength-box-shape','strength-box-composite','strength-box-composite-threshold'];
+const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','oi8-phase-reset-toggle','oi8-pivot-toggle','strength-oi8-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','aba-band-colors','pivot-zones','phase-width','candle-agreement-color','candle-h1-box-color','cvd-spectrum-toggle','h1-oi-markers-toggle','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','causal-trend-channel','geometry-pivots','geometry-score','calendar-impact','calendar-currency','strength-box-toggle','strength-box-trigger','strength-box-back','strength-box-early','strength-box-shape','strength-box-composite','strength-box-composite-threshold'];
 let statsMap=new Map(),candleColorMap=new Map(),candleClusterMap=new Map(),pivotZoneState={ready:false,reason:'history',support:null,resistance:null},pivotZoneKey='',inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
 let pendingSavedTimeRange=null,saveSetupTimer=null,strengthBoxLayer=null;
@@ -458,7 +458,7 @@ function init(){
   const h1LineReadout=document.createElement('div');h1LineReadout.id='h1-score-line-readout';h1LineReadout.className='pane-fixed-readout';h1LineReadout.hidden=true;h1LineReadout.style.display='none';$('chart').append(h1LineReadout);
   series.spyBodyVolume.createPriceLine({price:0,color:'#6f8299',lineWidth:1,lineStyle:L.LineStyle.Solid,axisLabelVisible:true,title:'0'});
   series.spyBodyVolume.priceScale().applyOptions({scaleMargins:{top:.08,bottom:.08}});
-  spyAdaptiveLayer=mountSpyAdaptive({chart,L,controls:document.querySelector('.toggles'),actions:document.querySelector('.chart-actions'),writeSeries,requestRender:()=>render(false)});
+  spyBodyDivergenceLayer=mountSpyBodyDivergence({chart,price,bodySeries:series.spyBodyVolume,controls:document.querySelector('.toggles'),actions:document.querySelector('.chart-actions'),host:$('chart'),requestRender:()=>render(false)});
   // Create the flow pane only after the body/OI pane exists.
   series.COMPOSITE=chart.addSeries(L.HistogramSeries,{priceScaleId:'taker-flow-strength-overlay',base:0,color:flowColors.COMPOSITE.up,title:'',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'custom',formatter:fmtK},autoscaleInfoProvider:symmetricAutoscale},2);
   series.COMPOSITE.priceScale().applyOptions({autoScale:true,scaleMargins:LOWER_PANE_SCALE_MARGINS});
@@ -944,7 +944,7 @@ function render(fit=false){
   $('chart').dataset.nfSmoothSource='SPY+QQQ_TAKER_QUOTE';$('chart').dataset.nfSmoothWindow=String(nfWindow);$('chart').dataset.nfSmoothMode=nfOn?'closed-bars-self-adaptive':'off';
   writeSeries('spyBodyVolume',series.spyBodyVolume,lineData(bodyVolumeRows,'adjusted'),seriesContext);
   setOptions(series.spyBodyVolume,{visible:!!spyBodyVolumeEnabled()});
-  spyAdaptiveLayer?.update({bars:cache?.SPYUSDT??[],qqq:cache?.QQQUSDT??[],baseRows:bodyVolumeRows,symbol:$('symbol').value,interval:$('interval').value,now:cache?.serverTime??0});
+  spyBodyDivergenceLayer?.update({bars:cache?.SPYUSDT??[],bodyRows:bodyVolumeRows,symbol:$('symbol').value,interval:$('interval').value,now:cache?.serverTime??Date.now(),bodyVisible:!!spyBodyVolumeEnabled()});
   const scoreLineEnabled=$('h1-score-line-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
   h1ScoreLineState=scoreLineEnabled?buildH1ScoreLine(h1ScoreRecords,{now:cache?.serverTime??Date.now()}):{points:[],preview:[],timeline:[],previewMeta:null};
   writeSeries('h1ScoreLine',series.h1ScoreLine,h1ScoreLineState.points,seriesContext+'|h1-score-direct');

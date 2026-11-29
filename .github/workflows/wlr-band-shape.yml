@@ -4,13 +4,15 @@ on:
     paths:
       - 'netflow-stumpy/wlr-band-shape*.mjs'
       - 'netflow-stumpy/tests/wlr-band-shape*'
+      - 'netflow-stumpy/spy-body-divergence*.mjs'
+      - 'netflow-stumpy/tests/spy-body-divergence*'
       - '.github/workflows/wlr-band-shape.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   band-display:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +20,7 @@ jobs:
         with:
           node-version: '22'
       - name: Causal geometry and unchanged indicator consumers
-        run: node --test netflow-stumpy/tests/wlr-band-shape.test.mjs netflow-stumpy/tests/chart-data-cache.test.mjs netflow-stumpy/tests/spy-adaptive.test.mjs netflow-stumpy/tests/spy-adaptive-wedge.test.mjs netflow-stumpy/tests/price-wedge.test.mjs
+        run: node --test netflow-stumpy/tests/wlr-band-shape.test.mjs netflow-stumpy/tests/chart-data-cache.test.mjs netflow-stumpy/tests/spy-body-divergence.test.mjs netflow-stumpy/tests/spy-adaptive.test.mjs netflow-stumpy/tests/spy-adaptive-wedge.test.mjs netflow-stumpy/tests/price-wedge.test.mjs
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - name: Modes, Save setup, reload and mobile layout

@@ -29,14 +29,20 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   await page.goto('http://wlr.test/');
   await page.waitForFunction(()=>Number(document.querySelector('#chart').dataset.wlrBandLockedSegments)>5,null,{timeout:45000});
   assert.equal(await page.locator('#wlr-band-shape').inputValue(),'segments');
+  assert.equal(await page.locator('#spy-adaptive-mode, #spy-adaptive-toggle, #spy-adaptive-wedge-toggle').count(),0);
+  assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),true);
+  assert.equal(await page.locator('#chart').getAttribute('data-spy-body-divergence-source'),'SPY_BODY_FIXED_EWMA');
   await page.locator('#chart-settings > summary').click();
   await page.locator('#wlr-band-shape').selectOption('zigzag');
   assert.equal(await page.locator('#chart').getAttribute('data-wlr-band-shape'),'zigzag');
+  await page.locator('#spy-body-divergence-mode').click();
   await page.locator('#chart-save').click();
   await page.waitForFunction(()=>document.querySelector('#chart-save').textContent.includes('%'));
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#chart').dataset.wlrBandShape==='zigzag');
   assert.equal(await page.locator('#wlr-band-shape').inputValue(),'zigzag');
+  assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),false);
+  await page.locator('#spy-body-divergence-mode').click();
   await page.locator('#chart-settings > summary').click();
   await page.locator('#wlr-band-shape').selectOption('original');
   assert.equal(await page.locator('#chart').getAttribute('data-wlr-band-locked-segments'),'0');
@@ -46,6 +52,6 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:path.join(root,'wlr-band-shape-mobile.png')});
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({browser:'Edge headless',modes:3,saveReload:true,hideShow:true,mobile:true,pageErrors:errors}));
+  console.log(JSON.stringify({browser:'headless',modes:3,saveReload:true,divergenceToggle:true,retiredNN:true,hideShow:true,mobile:true,pageErrors:errors}));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
