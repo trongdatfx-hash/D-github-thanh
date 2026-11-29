@@ -1,4 +1,5 @@
 import {analyze,calculateVolumeStrength,sessionAt} from './engine.mjs?v=20261118-wlr-band-slope';
+import {buildWedgeContexts,closedWedgeStates,adjustParametersForWedge} from './spy-adaptive-wedge.mjs?v=20261129-wedge-nn1';
 
 export const ADAPTIVE_VERSION='spy-body-adaptive-mlp-v1';
 export const STEP=900000,BASE_ALPHA=1-2**(-.5);
@@ -67,14 +68,18 @@ export function inferAdaptiveParameters(x,model){
 export function ruleParameters(feature){return {alpha:.15+.4*feature.efficiency,threshold:.12*(1-feature.efficiency)};}
 export function applyNeutralThreshold(value,threshold){return Number.isFinite(value)?Math.sign(value)*Math.max(0,Math.abs(value)-threshold):null;}
 
-export function adaptiveBodyStrength(bars,{model=null,qqq=[],baseRows=null,mode='neural',enforceCutoff=true}={}){
+export function adaptiveBodyStrength(bars,{model=null,qqq=[],baseRows=null,mode='neural',enforceCutoff=true,wedgeOptions=null,wedgeStates=null,now=(bars.at(-1)?.t??0)+STEP}={}){
  if(mode==='neural')validateAdaptiveModel(model);
  const features=buildAdaptiveFeatures(bars,{baseRows:baseRows??bodyStrengthRows(bars),qqq});
- const parameters=new Map(features.map(f=>[f.t,!f.ready?{alpha:BASE_ALPHA,threshold:0}:mode==='rule'?ruleParameters(f):inferAdaptiveParameters(f.x,model)]));
+ const contexts=wedgeOptions&&mode==='neural'?buildWedgeContexts(bars,{states:wedgeStates??closedWedgeStates(bars,{now}),breakoutBars:wedgeOptions.breakoutBars??4}):null;
+ const parameters=new Map(features.map((f,i)=>{
+  const base=!f.ready?{alpha:BASE_ALPHA,threshold:0}:mode==='rule'?ruleParameters(f):inferAdaptiveParameters(f.x,model);
+  return [f.t,f.ready&&contexts?adjustParametersForWedge(base,contexts[i],bars[i],wedgeOptions):base];
+ }));
  const strengths=bodyStrengthRows(bars,({t})=>parameters.get(t).alpha);
  return strengths.map((row,i)=>{
   const f=features[i],p=parameters.get(row.t),eligible=!enforceCutoff||mode!=='neural'||row.t>model.selectionThrough;
-  return {t:row.t,alpha:p.alpha,threshold:p.threshold,ready:f.ready&&eligible&&Number.isFinite(row.adjusted),
+  return {t:row.t,alpha:p.alpha,threshold:p.threshold,...(contexts?{wedgeMode:p.wedgeMode??'warmup',wedgeKnownAt:p.wedgeKnownAt??null,wedgeCompression:p.wedgeCompression??0}:{}),ready:f.ready&&eligible&&Number.isFinite(row.adjusted),
    value:f.ready&&eligible?applyNeutralThreshold(row.adjusted,p.threshold):null};
  });
 }

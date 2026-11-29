@@ -50,7 +50,7 @@ function candidate(bars,pivots,atr,end,floor,config){
 
 // Replay closed bars in chronological order. Rails are frozen when a wedge is
 // first recognized; future candles can extend it or close it, never refit it.
-export function detectPriceWedges(input,{step=900000,now=Date.now(),...options}={}){
+export function detectPriceWedges(input,{step=900000,now=Date.now(),onState=null,...options}={}){
   if(!Array.isArray(input)||!finite(step)||step<=0||!finite(now))return {patterns:[],current:null,closedBars:0};
   const config={...PRICE_WEDGE_DEFAULTS,...options,step},patterns=[];
   config.minBars=clamp(Math.trunc(config.minBars)||16,16,160);
@@ -67,22 +67,34 @@ export function detectPriceWedges(input,{step=900000,now=Date.now(),...options}=
   flush();
   for(let segmentIndex=0;segmentIndex<segments.length;segmentIndex++){
     const bars=segments[segmentIndex],atr=causalAtr(bars),pivots=confirmedPricePivots(bars,{atr,left:2,right:2,minProminenceAtr:.05});
+    // Emit immutable, as-known snapshots for indicators; drawing objects may
+    // continue to extend later. Snapshots become usable at the next bar open.
+    const notify=(p,bar,index,scale)=>{
+      if(typeof onState!=='function')return;
+      onState({t:bar.t,knownAt:bar.t+step,status:p?.status??'none',id:p?.id??null,
+        upper:p?valueAt(p.upper,index+1):null,lower:p?valueAt(p.lower,index+1):null,
+        upperSlope:p?.upper.slope??0,lowerSlope:p?.lower.slope??0,
+        width0:p?p.upperStart-p.lowerStart:null,atr:scale,
+        formedTime:p?.formedTime??null,direction:p?.breakout?.direction??0});
+    };
     let active=null,searchFloor=0;
     for(let end=0;end<bars.length;end++){
       const bar=bars[end],scale=atr[end];
       if(active){
         const u=valueAt(active.upper,end),l=valueAt(active.lower,end);
-        if(u-l<.4*scale||end-active.startIndex>=160){active.status='expired';active=null;searchFloor=end+1;continue;}
+        if(u-l<.4*scale||end-active.startIndex>=160){active.status='expired';notify(active,bar,end,scale);active=null;searchFloor=end+1;continue;}
         const direction=bar.c>u+config.breakAtr*scale?1:bar.c<l-config.breakAtr*scale?-1:0;
         if(direction){
           active.status=direction>0?'break-up':'break-down';active.breakout={t:bar.t,price:bar.c,direction,knownAt:bar.t+step};
+          notify(active,bar,end,scale);
           active=null;searchFloor=end+1;
-        }else{active.endIndex=end;active.endTime=bar.t;coordinates(active);}
+        }else{active.endIndex=end;active.endTime=bar.t;coordinates(active);notify(active,bar,end,scale);}
         continue;
       }
-      if(end-searchFloor+1<config.minBars)continue;
+      if(end-searchFloor+1<config.minBars){notify(null,bar,end,scale);continue;}
       const found=candidate(bars,pivots,atr,end,searchFloor,config);
       if(found){active=coordinates({...found,id:'wedge:'+found.startTime+':'+found.formedTime});patterns.push(active);}
+      notify(active,bar,end,scale);
     }
     if(active&&segmentIndex<segments.length-1)active.status='gap';
   }

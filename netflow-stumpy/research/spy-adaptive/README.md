@@ -5,6 +5,63 @@ trong pane SPY V và nút **SPY V thích nghi: BẬT/TẮT**. Nút Lưu setup l�
 chọn này cùng các lựa chọn hiện có. SPY V gốc, màu nến, H1, ΣΔOI, ΣTaker NF
 và TK V2 tiếp tục dùng nguồn EWMA cố định.
 
+## Bổ sung nêm giá ngày 29/11/2026
+
+Thêm lựa chọn **Nêm hỗ trợ NN** trong phần điều khiển chỉ báo, mặc định bật
+cho bản thử. Có thể tắt riêng để quay lại đúng NN v1; Lưu setup ghi nhớ cả
+hai lựa chọn NN và nêm. Nút vẽ Nêm trên chart không ảnh hưởng phép tính này.
+Đây là lớp hiệu chỉnh có giới hạn quanh đầu ra tham số của mạng đã học;
+không huấn luyện lại hoặc đổi 21 đặc trưng của mạng.
+
+- Dùng đúng bộ phát hiện nêm hiện tại: tối thiểu 16 nến đã đóng, hai đỉnh
+  và hai đáy xác nhận, luân phiên chạm biên, co hẹp và giá chủ yếu ở trong.
+- Biên nêm được cố định khi nhận diện. Một snapshot bất biến được ghi tại
+  mỗi lần nến đóng; chỉ dùng từ nến tiếp theo, không gán ngược trạng thái
+  cuối cùng của nêm vào đoạn tích lũy trước khi nhận diện.
+- Khi giá vẫn trong nêm: alpha giảm theo độ co hẹp (tối đa 15%), ngưỡng
+  trung tính tăng tối đa 0,04. Vị trí giá được chuẩn hóa theo hai biên nêm.
+- Khi giá xuyên biên ở nến live: chỉ là dò biên, chưa tăng tốc theo phá vỡ.
+- Sau khi giá đóng vượt biên trên/dưới hơn 0,25 ATR: trong tối đa 4 nến sau,
+  chỉ tăng alpha nếu thân nến và Taker NF hiện tại cùng hướng phá và NF/quote
+  volume ít nhất 5%. Tăng tối đa 65% khoảng cách tới alpha 0,55; hiệu lực
+  giảm dần theo tuổi phá vỡ. Ngưỡng giảm tương ứng.
+- Không ép dấu SPY V, không thêm lệnh giao dịch, không suy ra gom mua hay
+  phân phối từ hình nêm. Alpha luôn trong 0,15–0,55; ngưỡng trong 0–0,12.
+- Sau gap: bỏ trạng thái phá cũ. Không có nêm thì dùng tham số NN ban đầu;
+  ảnh hưởng của EWMA sau khi nêm kết thúc vẫn có thể kéo dài một số nến.
+- Cache hình học chỉ cập nhật khi có nến mới đóng hoặc OHLC quá khứ sửa;
+  cập nhật nến live vẫn tính lại vị trí và sự đồng thuận dòng tiền.
+
+Chọn tham số từ 12 cấu hình trên tháng 9 với mục tiêu MSE cộng phạt đổi
+dấu rồi quay lại trong 4 nến. Các tháng 10–12/11 là cùng cửa sổ đã được xem
+ở v1, nên đây là đối chiếu lịch sử, không phải một tập kiểm tra mới chưa
+từng quan sát. Không điều chỉnh cấu hình sau khi xem kết quả này.
+
+| Chỉ tiêu trên 1.332 nến đủ điều kiện | NN v1 | NN + nêm |
+| --- | ---: | ---: |
+| Số lần đổi hướng khác 0 | 106 | 106 |
+| Đổi lại trong tối đa 4 nến | 23 | 22 |
+| Đúng hướng khi nhãn và đầu ra khác 0 | 46,73% | 47,09% |
+| Tỷ lệ mẫu được chấm hướng | 62,01% | 61,86% |
+| MSE | 0,9150 | 0,9165 |
+
+Nêm tác động trực tiếp tại 56 nến đủ điều kiện trong cửa sổ này (41 trong
+nêm và 15 sau phá có lực đồng thuận). Kết quả trái chiều, thay đổi nhỏ:
+đảo nhanh giảm một lần nhưng MSE tăng nhẹ. Chưa thể kết luận tốt hơn NN v1
+hoặc có lợi thế giao dịch. Giữ tùy chọn bật/tắt để quan sát thêm dữ liệu mới.
+Chi tiết theo tháng, cấu hình và mục tiêu chọn tham số: `wedge-evaluation.json`.
+
+Tái lập sau khi tạo `dataset.json` như hướng dẫn bên dưới:
+
+```sh
+node netflow-stumpy/research/spy-adaptive/wedge-evaluate.mjs
+node --test netflow-stumpy/tests/spy-adaptive-wedge.test.mjs netflow-stumpy/tests/spy-adaptive.test.mjs netflow-stumpy/tests/price-wedge.test.mjs
+```
+
+22 kiểm thử nêm/NN qua: nêm nhận diện cũ không đổi, không nhìn trước hoặc
+gán ngược trạng thái, nến live chưa xác nhận, cache, hết hạn, gap, tham số
+có giới hạn và lưu setup. Trọng số mạng v1 được giữ nguyên.
+
 ## Cách tính
 
 Đầu vào thân nến vẫn là `abs(close-open)` thay volume. Mạng MLP tanh 21–16–9

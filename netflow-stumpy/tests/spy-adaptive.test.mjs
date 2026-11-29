@@ -5,6 +5,8 @@ import vm from 'node:vm';
 import {sessionAt} from '../engine.mjs';
 import {adaptiveBodyStrength,bodyStrengthRows,buildAdaptiveFeatures,inferAdaptiveParameters,validateAdaptiveModel,EXPERTS,STEP,BASE_ALPHA} from '../spy-adaptive-core.mjs';
 import {SPY_ADAPTIVE_MODEL as model} from '../spy-adaptive-model.mjs';
+import {createClosedWedgeCache} from '../spy-adaptive-wedge.mjs';
+import {SPY_ADAPTIVE_WEDGE_CONFIG} from '../spy-adaptive-wedge-config.mjs';
 function archive(month){
  const data=JSON.parse(fs.readFileSync(new URL(`../data/binance/m15/${month}.json`,import.meta.url),'utf8'));
  return Object.fromEntries(['SPYUSDT','QQQUSDT'].map(symbol=>[symbol,data[symbol].map(k=>{
@@ -59,7 +61,7 @@ test('runtime MLP matches the independent matrix implementation and fixed expert
 function fakeElement(tag){return {tag,children:[],attributes:{},style:{},checked:false,type:tag==='input'?'checkbox':undefined,append(...items){this.children.push(...items);},setAttribute(key,value){this.attributes[key]=value;}};}
 async function loadMount(){
  let source=fs.readFileSync(new URL('../spy-adaptive-ui.mjs',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export function mountSpyAdaptive','function mountSpyAdaptive');
- const sandbox={document:{createElement:fakeElement},adaptiveBodyStrength,validateAdaptiveModel,STEP,SPY_ADAPTIVE_MODEL:model};
+ const sandbox={document:{createElement:fakeElement},adaptiveBodyStrength,validateAdaptiveModel,STEP,SPY_ADAPTIVE_MODEL:model,createClosedWedgeCache,SPY_ADAPTIVE_WEDGE_CONFIG};
  vm.createContext(sandbox);vm.runInContext(source+'\nthis.mount=mountSpyAdaptive;',sandbox);return sandbox.mount;
 }
 test('comparison toggle draws in pane 1, handles unsupported symbols and live labels',async()=>{
@@ -69,7 +71,9 @@ test('comparison toggle draws in pane 1, handles unsupported symbols and live la
  const ui=mount({chart,L:{BaselineSeries:'baseline',LineStyle:{Dashed:2}},controls:fakeElement('div'),actions:fakeElement('div'),writeSeries:(...args)=>writes.push(args),requestRender:()=>renders++});
  ui.update({bars,qqq,baseRows:bodyStrengthRows(bars),symbol:'SPYUSDT',interval:'15m',now:bars.at(-1).t+1000});
  assert.equal(pane,1);assert.match(ui.status.textContent,/NN thử.*tạm/);assert.ok(writes.at(-1)[2].some(r=>Number.isFinite(r.value)));
- ui.button.onclick();assert.equal(ui.input.checked,false);assert.equal(renders,1);
+ assert.equal(ui.wedgeInput.checked,true);ui.wedgeInput.checked=false;ui.wedgeInput.onchange();assert.equal(renders,1);
+ ui.update({bars,qqq,baseRows:bodyStrengthRows(bars),symbol:'SPYUSDT',interval:'15m',now:bars.at(-1).t+1000});
+ ui.button.onclick();assert.equal(ui.input.checked,false);assert.equal(renders,2);
  ui.update({symbol:'SPYUSDT',interval:'15m'});assert.equal(options.at(-1).visible,false);assert.equal(writes.at(-1)[2].length,0);
  ui.input.checked=true;ui.update({symbol:'QQQUSDT',interval:'15m'});assert.match(ui.status.textContent,/chỉ SPY M15/);assert.equal(options.at(-1).visible,false);
 });
@@ -77,6 +81,7 @@ test('comparison toggle draws in pane 1, handles unsupported symbols and live la
 test('saved setup captures the adaptive toggle without changing existing original consumers',()=>{
  const app=fs.readFileSync(new URL('../app.mjs',import.meta.url),'utf8');
  assert.match(app,/SETUP_CONTROL_IDS=\['spy-adaptive-toggle'/);
+ assert.match(app,/'spy-adaptive-wedge-toggle'/);
  assert.match(app,/spyAdaptiveLayer\?\.update\(\{bars:cache\?\.SPYUSDT/);
  assert.match(app,/bodyRows:bodyVolumeRows/);assert.match(app,/spyVByTime:bodyVolumeByTime/);
 });
