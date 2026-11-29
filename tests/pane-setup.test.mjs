@@ -19,7 +19,7 @@ test('manual Save setup persists the current pane split through reload and TK V2
   const start=source.indexOf('function saveChartSetup(){'),end=source.indexOf('function resetStudies(){',start);
   const context=vm.createContext({chart,$:id=>id==='chart-save'?button:controls[id],SETUP_CONTROL_IDS:Object.keys(controls),SETUP_STORAGE_KEY:CHART_SETUP_KEY,readChartSetup:()=>readChartSetup(storage),capturePaneHeightRatios,localStorage:storage,gexLayer:{saveSetup:()=>({enabled:true,source:'saved-data'})},daoV2Stats:{saveSetup:()=>true},saveSetupTimer:null,clearTimeout(){},setTimeout(){return 1;}});
   vm.runInContext(source.slice(start,end)+'\nsaveChartSetup();',context);
-  assert.equal(button.textContent,'? �? l�u');
+  assert.equal(button.textContent,'\u2713 50/25/25%');
   let saved=readChartSetup(storage);
   assert.deepEqual(saved.paneHeightRatios,[.5,.25,.25]);
   assert.deepEqual(saved.controls,{symbol:'SPYUSDT',composite:false,'gex-spectrum-toggle':true});
@@ -47,4 +47,18 @@ test('old or corrupt pane settings leave existing layout intact for the default 
 test('a temporarily hidden chart uses its stretch factors instead of saving zero heights',()=>{
   close(capturePaneHeightRatios(mockChart([0,0,0],[.6,.3,.1])),[.6,.3,.1]);
   assert.equal(capturePaneHeightRatios(mockChart([0,0,0],[0,0,0])),null);
+});
+
+test('saved pane split is reapplied after automatic fullscreen finishes sizing',()=>{
+  const chart=mockChart([500,250,250]),frames=[];
+  const source=readFileSync(new URL('../netflow-stumpy/app.mjs',import.meta.url),'utf8');
+  const start=source.indexOf('function restoreSavedPaneLayout(){'),end=source.indexOf('function resetStudies(){',start);
+  const context=vm.createContext({chart,readChartSetup:()=>({paneHeightRatios:[.5,.3,.2]}),restorePaneHeightRatios,requestAnimationFrame:callback=>frames.push(callback),scheduleH1H4Strip(){},scheduleH1Status(){},positionFixedPaneReadouts(){}});
+  vm.runInContext(source.slice(start,end)+'\nrestoreSavedPaneLayout();',context);
+  chart.panes().forEach(pane=>pane.factor=.01);
+  while(frames.length)frames.shift()();
+  close(chart.panes().map(pane=>pane.factor),[.5,.3,.2]);
+  // Later pane drags are no longer overridden by the restoration.
+  chart.panes()[0].factor=.6;
+  assert.equal(frames.length,0);assert.equal(chart.panes()[0].factor,.6);
 });

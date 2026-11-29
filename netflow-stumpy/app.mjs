@@ -4,7 +4,7 @@ import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261125-cluster-live1';
 let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261125-cluster-live1';
 let oiBottomLayer;
-import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios} from './chart-setup-state.mjs?v=20261129-pane-setup1';
+import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios} from './chart-setup-state.mjs?v=20261129-pane-setup2';
 import {mountOrderBook} from './orderbook-ui.mjs?v=20261125-ob-persist1';
 import {mountTpo} from './tpo-ui.mjs?v=20261123-tpo-trades4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261123-tpo-trades4';
@@ -270,13 +270,28 @@ function saveChartSetup(){
   try{
     const gex=gexLayer?.saveSetup();
     const paneHeightRatios=capturePaneHeightRatios(chart);
+    if(!paneHeightRatios)throw Error('Chưa đo được kích thước pane; chờ chart hiển thị rồi lưu lại');
     const controls={};for(const id of SETUP_CONTROL_IDS){const node=$(id);if(node)controls[id]=node.type==='checkbox'?node.checked:node.value;}
     const visible=chart.timeScale().getVisibleRange(),timeRange=visible&&Number.isFinite(Number(visible.from))&&Number.isFinite(Number(visible.to))?{from:Number(visible.from),to:Number(visible.to)}:null;
     if(daoV2Stats&&!daoV2Stats.saveSetup())throw Error('Không lưu được setup TK V₂; kiểm tra phí hoặc quyền lưu trữ');
     localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})}));
-    button.textContent='✓ Đã lưu';button.title='Setup và tỷ lệ kích thước các pane đã được lưu trên trình duyệt này';
+    const verified=readChartSetup()?.paneHeightRatios;
+    if(!verified||verified.length!==paneHeightRatios.length||verified.some((ratio,index)=>ratio!==paneHeightRatios[index]))throw Error('Chưa xác nhận được tỷ lệ pane đã lưu; hãy thử lại');
+    button.textContent='✓ '+paneHeightRatios.map(ratio=>Math.round(ratio*100)).join('/')+'%';
+    button.title='Đã lưu tỷ lệ pane Giá / SPY V / C Taker NF: '+paneHeightRatios.map(ratio=>(ratio*100).toFixed(1)+'%').join(' / ');
   }catch(error){button.textContent='Không lưu được';button.title=error.message;}
   clearTimeout(saveSetupTimer);saveSetupTimer=setTimeout(()=>{button.textContent='Lưu setup';button.title='Lưu toàn bộ lựa chọn, tỷ lệ kích thước các pane và vùng thời gian đang xem trên trình duyệt này';},1800);
+}
+
+function restoreSavedPaneLayout(){
+  const ratios=readChartSetup()?.paneHeightRatios;
+  if(!ratios)return;
+  // Auto fullscreen and the chart's ResizeObserver settle after init.
+  // Reapply once at that size, without locking subsequent user drags.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    restorePaneHeightRatios(chart,ratios);
+    scheduleH1H4Strip();scheduleH1Status();requestAnimationFrame(positionFixedPaneReadouts);
+  }));
 }
 
 function resetStudies(){
@@ -1237,6 +1252,7 @@ if(init()){
   document.addEventListener('fullscreenchange',syncFullChart);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.chart-card').classList.contains('fullscreen-fallback')){document.querySelector('.chart-card').classList.remove('fullscreen-fallback');syncFullChart();}});
   // Automatic viewport mode does not require browser fullscreen permission.
   chartCard.classList.add('fullscreen-fallback');syncFullChart();
+  restoreSavedPaneLayout();
   $('export').onclick=exportCSV;
   const changeCalendarFilter=()=>{delete $('calendar-list').dataset.positioned;renderCalendar();};$('calendar-impact').onchange=changeCalendarFilter;$('calendar-currency').onchange=changeCalendarFilter;$('calendar-refresh').onclick=refreshCalendar;
   ensureStudiesWorker();studiesWorker.postMessage({type:'prefetch'});
