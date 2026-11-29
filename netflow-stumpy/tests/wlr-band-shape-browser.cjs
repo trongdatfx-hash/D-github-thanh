@@ -32,6 +32,12 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   catch(e){console.error(await page.evaluate(()=>({url:location.href,status:document.querySelector('#status')?.textContent,chart:document.querySelector('#chart')?.dataset,body:document.body.innerText.slice(-2500)})));throw e;}
   assert.equal(await page.locator('#wlr-band-shape').inputValue(),'segments');
   assert.equal(await page.locator('#spy-adaptive-mode, #spy-adaptive-toggle, #spy-adaptive-wedge-toggle').count(),0);
+  assert.equal(await page.locator('#price-chart-style-button, #price-chart-style').count(),0);
+  assert.equal(await page.locator('#chart').getAttribute('data-price-chart-style'),'CANDLES');
+  await page.waitForFunction(()=>document.querySelector('#chart').dataset.slBreakReplay==='ready',null,{timeout:45000});
+  assert.ok(Number(await page.locator('#chart').getAttribute('data-sl-broken-markers'))<=2);
+  const palette=await page.evaluate(async()=>{const {oiBodyContrast}=await import('/netflow-stumpy/oi-bold-candles.mjs?v=20261129-white-sky1');return ['up-oi-increase','down-oi-increase','up-oi-decrease','down-oi-decrease'].map(kind=>oiBodyContrast('',kind).body);});
+  assert.deepEqual(palette,['#66ccff','#ffffff','#66ccff','#ffffff']);
   assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),true);
   assert.equal(await page.locator('#chart').getAttribute('data-spy-body-divergence-source'),'SPY_BODY_FIXED_EWMA');
   await page.waitForFunction(()=>document.querySelector('#h1-score-histogram')?.dataset.selected==='72');

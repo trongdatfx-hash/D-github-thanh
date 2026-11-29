@@ -15,8 +15,8 @@ import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRat
 import {mountOrderBook} from './orderbook-ui.mjs?v=20261125-ob-persist1';
 import {mountTpo} from './tpo-ui.mjs?v=20261123-tpo-trades4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261123-tpo-trades4';
-import {mountPriceChartStyle} from './price-chart-style.mjs?v=20261123-line-colors1';
-let priceStyleLayer;
+import {mountStopBreaks} from './sl-breaks-ui.mjs?v=20261129-sl-break1';
+let stopBreakLayer;
 let tpoLayer;
 import {h1AccumulatedStops} from './stop-loss-h1.mjs?v=20261114-slh1b';
 import {StopLossBands} from './stop-loss-band.mjs?v=20261114-slh1';
@@ -42,7 +42,7 @@ import {OiFastLoader} from './oi-fast-load.mjs?v=20261109-m15-flow1';
 import {spyCandleVolumeFlow,buildSpectrumComparison,drawPairedSpectrum,spectrumPriceGroup,confirmSpectrumGroup} from './paired-spectrum.mjs?v=20261110-h1-oi-visible2';
 import {OiHistory} from './oi-history.mjs?v=20261104-oi-stale-fast2';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
-import {OiBoldCandles} from './oi-bold-candles.mjs?v=20261119-narrow';
+import {OiBoldCandles} from './oi-bold-candles.mjs?v=20261129-white-sky1';
 import {oiCandleBars,OI_GROUP_LABELS} from './oi-candle-bars.mjs?v=20261104-oi-p62-1';
 import {oiSpectrum} from './oi-spectrum.mjs?v=20261104-oi-stale-fast2';
 import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261108-matrix-trend-no-oi1';
@@ -400,7 +400,8 @@ function init(){
   applyResponsiveChartOptions();
   price=chart.addSeries(L.CandlestickSeries,{title:'',priceFormat:{type:'price',precision:1,minMove:.1},priceLineVisible:true,priceLineColor:'#36ddbd',priceLineWidth:1,priceLineStyle:L.LineStyle.Dashed,lastValueVisible:true,borderVisible:false},0);
   priceWedgeLayer=mountPriceWedges({chart,price,actions:document.querySelector('.chart-actions'),host:$('chart')});
-  priceStyleLayer=mountPriceChartStyle({chart,price,actions:document.querySelector('.chart-actions'),host:$('chart'),L,writeSeries,onChange:()=>render(false)});
+  $('chart').dataset.priceChartStyle='CANDLES';
+  stopBreakLayer=mountStopBreaks({chart,price,host:$('chart')});
   oiBottomLayer=mountOiBottomBars({chart,actions:document.querySelector('.chart-actions'),host:$('chart'),L,writeSeries});
   oiBottomLayer.button.addEventListener('click',scheduleH1Status);
   price.attachPrimitive(oiBoldCandles);
@@ -883,8 +884,7 @@ function render(fit=false){
     const color=spyVSignColor(bodyVolumeByTime.get(x.t)?.adjusted);
     return {time:x.t/1000,open:x.o,high:x.h,low:x.l,close:x.c,color,wickColor:color,borderColor:color};
   });
-  const linePriceMode=priceStyleLayer?.update(p,$('symbol').value==='SPYUSDT'?{type:'price',precision:1,minMove:.1}:{type:'price',precision:2,minMove:.01},seriesContext,priceData)??false;
-  writeSeries('price',price,priceStyleLayer?.candleData(priceData)??priceData,seriesContext+'|price-line:'+linePriceMode);
+  writeSeries('price',price,priceData,seriesContext+'|candles');
   priceWedgeLayer?.update({bars:p,step:STEPS[$('interval').value],now:cache?.serverTime??Date.now(),symbol:$('symbol').value,interval:$('interval').value});
   h1OiMarkerCoverage={};
   h1OiMarkers=h1Wlr&&oiStamp==='15m'&&$('h1-oi-markers-toggle')?.checked?scoreH1OiMarkers({boxes:h1ScoreRecords,bars:p,oi:oiWidths,now:closedBefore,coverage:h1OiMarkerCoverage}):[];
@@ -998,7 +998,9 @@ function updateFixedPaneReadouts(){
 function updatePivotZones(){
   const enabled=$('pivot-zones').checked,node=$('pivot-zone-readout');
   const symbol=$('symbol').value,interval=$('interval').value,key=symbol+'|'+interval;
-  const accumulation=symbol==='SPYUSDT'&&interval==='15m'?h1AccumulatedStops({price:cache?.SPYUSDT??[],records:h1ScoreLayer?.getLineScores()??[],now:cache?.serverTime??Date.now()}):{zones:[]};
+  const stopRecords=symbol==='SPYUSDT'&&interval==='15m'?(h1ScoreLayer?.getLineScores()??[]):[];
+  const accumulation=symbol==='SPYUSDT'&&interval==='15m'?h1AccumulatedStops({price:cache?.SPYUSDT??[],records:stopRecords,now:cache?.serverTime??Date.now()}):{zones:[]};
+  const selected={};
   const zones=enabled?[...accumulation.zones]:[];
   const actions=document.querySelector('.chart-actions');
   if(actions&&node.parentElement!==actions)actions.append(node);
@@ -1008,6 +1010,7 @@ function updatePivotZones(){
     const lockKey=key+'|'+kind,locked=lockedStops.get(lockKey);
     const zone=enabled?(locked??accumulation[kind]??pivotZoneState[kind]):null;
     const line=series[prefix+'Mid'];if(!line)continue;
+    selected[kind]=zone;
     const current=cache?.[symbol]?.at(-1)?.c;
     const distance=zone&&current>0?100*Math.abs(current-zone.level)/current:null;
     setOptions(line,{lineWidth:2,lineStyle:L.LineStyle.Solid,title:label+(locked?' · KHÓA':'')});
@@ -1026,6 +1029,7 @@ function updatePivotZones(){
   }
   $('chart').dataset.slH1Zones=String(accumulation.zones.length);
   stopLossBands.setData(zones);
+  stopBreakLayer?.update({enabled,symbol,interval,price:cache?.[symbol]??[],selected,records:stopRecords,oiSamples:oiAppliedSamples,h1Colors:[...h1CandleMap.values()],volume:volumeStrengthRows,now:cache?.serverTime??Date.now()});
 }
 
 function h1ScoreLineText(asOf){
@@ -1098,9 +1102,8 @@ function toggle(){
 }
 function showStartupPreview(data){
  const bars=data[$('symbol').value]??[];if(!bars.length)return;
- priceStyleLayer?.update(bars,$('symbol').value==='SPYUSDT'?{type:'price',precision:1,minMove:.1}:{type:'price',precision:2,minMove:.01},`startup|${data.interval}`);
  const previewCandles=bars.map(x=>({time:x.t/1000,open:x.o,high:x.h,low:x.l,close:x.c}));
- writeSeries('price',price,priceStyleLayer?.candleData(previewCandles)??previewCandles,`startup|${data.interval}|${priceStyleLayer?.isLine()}`);
+ writeSeries('price',price,previewCandles,`startup|${data.interval}|candles`);
  const last=bars.at(-1).t,first=bars.find(x=>x.t>=last-FIT_WINDOW_MS)?.t??bars[0].t;
  chart.timeScale().setVisibleRange({from:first/1000,to:last/1000});
  $('chart').dataset.startupPhase='preview';
@@ -1216,7 +1219,7 @@ if(init()){
   for(const [value,text] of [['0.60','P60 · 10 nến'],['0.62','P62 · 10 nến'],['0.70','P70 · 10 nến'],['0.80','P80 · 10 nến']]){const option=document.createElement('option');option.value=value;option.textContent=text;gateSelect.append(option);}
   gateSelect.value='0.62';
   gateLabel.title='Chỉ đánh dấu thân nến và vẽ cột khi |ΔOI| lớn hơn phân vị đã chọn của |ΔOI| ở đúng 10 nến đóng liền trước. Mặc định P62, nội suy tuyến tính. Không tính nến hiện tại vào nền; thiếu dữ liệu hoặc đứt chuỗi thì chờ đủ nền. Áp dụng cả lịch sử; phổ ΔOI theo giá vẫn tính như cũ.';gateLabel.append('Ngưỡng ΔOI > ',gateSelect);pinLabel.after(gateLabel);gateSelect.onchange=()=>render(false);
-  const boldLabel=document.createElement('label'),boldToggle=document.createElement('input');boldToggle.id='oi-bold-candles-toggle';boldToggle.type='checkbox';boldToggle.checked=true;boldLabel.title='Nến đồng thuận OI: thân rộng khoảng 1,5 lần, giới hạn 94% bước nến. Giá tăng + mua chủ động + OI tăng: xanh đậm #1243be không viền. Giá giảm + bán chủ động + OI tăng: tím đậm #5b21b6 không viền. Giá tăng + mua chủ động + OI giảm: xanh #1351ee viền kem. Giá giảm + bán chủ động + OI giảm: tím #8b5cf6 viền kem. Màu 4 nhóm ưu tiên hơn H1/H4; chỉ nến đóng vượt ngưỡng ΔOI. Có khôi phục lịch sử; độc lập nút hiện dải ΔOI.';boldLabel.append(boldToggle,'Nến đồng thuận OI đậm');gateLabel.after(boldLabel);boldToggle.onchange=()=>render(false);
+  const boldLabel=document.createElement('label'),boldToggle=document.createElement('input');boldToggle.id='oi-bold-candles-toggle';boldToggle.type='checkbox';boldToggle.checked=true;boldLabel.title='Nến đồng thuận OI: thân rộng tối đa 90% bước nến. Nến tăng màu xanh da trời #66ccff; nến giảm màu trắng #ffffff. OI tăng không viền; OI giảm giữ viền kem. Chỉ áp dụng nến đóng vượt ngưỡng ΔOI, không đổi công thức đồng thuận.';boldLabel.append(boldToggle,'Nến đồng thuận OI đậm');gateLabel.after(boldLabel);boldToggle.onchange=()=>render(false);
   const spyBodyLabel=document.createElement('label'),spyBodyToggle=document.createElement('input');
   spyBodyToggle.id='spy-volume-body-toggle';spyBodyToggle.type='checkbox';spyBodyToggle.checked=true;
   spyBodyLabel.title='Nét liền trong pane SPY V trên SPY M15, vàng khi trên 0 và trắng khi dưới 0. Thay volume bằng |Close − Open|, giữ dấu theo hướng thân nến và nguồn H1 đang dùng cho màu nến, ĐẢO V₂.';
