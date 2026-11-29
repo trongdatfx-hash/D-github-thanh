@@ -34,6 +34,7 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   assert.equal(await page.locator('#spy-adaptive-mode, #spy-adaptive-toggle, #spy-adaptive-wedge-toggle').count(),0);
   assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),true);
   assert.equal(await page.locator('#chart').getAttribute('data-spy-body-divergence-source'),'SPY_BODY_FIXED_EWMA');
+  await page.locator('#fullscreen').click();
   await page.locator('#chart-settings > summary').click();
   await page.locator('#wlr-band-shape').selectOption('zigzag');
   assert.equal(await page.locator('#chart').getAttribute('data-wlr-band-shape'),'zigzag');
@@ -45,12 +46,14 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   assert.equal(await page.locator('#wlr-band-shape').inputValue(),'zigzag');
   assert.equal(await page.locator('#spy-body-divergence-toggle').isChecked(),false);
   await page.locator('#spy-body-divergence-mode').click();
+  await page.locator('#fullscreen').click();
   await page.locator('#chart-settings > summary').click();
   await page.locator('#wlr-band-shape').selectOption('original');
   assert.equal(await page.locator('#chart').getAttribute('data-wlr-band-locked-segments'),'0');
   await page.locator('#wlr-band-shape').selectOption('segments');
   await page.locator('#price-bands').uncheck();await page.locator('#price-bands').check();
   await page.locator('#chart-settings > summary').click();
+  await page.locator('#fullscreen').click();
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:path.join(root,'wlr-band-shape-mobile.png')});
   assert.deepEqual(errors,[]);
