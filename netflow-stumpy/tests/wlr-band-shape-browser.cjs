@@ -38,6 +38,7 @@ const root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,
   await page.locator('#chart-settings > summary').click();
   await page.locator('#wlr-band-shape').selectOption('zigzag');
   assert.equal(await page.locator('#chart').getAttribute('data-wlr-band-shape'),'zigzag');
+  await page.locator('#chart-settings > summary').click();
   await page.locator('#spy-body-divergence-mode').click();
   await page.locator('#chart-save').click();
   await page.waitForFunction(()=>document.querySelector('#chart-save').textContent.includes('%'));
