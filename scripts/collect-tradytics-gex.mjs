@@ -34,7 +34,7 @@ async function main(){
       }catch{}
     }
   }
-  if(!reference)throw Error('Kh�ng l?y ��?c gi� SPYUSDT ��ng m?c SPX; kh�ng c?p nh?t ph? sai gi�.');
+  if(!reference)console.log('Source snapshot collected. SPYUSDT calibration will be resolved by each viewing device; no live-price substitution.');
   const snapshot=buildTradyticsSnapshot(body,reference);validateTradyticsSnapshot(snapshot);
   if(!shouldReplaceTradytics(old,snapshot))return;
   await mkdir(new URL('../netflow-stumpy/data/',import.meta.url),{recursive:true});
@@ -42,4 +42,3 @@ async function main(){
   console.log('�? c?p nh?t Tradytics SPX: phi�n '+snapshot.date+', '+snapshot.rows.length+' strike.');
 }
 main().catch(e=>{console.error('GEX update failed: '+String(e.message).replace(/tdy_[A-Za-z0-9_-]+/g,'[redacted]')+' Previous snapshot preserved.');process.exitCode=1;});
-

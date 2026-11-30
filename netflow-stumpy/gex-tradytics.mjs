@@ -24,25 +24,39 @@ export function targetReference(trades,sourceTime){
   if(!last)throw Error('Thi?u gi� SPYUSDT trong 60 gi�y tr�?c snapshot; gi? b?n c?.');
   return {price:Number(last.p),time:last.T};
 }
-export function buildTradyticsSnapshot(body,reference,now=Date.now()){
+export function buildTradyticsSnapshot(body,reference=null,now=Date.now()){
   const d=normalizeExposure(body),time=Date.parse(d.snapshotAt);
-  if(!finite(reference?.price)||reference.price<=0||!finite(reference.time)||reference.time>time||time-reference.time>60000||time>now+60000)throw Error('M?c gi� hi?u ch?nh kh�ng h?p l?.');
+  if(!Number.isFinite(now)||time>now+60000||(reference&&(!finite(reference.price)||reference.price<=0||!finite(reference.time)||reference.time>time||time-reference.time>60000)))throw Error('M?c gi� hi?u ch?nh kh�ng h?p l?.');
   const peak=Math.max(...d.rows.map(r=>Math.abs(r.net)));
   const text=(d.levels.flip===null?'':`L:${d.levels.flip},ZG,ZERO GAMMA|`)+ 'P:'+d.rows.map(r=>`${r.strike},${peak?Number((Math.abs(r.net)/peak*10).toPrecision(8)):0},${Math.sign(r.net)}`).join(';');
-  const mapping={mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time};
-  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,text,mapping,targetReferenceKind:reference.kind==='m1-close'?'m1-close':'trade',targetReferenceAt:new Date(reference.time).toISOString(),collectedAt:new Date(now).toISOString(),revision:d.snapshotAt+':'+d.rows.length+':'+d.total};
+  const mapping=reference?{mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time}:null;
+  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,text,mapping,targetReferenceKind:reference?(reference.kind==='m1-close'?'m1-close':'trade'):null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,collectedAt:new Date(now).toISOString(),revision:d.snapshotAt+':'+d.rows.length+':'+d.total};
 }
 export function validateTradyticsSnapshot(s){
   if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='SPYUSDT')throw Error('B?n GEX t? �?ng kh�ng h?p l?.');
-  const rebuilt=buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},{price:s.mapping?.target,time:Date.parse(s.targetReferenceAt)},Date.parse(s.collectedAt));
-  if(rebuilt.text!==s.text||s.mapping?.source!==s.spot||s.mapping?.scale!==10||s.mapping?.mode!=='PAIR_SHIFT'||s.mapping?.referenceTime!==Date.parse(s.snapshotAt))throw Error('Ph? GEX ho?c hi?u ch?nh sai.');
-  return {...s,profile:parseGex(s.text),mapping:gexMapping(s.mapping)};
+  const rebuilt=buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},s.mapping?{price:s.mapping.target,time:Date.parse(s.targetReferenceAt),kind:s.targetReferenceKind}:null,Date.parse(s.collectedAt));
+  if(rebuilt.text!==s.text||(s.mapping&&(s.mapping.source!==s.spot||s.mapping.scale!==10||s.mapping.mode!=='PAIR_SHIFT'||s.mapping.referenceTime!==Date.parse(s.snapshotAt))))throw Error('Ph? GEX ho?c hi?u ch?nh sai.');
+  return {...s,profile:parseGex(s.text),mapping:s.mapping?gexMapping(s.mapping):null};
+}
+export async function calibrateTradyticsSnapshot(s,fetcher=fetch){
+  if(s.mapping)return s;
+  const time=Date.parse(s.snapshotAt);
+  for(const host of ['https://fapi.binance.com','https://fapi1.binance.com']){
+    try{
+      const r=await fetcher(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{signal:AbortSignal.timeout(15000),cache:'no-store'});
+      if(!r.ok)continue;
+      const rows=await r.json(),reference={...targetReference(rows.map(r=>({T:r[6],p:r[4]})),s.snapshotAt),kind:'m1-close'};
+      return validateTradyticsSnapshot(buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},reference,Date.parse(s.collectedAt)));
+    }catch{}
+  }
+  throw Error('Ch�a l?y ��?c close SPYUSDT tr�?c m?c GEX; gi? ph? tr�?c ��.');
 }
 export function shouldReplaceTradytics(current,next){return !current||Date.parse(next.snapshotAt)>Date.parse(current.snapshotAt);}
 export function tradyticsStatus(s,now=Date.now()){
   if(!s)return 'Ch�a c� snapshot Tradytics.';
   const stamp=new Date(s.snapshotAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
   const old=now-Date.parse(s.snapshotAt)>4*86400000;
+  if(!s.mapping)return `Tradytics � SPX � phi�n ${s.date} � ${s.rows.length} strike � �ang ch? gi� SPYUSDT �? hi?u ch?nh; ch�a v? ph? t? �?ng.`;
   return `Tradytics � SPX � phi�n ${s.date} � ${s.rows.length} strike � ${stamp} VN${old?' � D? LI?U C?':''} � c?p nh?t 1 l?n/ng�y. Gi� SPYUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao d?ch cu?i'} tr�?c m?c SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} gi�y; neo c? �?nh. GEX l� �?c t�nh v? th? dealer.`;
 }
 export async function fetchTradyticsSnapshot(fetcher=fetch){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics} from './gex-tradytics.mjs';
+import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,calibrateTradyticsSnapshot} from './gex-tradytics.mjs';
 const t=Date.parse('2026-11-27T23:05:18Z');
 const body=()=>({data:{symbol:'SPX',time:new Date(t).toISOString(),date:'2026-11-27',spot:7304.1,greek:'gamma',unit:'usd_per_1pct_move',total:100,levels:{call_wall:7500,put_wall:7150,flip:7385.97},rows:[{strike:7300,call:200,put:-50,net:150},{strike:7350,call:0,put:-50,net:-50}]}});
 test('Converts signed dollars to normalized bars and uses source flip',()=>{
@@ -30,4 +30,11 @@ test('Zero exposure remains valid without fabricating bars or a flip',()=>{
   const b=body();b.data.rows.forEach(r=>Object.assign(r,{call:0,put:0,net:0}));b.data.total=0;b.data.levels.flip=null;
   const s=validateTradyticsSnapshot(buildTradyticsSnapshot(b,{price:730,time:t},t));
   assert.equal(s.profile.zeroGamma,null);assert.ok(s.profile.bins.every(r=>r.force===0&&r.sign===0));
+});
+test('Server can publish source only, client uses closed M1 and never the live unfinished candle',async()=>{
+  const s=validateTradyticsSnapshot(buildTradyticsSnapshot(body(),null,t+1000));assert.equal(s.mapping,null);
+  const fetcher=async()=>({ok:true,json:async()=>[[t-78000,0,0,0,'730.93',0,t-18001],[t-18000,0,0,0,'999',0,t+41999]]});
+  const mapped=await calibrateTradyticsSnapshot(s,fetcher);
+  assert.equal(mapped.mapping.target,730.93);assert.equal(mapped.targetReferenceKind,'m1-close');assert.equal(mapped.mapping.referenceTime,t);
+  await assert.rejects(()=>calibrateTradyticsSnapshot(s,async()=>({ok:true,json:async()=>[]})));
 });

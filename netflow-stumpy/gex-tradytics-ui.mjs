@@ -1,4 +1,4 @@
-import {TRADYTICS_CACHE_KEY,TRADYTICS_ENABLED_KEY,fetchTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto1';
+import {TRADYTICS_CACHE_KEY,TRADYTICS_ENABLED_KEY,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto2';
 
 export function mountTradyticsGex({panel,onChange,show}){
   let enabled=true,snapshot=null,loading=false,nextCheck=0,first=true,message='';
@@ -13,7 +13,7 @@ export function mountTradyticsGex({panel,onChange,show}){
     if(loading||(!force&&(!enabled||document.hidden||Date.now()<nextCheck)))return;
     loading=true;nextCheck=Date.now()+300000;button.disabled=true;paint('�ang ki?m tra snapshot�');
     try{
-      const next=await fetchTradyticsSnapshot();
+      const next=await calibrateTradyticsSnapshot(await fetchTradyticsSnapshot());
       if(shouldReplaceTradytics(snapshot,next)){
         snapshot=next;try{const {profile,...persist}=snapshot;storage.setItem(TRADYTICS_CACHE_KEY,JSON.stringify(persist));}catch{}
       }
