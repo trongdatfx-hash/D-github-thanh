@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gexPotentialCurve} from './gex-potential.mjs';
 import {buildTradyticsSnapshot,validateTradyticsSnapshot,selectTradyticsProfile} from './gex-tradytics.mjs';
-import {drawGex} from './gex-profile.mjs';
+import {drawGex,gexPotentialSegments} from './gex-profile.mjs';
 test('Positive net gamma forms a well, negative forms a barrier, equal positions cancel',()=>{
   const rows=[{strike:100,net:10}],options={sigma:1,samples:101,rangePct:5};
   const well=gexPotentialCurve(rows,100,options),barrier=gexPotentialCurve([{strike:100,net:-10}],100,options);
@@ -21,7 +21,7 @@ test('Potential uses full signed net GEX and stays fixed across display range an
   assert.equal(narrow.zeroGamma,wide.zeroGamma);assert.equal(JSON.stringify(s),before);
   const solo=gexPotentialCurve([rows[0]],100);assert.notDeepEqual(narrow.potential.points,solo.points);
 });
-test('True Call/Put columns are green/red even for negative call exposure; yellow potential can be toggled',()=>{
+test('True Call/Put columns are green/red even for negative call exposure; signed potential can be toggled',()=>{
   for(const width of [320,900]){
     const profile={view:'call-put',label:'GEX 5DTE',zeroGamma:102,bins:[{strike:100,sign:-1,force:10,callForce:10,putForce:3}],potential:gexPotentialCurve([{strike:100,net:-600}],100)};
     const rects=[],texts=[],strokes=[];
@@ -31,6 +31,24 @@ test('True Call/Put columns are green/red even for negative call exposure; yello
     assert.ok(texts.some(t=>t.text==='Call'&&t.color==='#35e5b1'));assert.ok(texts.some(t=>t.text==='Put'&&t.color==='#ff6870'));
     const call=rects.find(r=>r.color.startsWith('rgba(43,229,177')),put=rects.find(r=>r.color.startsWith('rgba(255,104,112'));
     assert.ok(call.w>put.w);assert.ok(Math.abs(put.w/call.w-.3)<1e-12);
-    drawGex({...scope,lineProfile:true});assert.ok(strokes.includes('#ffd166'));assert.ok(texts.some(t=>t.text==='U · thế năng'));
+    drawGex({...scope,lineProfile:true});assert.ok(strokes.includes('#ff6870'));assert.ok(strokes.includes('#94a3b8'));assert.ok(texts.some(t=>t.text==='U · thế năng'));
   }
+});
+
+test('Potential coloring uses the inverse U sign and splits the neutral band without changing geometry',()=>{
+ const parts=gexPotentialSegments([{strike:100,value:-1},{strike:104,value:1}]);
+ assert.deepEqual(parts.map(p=>p.sign),[1,0,-1]);
+ assert.equal(parts[0].from.strike,100);assert.equal(parts[2].to.strike,104);
+ assert.ok(Math.abs(parts[0].to.value+.01)<1e-12);
+ assert.ok(Math.abs(parts[2].from.value-.01)<1e-12);
+ assert.deepEqual(gexPotentialSegments([{strike:1,value:0},{strike:2,value:0}]).map(p=>p.sign),[0]);
+ assert.deepEqual(gexPotentialSegments([{strike:1,value:NaN},{strike:2,value:1}]),[]);
+});
+test('Positive Net GEX renders a green potential line on desktop and mobile',()=>{
+ for(const width of [320,900]){
+  const strokes=[];
+  const ctx=new Proxy({measureText:()=>({width:90}),stroke:()=>strokes.push(ctx.strokeStyle)},{get:(o,k)=>o[k]??(()=>{})});
+  drawGex({context:ctx,mediaSize:{width,height:500},profile:{bins:[],potential:gexPotentialCurve([{strike:100,net:10}],100)},mapping:{ratio:1,offset:0},anchor:100,priceToY:p=>250-(p-100)*10,lineProfile:true});
+  assert.ok(strokes.includes('#35e5b1'));assert.ok(!strokes.includes('#ff6870'));
+ }
 });

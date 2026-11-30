@@ -1,3 +1,23 @@
+// U is minus the smoothed signed Net GEX. Split at both neutral thresholds
+// so a long segment never paints the opposite sign in the same color.
+export function gexPotentialSegments(points,neutral=.01){
+  const segments=[];
+  for(let i=1;i<(points?.length??0);i++){
+    const a=points[i-1],b=points[i];
+    if(![a.strike,a.value,b.strike,b.value].every(Number.isFinite))continue;
+    const cuts=[0,1],delta=b.value-a.value;
+    if(delta)for(const boundary of [-neutral,neutral]){
+      const t=(boundary-a.value)/delta;if(t>0&&t<1)cuts.push(t);
+    }
+    cuts.sort((a,b)=>a-b);
+    const point=t=>({strike:a.strike+(b.strike-a.strike)*t,value:a.value+delta*t});
+    for(let j=1;j<cuts.length;j++){
+      const mid=a.value+delta*(cuts[j-1]+cuts[j])/2;
+      segments.push({from:point(cuts[j-1]),to:point(cuts[j]),sign:mid<-neutral?1:mid>neutral?-1:0});
+    }
+  }
+  return segments;
+}
 // GEX_ODTE_v15_0i: raw strikes remain raw until paint, so basis changes
 // always move both the spectrum and Zero Gamma together.
 export function parseGex(text){
@@ -62,7 +82,7 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
       ctx.fillStyle='#35e5b1';ctx.fillText('Call',x-half*.5,titleY+font+4);
       ctx.fillStyle='#ff6870';ctx.fillText('Put',x+half*.5,titleY+font+4);
     }
-    if(lineProfile&&profile.potential){ctx.fillStyle='#ffd166';ctx.fillText('U · thế năng',x,titleY+font*2+8);}
+    if(lineProfile&&profile.potential){ctx.fillStyle='#e2e8f0';ctx.fillText('U · thế năng',x,titleY+font*2+8);}
   }
   for(const b of visible.values()){
     const strength=Math.min(1,Math.abs(b.force)/10),length=Math.max(1.5,strength*half);
@@ -75,13 +95,18 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
     ctx.fillStyle=call?'#91ffcd':'#ff9ba0';ctx.fillRect(call?x-length:x+length-1,b.y-h/2,1,h);
   }
   if(lineProfile&&profile.potential){
-    let started=false;ctx.strokeStyle='#ffd166';ctx.lineWidth=2;ctx.setLineDash([]);ctx.beginPath();
-    for(const p of profile.potential.points){
-      const y=priceToY(convert(p.strike)),px=x+p.value*half;
-      if(!Number.isFinite(y)||!Number.isFinite(px)){started=false;continue;}
-      if(!started){ctx.moveTo(px,y);started=true;}else ctx.lineTo(px,y);
+    let active=null;ctx.lineWidth=2;ctx.setLineDash([]);
+    for(const segment of gexPotentialSegments(profile.potential.points)){
+      const a={x:x+segment.from.value*half,y:priceToY(convert(segment.from.strike))};
+      const b={x:x+segment.to.value*half,y:priceToY(convert(segment.to.strike))};
+      if(![a.x,a.y,b.x,b.y].every(Number.isFinite)){if(active!==null)ctx.stroke();active=null;continue;}
+      if(active!==segment.sign){
+        if(active!==null)ctx.stroke();
+        active=segment.sign;ctx.strokeStyle=active>0?'#35e5b1':active<0?'#ff6870':'#94a3b8';ctx.beginPath();ctx.moveTo(a.x,a.y);
+      }
+      ctx.lineTo(b.x,b.y);
     }
-    if(started)ctx.stroke();
+    if(active!==null)ctx.stroke();
   }
   if(Number.isFinite(profile.zeroGamma)){
     const value=convert(profile.zeroGamma),y=priceToY(value);
