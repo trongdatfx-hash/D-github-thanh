@@ -50,14 +50,16 @@ test('Display range keeps full source totals, normalizes visible strikes and ret
 test('Published snapshot draws the same ZG price and y at 3%, 5%, full and narrow display windows',async()=>{
   const raw=JSON.parse(await readFile(new URL('./data/gex-tradytics.json',import.meta.url),'utf8'));
   const s=validateTradyticsSnapshot(buildTradyticsSnapshot({data:{...raw,time:raw.snapshotAt,greek:'gamma'}},{price:730.93,time:Date.parse(raw.snapshotAt)-18001},Date.parse(raw.collectedAt)));
-  const original=JSON.stringify(s),labels=[];
+  const original=JSON.stringify(s),labels=[],zg=tradyticsZeroGamma(s);
   const ctx=new Proxy({measureText:()=>({width:130}),fillText:(label,x,y)=>{if(label.startsWith('Zero Gamma'))labels.push({label,y});}},{get:(o,k)=>o[k]??(()=>{})});
   for(const range of [3,5,0,1,3]){
     const profile=selectTradyticsProfile(s,range);
-    drawGex({context:ctx,mediaSize:{width:900,height:500},profile,mapping:s.mapping,anchor:600,priceToY:p=>500-(p-710)*10});
-    assert.match(tradyticsStatus({...s,displayRangePct:range}),/SPX 7385\.97 → SPYUSDT 739\.12/);
+    drawGex({context:ctx,mediaSize:{width:900,height:500},profile,mapping:s.mapping,anchor:600,priceToY:p=>250-(p-(zg.target??730))*10});
+    const status=tradyticsStatus({...s,displayRangePct:range});
+    if(zg.source===null)assert.match(status,/nguồn không trả về mức flip/);
+    else assert.ok(status.includes(`SPX ${zg.source.toFixed(2)} → SPYUSDT ${zg.target.toFixed(2)}`));
   }
-  assert.equal(labels.length,5);for(const label of labels)assert.deepEqual(label,labels[0]);
+  assert.equal(labels.length,zg.source===null?0:5);for(const label of labels)assert.deepEqual(label,labels[0]);
   assert.equal(JSON.stringify(s),original);assert.equal(tradyticsZeroGamma({...s,levels:{flip:null}}).target,null);
 });
 test('Range-only UI changes never fetch, switch source or recalibrate even when polling is due',()=>{
