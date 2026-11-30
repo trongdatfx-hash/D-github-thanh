@@ -24,6 +24,15 @@ async function main(){
       reference=targetReference(trades,body.data.time);break;
     }catch{}
   }
+  // aggTrades is limited to two days. Closed historical M1 candles remain available.
+  if(!reference){
+    for(const host of ['https://fapi.binance.com','https://fapi1.binance.com']){
+      try{
+        const candles=await json(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3');
+        reference={...targetReference(candles.map(r=>({T:r[6],p:r[4]})),body.data.time),kind:'m1-close'};break;
+      }catch{}
+    }
+  }
   if(!reference)throw Error('Kh�ng l?y ��?c gi� SPYUSDT ��ng m?c SPX; kh�ng c?p nh?t ph? sai gi�.');
   const snapshot=buildTradyticsSnapshot(body,reference);validateTradyticsSnapshot(snapshot);
   if(!shouldReplaceTradytics(old,snapshot))return;

@@ -30,7 +30,7 @@ export function buildTradyticsSnapshot(body,reference,now=Date.now()){
   const peak=Math.max(...d.rows.map(r=>Math.abs(r.net)));
   const text=(d.levels.flip===null?'':`L:${d.levels.flip},ZG,ZERO GAMMA|`)+ 'P:'+d.rows.map(r=>`${r.strike},${peak?Number((Math.abs(r.net)/peak*10).toPrecision(8)):0},${Math.sign(r.net)}`).join(';');
   const mapping={mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time};
-  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,text,mapping,targetReferenceAt:new Date(reference.time).toISOString(),collectedAt:new Date(now).toISOString(),revision:d.snapshotAt+':'+d.rows.length+':'+d.total};
+  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,text,mapping,targetReferenceKind:reference.kind==='m1-close'?'m1-close':'trade',targetReferenceAt:new Date(reference.time).toISOString(),collectedAt:new Date(now).toISOString(),revision:d.snapshotAt+':'+d.rows.length+':'+d.total};
 }
 export function validateTradyticsSnapshot(s){
   if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='SPYUSDT')throw Error('B?n GEX t? �?ng kh�ng h?p l?.');
@@ -43,7 +43,7 @@ export function tradyticsStatus(s,now=Date.now()){
   if(!s)return 'Ch�a c� snapshot Tradytics.';
   const stamp=new Date(s.snapshotAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
   const old=now-Date.parse(s.snapshotAt)>4*86400000;
-  return `Tradytics � SPX � phi�n ${s.date} � ${s.rows.length} strike � ${stamp} VN${old?' � D? LI?U C?':''} � c?p nh?t 1 l?n/ng�y. Gi� SPYUSDT cu?i tr�?c m?c SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} gi�y; neo c? �?nh. GEX l� �?c t�nh v? th? dealer.`;
+  return `Tradytics � SPX � phi�n ${s.date} � ${s.rows.length} strike � ${stamp} VN${old?' � D? LI?U C?':''} � c?p nh?t 1 l?n/ng�y. Gi� SPYUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao d?ch cu?i'} tr�?c m?c SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} gi�y; neo c? �?nh. GEX l� �?c t�nh v? th? dealer.`;
 }
 export async function fetchTradyticsSnapshot(fetcher=fetch){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);

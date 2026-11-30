@@ -23,7 +23,7 @@ export function mountGex({chart,price,context}){
   const currentSnapshot=()=>({text:appliedText,draft:$('gex-data').value,mapping:activeMapping,enabled:toggle.checked,loadedAt,sharedRevision,origin});
   let autoLayer=null;
   const primitive=new SpectrumPrimitive(scope=>{
-    const state=context(),auto=autoLayer?.selection(),shown=auto?.enabled?auto.snapshot?.profile:profile,mapping=auto?.enabled?auto.snapshot?.mapping:activeMapping;if(!toggle.checked||!shown||state.symbol!=='SPYUSDT'||!Number.isFinite(state.anchor))return;
+    const state=context(),auto=autoLayer?.selection(),useAuto=auto?.enabled&&auto.snapshot,shown=useAuto?auto.snapshot.profile:profile,mapping=useAuto?auto.snapshot.mapping:activeMapping;if(!toggle.checked||!shown||state.symbol!=='SPYUSDT'||!Number.isFinite(state.anchor))return;
     drawGex({...scope,profile:shown,mapping,anchor:chart.timeScale().timeToCoordinate(state.anchor/1000),priceToY:v=>price.priceToCoordinate(v)});
   });price.attachPrimitive(primitive);
   function save(){
@@ -41,12 +41,12 @@ export function mountGex({chart,price,context}){
   function update(){
     if(typeof window!=='undefined')void refreshShared(false);
     autoLayer?.update();
-    const auto=autoLayer?.selection(),shown=auto?.enabled?auto.snapshot?.profile:profile;
+    const auto=autoLayer?.selection(),shown=auto?.enabled&&auto.snapshot?auto.snapshot.profile:profile;
     panelToggle.checked=toggle.checked;settings.querySelector('summary').textContent=shown?'GEX � '+(toggle.checked?'B?T':'T?T'):'GEX � N?p data';
     const hasDraft=$('gex-data').value!==appliedText;
     const storageNote=saveState==='error'?' � CH�A L�U: tr?nh duy?t ch?n ho?c b? nh? �? �?y':saveState==='partial'?' � Ch? l�u ��?c m?t b?n; ki?m tra b? nh? tr?nh duy?t':saveState==='restored'?' � �? kh�i ph?c b?n t? l�u':saveState==='saved'?' � �? l�u t? �?ng GEX + setup tr�n thi?t b? n�y':'';
     status.textContent=(profile?profile.bins.length+' m?c � '+(profile.zeroGamma===null?'kh�ng c� Zero Gamma':'Zero Gamma '+projectGexStrike(profile.zeroGamma,activeMapping).toFixed(2))+' � n?p '+new Date(loadedAt).toLocaleString('vi-VN')+(context().symbol!=='SPYUSDT'?' � ch? v? tr�n SPYUSDT':''):'Ch�a n?p d? li?u GEX')+(hasDraft?' � C� b?n nh?p ch�a �p d?ng':'')+(profile||hasDraft||saveState==='error'?storageNote:'');
-    if(auto?.enabled)status.textContent=tradyticsStatus(auto.snapshot)+(context().symbol!=='SPYUSDT'?' � ch? v? tr�n SPYUSDT':'');
+    if(auto?.enabled)status.textContent=tradyticsStatus(auto.snapshot)+(!auto.snapshot&&profile?' � T?m gi? ph? GEX nh?p tay.':'')+(context().symbol!=='SPYUSDT'?' � ch? v? tr�n SPYUSDT':'');
     describe();primitive.redraw();
   }
   function applyCalibration(){
