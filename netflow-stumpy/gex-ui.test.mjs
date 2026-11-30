@@ -7,11 +7,12 @@ test('Automatic 5DTE UI removes manual import/source switch and saves visibility
  class Element{
   constructor(){this.style={};this.value='';this.checked=false;this.textContent='';}
   set innerHTML(html){htmls.push(html);for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Element());}
-  querySelector(selector){if(selector==='input')return nodes.get('gex-spectrum-toggle');return new Element();}
+  querySelector(selector){if(selector.startsWith('#'))return nodes.get(selector.slice(1));if(selector==='input')return nodes.get('gex-spectrum-toggle');return new Element();}
   append(){} prepend(){} after(){} closest(){return new Element();}
   addEventListener(name,fn){this['on'+name]=fn;}
  }
- const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch};
+ const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch,addEventListener:globalThis.addEventListener};
+ globalThis.addEventListener=()=>{};
  const storage=new Map([['netflow:gex:tradytics:enabled','false'],['netflow:gex:v1','{"text":"old manual data","enabled":false}']]);
  const t=Date.parse('2026-11-27T23:05:18Z');
  const body={data:{symbol:'SPX',time:new Date(t).toISOString(),date:'2026-11-27',spot:7304.1,greek:'gamma',unit:'usd_per_1pct_move',total:100,levels:{flip:7385.97},rows:[{strike:7300,call:150,put:-50,net:100}]}};
@@ -23,6 +24,7 @@ test('Automatic 5DTE UI removes manual import/source switch and saves visibility
  const mount=()=>{nodes.set('cvd-spectrum-toggle',new Element());return mountGex({chart:{timeScale:()=>({timeToCoordinate:()=>100})},price:{attachPrimitive:p=>{primitive=p;p.attached({requestUpdate:()=>redraws++});},priceToCoordinate:v=>v},context:()=>({symbol:'SPYUSDT',anchor:t})});};
  try{
   let layer=mount();
+  assert.equal(nodes.get('gex-last-updated').textContent,'Cập nhật GEX gần nhất: 06:05:18 28/11/2026 (giờ Việt Nam)');
   for(const id of ['gex-file','gex-data','gex-load','gex-map-mode','gex-github-token','gex-cloud-save','gex-tradytics-auto'])assert.equal(nodes.has(id),false,id);
   assert.equal(htmls.some(h=>h.includes('Dùng GEX Tradytics tự động')),false);
   assert.equal(nodes.get('gex-spectrum-toggle').checked,true);

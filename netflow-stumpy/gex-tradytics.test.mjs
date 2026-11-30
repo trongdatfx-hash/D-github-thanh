@@ -63,16 +63,18 @@ test('Published snapshot draws the same ZG price and y at 3%, 5%, full and narro
   assert.equal(JSON.stringify(s),original);assert.equal(tradyticsZeroGamma({...s,levels:{flip:null}}).target,null);
 });
 test('Range-only UI changes never fetch, switch source or recalibrate even when polling is due',()=>{
-  const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch};
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch,addEventListener:globalThis.addEventListener};
   const nodes=new Map(),storage=new Map();let calls=0,layer;
   storage.set(TRADYTICS_CACHE_KEY,JSON.stringify(buildTradyticsSnapshot(body(),{price:730.93,time:t},t+1000,{dte:5})));
-  globalThis.document={hidden:true,createElement:()=>({set innerHTML(html){for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
+  globalThis.document={hidden:true,createElement:()=>({append(){},querySelector:selector=>nodes.get(selector.slice(1)),set innerHTML(html){for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
+  globalThis.addEventListener=()=>{};
   globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
   globalThis.fetch=async()=>{calls++;throw Error('Unexpected range fetch');};
   try{
     layer=mountTradyticsGex({panel:{prepend(){}},onChange:()=>layer?.update(),onDisplayChange:()=>layer.update({refresh:false}),show(){}});
     globalThis.document.hidden=false;
     const initial=layer.selection().snapshot;
+    assert.equal(nodes.get('gex-last-updated').textContent,'Cập nhật GEX gần nhất: 06:05:18 28/11/2026 (giờ Việt Nam)');
     for(const range of [5,3,0,1,5]){
       nodes.get('gex-tradytics-range').value=String(range);nodes.get('gex-tradytics-range').onchange();
       const selected=layer.selection();assert.equal(selected.enabled,true);
