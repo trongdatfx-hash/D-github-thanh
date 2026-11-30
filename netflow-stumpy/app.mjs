@@ -114,7 +114,7 @@ const strengthOi8Enabled=()=>$('strength-oi8-toggle')?.checked&&$('symbol').valu
 const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','oi8-phase-reset-toggle','oi8-pivot-toggle','strength-oi8-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','aba-band-colors','pivot-zones','phase-width','candle-agreement-color','candle-h1-box-color','cvd-spectrum-toggle','h1-oi-markers-toggle','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','causal-trend-channel','geometry-pivots','geometry-score','calendar-impact','calendar-currency','strength-box-toggle','strength-box-trigger','strength-box-back','strength-box-early','strength-box-shape','strength-box-composite','strength-box-composite-threshold'];
 let statsMap=new Map(),candleColorMap=new Map(),candleClusterMap=new Map(),pivotZoneState={ready:false,reason:'history',support:null,resistance:null},pivotZoneKey='',inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
-let pendingSavedTimeRange=null,saveSetupTimer=null,strengthBoxLayer=null;
+let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null,strengthBoxLayer=null;
 const sourceName=key=>({SPYUSDT:'SPY',QQQUSDT:'QQQ',COMPOSITE:'Composite'}[key]);
 const signed=x=>Number.isFinite(x)?`${x>0?'+':''}${fmt(x)}`:'—';
 const signLabel=x=>x>0?'+':x<0?'−':'0';
@@ -257,6 +257,8 @@ function restoreSavedSetup(){
     if(valid){
       restoreSetupControls(saved.controls,SETUP_CONTROL_IDS,$);
       const from=Number(saved.timeRange?.from),to=Number(saved.timeRange?.to);if(Number.isFinite(from)&&Number.isFinite(to)&&to>from)pendingSavedTimeRange={from,to};
+      const logical=saved.logicalRange;if(Number.isFinite(logical?.from)&&Number.isFinite(logical?.to)&&logical.to>logical.from)pendingSavedLogicalRange=logical;
+      if(Array.isArray(saved.priceRanges))pendingSavedPriceRanges=saved.priceRanges;
     }
     const migrationKey='netflow:enable-h1-box-candle-default:v1';
     if(!localStorage.getItem(migrationKey)){
@@ -268,9 +270,28 @@ function restoreSavedSetup(){
 }
 function applySavedTimeRange(data){
   if(!pendingSavedTimeRange||!data.length)return false;
-  const first=data[0].t/1000,last=data.at(-1).t/1000,from=Math.max(first,pendingSavedTimeRange.from),to=Math.min(last,pendingSavedTimeRange.to);pendingSavedTimeRange=null;
+  const first=data[0].t/1000,last=data.at(-1).t/1000,saved=pendingSavedTimeRange,from=Math.max(first,saved.from),to=Math.min(last,saved.to);pendingSavedTimeRange=null;
   if(!(to>from))return false;
-  chart.timeScale().setVisibleRange({from,to});scheduleCvdSpectrum();scheduleDaySeparators();scheduleGeometryOverlay();return true;
+  if(pendingSavedLogicalRange&&first<=saved.from&&last>=saved.to)chart.timeScale().setVisibleLogicalRange(pendingSavedLogicalRange);
+  else chart.timeScale().setVisibleRange({from,to});
+  pendingSavedLogicalRange=null;scheduleCvdSpectrum();scheduleDaySeparators();scheduleGeometryOverlay();return true;
+}
+function zoomSeries(){return [price,series.spyBodyVolume,series.COMPOSITE];}
+function capturePriceRanges(){return zoomSeries().map((item,index)=>{
+  const height=chart.panes()[index]?.getHeight();if(!item||!Number.isFinite(height)||height<2)return null;
+  const top=item.coordinateToPrice(0),bottom=item.coordinateToPrice(height-1);
+  return Number.isFinite(top)&&Number.isFinite(bottom)&&top!==bottom?{minValue:Math.min(top,bottom),maxValue:Math.max(top,bottom)}:null;
+});}
+function restoreSavedPriceRanges(){
+  const ranges=pendingSavedPriceRanges;pendingSavedPriceRanges=null;if(!ranges)return;
+  zoomSeries().forEach((item,index)=>{
+    const range=ranges[index];if(!item||!Number.isFinite(range?.minValue)||!Number.isFinite(range?.maxValue)||range.maxValue<=range.minValue)return;
+    // A one-frame autoscale sets the exact price span; turn it off to keep subsequent live updates from resetting zoom.
+    const original=item.options().autoscaleInfoProvider;
+    item.applyOptions({autoscaleInfoProvider:()=>({priceRange:range})});
+    chart.priceScale('right',index).applyOptions({autoScale:true});
+    requestAnimationFrame(()=>{chart.priceScale('right',index).applyOptions({autoScale:false});item.applyOptions({autoscaleInfoProvider:original??(provider=>provider())});});
+  });
 }
 function saveChartSetup(){
   const button=$('chart-save');
@@ -280,8 +301,9 @@ function saveChartSetup(){
     if(!paneHeightRatios)throw Error('Chưa đo được kích thước pane; chờ chart hiển thị rồi lưu lại');
     const controls={};for(const id of SETUP_CONTROL_IDS){const node=$(id);if(node)controls[id]=node.type==='checkbox'?node.checked:node.value;}
     const visible=chart.timeScale().getVisibleRange(),timeRange=visible&&Number.isFinite(Number(visible.from))&&Number.isFinite(Number(visible.to))?{from:Number(visible.from),to:Number(visible.to)}:null;
+    const logicalRange=chart.timeScale().getVisibleLogicalRange(),priceRanges=capturePriceRanges();
     if(daoV2Stats&&!daoV2Stats.saveSetup())throw Error('Không lưu được setup TK V₂; kiểm tra phí hoặc quyền lưu trữ');
-    localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})}));
+    localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})}));
     const verified=readChartSetup()?.paneHeightRatios;
     if(!verified||verified.length!==paneHeightRatios.length||verified.some((ratio,index)=>ratio!==paneHeightRatios[index]))throw Error('Chưa xác nhận được tỷ lệ pane đã lưu; hãy thử lại');
     button.textContent='✓ '+paneHeightRatios.map(ratio=>Math.round(ratio*100)).join('/')+'%';
@@ -954,6 +976,7 @@ function render(fit=false){
   setMarkers(marks,p.flatMap(x=>{let text=null;if(x.session==='RTH'&&previousSession!=='RTH')text='RTH';else if(x.day!==previousDay)text=x.day.slice(5);previousDay=x.day;previousSession=x.session;return text?[{time:x.t/1000,position:'aboveBar',color:text==='RTH'?'#f8bc62':'#788ca5',shape:'circle',text}]:[];}));
   toggle();
   if(fit){if(!applySavedTimeRange(p))fitChart();}
+  if(fit)requestAnimationFrame(restoreSavedPriceRanges);
   if(inspectedTime!==null&&!maps[$('symbol').value]?.has(inspectedTime))inspectedTime=null;
   showTooltip(inspectedTime??p.at(-1)?.t);
   requestAnimationFrame(updateCandleCountdown);
