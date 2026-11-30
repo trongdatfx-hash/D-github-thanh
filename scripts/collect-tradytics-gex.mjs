@@ -2,11 +2,12 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {buildTradyticsSnapshot,targetReference,validateTradyticsSnapshot,shouldReplaceTradytics} from '../netflow-stumpy/gex-tradytics.mjs';
 const dest=new URL('../netflow-stumpy/data/gex-tradytics.json',import.meta.url);
 async function json(url){
+  const source=new URL(url).hostname;
   try{
     const r=await fetch(url,{signal:AbortSignal.timeout(30000)});
-    if(!r.ok)throw Error('HTTP '+r.status);
+    if(!r.ok)throw Error(source+' HTTP '+r.status);
     return await r.json();
-  }catch{throw Error('Ngu?n d? li?u kh�ng tr? JSON h?p l?; gi? snapshot c?.');}
+  }catch(e){throw Error(/^[-\w.]+ HTTP \d+$/.test(e.message)?e.message:source+' did not return valid JSON.');}
 }
 async function main(){
   const key=process.env.TRADYTICS_API_KEY?.trim();if(!key)throw Error('Thi?u secret TRADYTICS_API_KEY.');
@@ -40,4 +41,5 @@ async function main(){
   await writeFile(dest,JSON.stringify(snapshot,null,2)+'\n');
   console.log('�? c?p nh?t Tradytics SPX: phi�n '+snapshot.date+', '+snapshot.rows.length+' strike.');
 }
-main().catch(()=>{console.error('C?p nh?t GEX kh�ng ho�n t?t. Ki?m tra secret/quy?n API v� ngu?n SPYUSDT; b?n c? ��?c gi? nguy�n.');process.exitCode=1;});
+main().catch(e=>{console.error('GEX update failed: '+String(e.message).replace(/tdy_[A-Za-z0-9_-]+/g,'[redacted]')+' Previous snapshot preserved.');process.exitCode=1;});
+
