@@ -1,4 +1,4 @@
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-sl-gex1';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-gex-timestamp1';
 import {drawGex} from './gex-profile.mjs?v=20261130-gex-auto8';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 const VISIBLE_KEY='netflow:gex:visible:v1';
