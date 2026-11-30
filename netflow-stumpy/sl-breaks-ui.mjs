@@ -54,7 +54,7 @@ export function mountStopBreaks({chart,price,host,workerFactory=()=>new Worker(n
         // For a level first observed during a live candle, use subsequent quotes
         // only; an earlier wick in that candle must not create a retroactive hit.
         const event=old?stopBreakEvent(old,latest,{closeOnly:old.knownAt>latest.t,provisional:latest.t+900000>context.now}):null;
-        if(event){observed=latestStopBreaks([...observed,{...event,observed:true}],context.now);delete armed[kind];}
+        if(event){globalThis.dispatchEvent(new CustomEvent('dvp:sl-break',{detail:{...event,observed:true}}));observed=latestStopBreaks([...observed,{...event,observed:true}],context.now);delete armed[kind];}
         const zone=context.selected[kind],inside=zone&&(kind==='support'?latest.c>=zone.level:latest.c<=zone.level);
         if(inside){const id=stopZoneId({...zone,kind});if(!observed.some(e=>e.zoneId===id))armed[kind]={...zone,kind,knownAt:old&&stopZoneId(old)===id&&old.level===zone.level?old.knownAt:context.now};}
       }

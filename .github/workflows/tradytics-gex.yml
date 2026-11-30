@@ -1,6 +1,12 @@
 name: Tradytics GEX sessions
 on:
   workflow_dispatch:
+    inputs:
+      reason:
+        description: Collection trigger
+        default: manual
+        type: choice
+        options: [manual, sl-break]
   push:
     branches: [main]
     # Seed the selected expiry scope after collector changes; data commits do not loop.
@@ -35,6 +41,7 @@ jobs:
       - name: Fetch one session snapshot
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
+          GEX_TRIGGER: ${{ inputs.reason }}
           GEX_SCHEDULE: ${{ github.event.schedule }}
         run: node scripts/collect-tradytics-gex.mjs
       - name: Publish snapshot only

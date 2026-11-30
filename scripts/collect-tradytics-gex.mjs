@@ -11,12 +11,13 @@ async function json(url){
   }catch(e){throw Error(/^[-\w.]+ HTTP \d+$/.test(e.message)?e.message:source+' did not return valid JSON.');}
 }
 async function main(){
-  const now=Date.now(),slot=collectionSlot(now,process.env.GEX_SCHEDULE||'manual');
+  const now=Date.now(),slBreak=process.env.GEX_TRIGGER==='sl-break',slot=slBreak?'sl-break':collectionSlot(now,process.env.GEX_SCHEDULE||'manual');
+  if(slBreak&&!isCurrentRthSnapshot({snapshotAt:new Date(now).toISOString()},now)){console.log('SL trigger outside RTH; no API call.');return;}
   if(slot==='skip'){console.log('Outside the New York RTH collection window or market holiday; no API call.');return;}
   const key=process.env.TRADYTICS_API_KEY?.trim();if(!key)throw Error('Thiếu secret TRADYTICS_API_KEY.');
   const url=new URL('https://tradytics.com/api/public/v1/options/exposure');
   for(const [k,v] of Object.entries({symbol:'SPX',greek:'gamma',by:'strike',dte:TRADYTICS_DTE,apiKey:key}))url.searchParams.set(k,v);
-  const currentRth=requiresCurrentRth(slot);
+  const currentRth=slBreak||requiresCurrentRth(slot);
   console.log('Collection slot: '+slot+'; source: Tradytics SPX within '+TRADYTICS_DTE+' days to expiry.');
   if(currentRth)url.searchParams.set('date',newYorkTime(now).day);
   const body=await json(url),time=Date.parse(body?.data?.time);
