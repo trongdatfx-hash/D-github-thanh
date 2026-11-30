@@ -28,11 +28,14 @@ test('Automatic 5DTE UI removes manual import/source switch and saves visibility
   for(const id of ['gex-file','gex-data','gex-load','gex-map-mode','gex-github-token','gex-cloud-save','gex-tradytics-auto'])assert.equal(nodes.has(id),false,id);
   assert.equal(htmls.some(h=>h.includes('Dùng GEX Tradytics tự động')),false);
   assert.equal(nodes.get('gex-spectrum-toggle').checked,true);
+  assert.equal(nodes.get('gex-dots-toggle').checked,true);
+  nodes.get('gex-dots-toggle').checked=false;nodes.get('gex-dots-toggle').onchange();
+  assert.equal(layer.saveSetup().dotsEnabled,false);
   nodes.get('gex-line-toggle').checked=true;nodes.get('gex-line-toggle').onchange();
   assert.equal(layer.saveSetup().lineEnabled,true);
   nodes.get('gex-panel-toggle').checked=false;nodes.get('gex-panel-toggle').onchange();
   assert.equal(layer.saveSetup().enabled,false);
-  layer=mount();assert.equal(nodes.get('gex-line-toggle').checked,true);assert.equal(nodes.get('gex-spectrum-toggle').checked,false);
+  layer=mount();assert.equal(nodes.get('gex-dots-toggle').checked,false);assert.equal(nodes.get('gex-line-toggle').checked,true);assert.equal(nodes.get('gex-spectrum-toggle').checked,false);
   nodes.get('gex-panel-toggle').checked=true;nodes.get('gex-panel-toggle').onchange();
   const text=[];const ctx=new Proxy({measureText:()=>({width:100}),fillText:label=>text.push(label)},{get:(o,k)=>o[k]??(()=>{})});
   primitive.paint({context:ctx,mediaSize:{width:900,height:1000}});

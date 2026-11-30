@@ -5,8 +5,8 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261129-bo
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui.mjs?v=20261130-gex-sign1';
-let gexLayer;
+import {mountGex} from './gex-ui.mjs?v=20261130-gex-dots1';
+let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261125-cluster-live1';
 let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261125-cluster-live1';
@@ -893,6 +893,9 @@ function render(fit=false){
   const bodyVolumeRows=bodyVolumeBars.length
     ?analyze(bodyVolumeBars,bodyVolumeStep,{strength:calculateVolumeStrength(bodyVolumeBars,bodyVolumeStep,{halfLife:2})}):[];
   const bodyVolumeByTime=new Map(bodyVolumeRows.map(row=>[row.t,row]));
+  const gexSignalNow=Date.now()+serverOffsetMs;
+  const gexClosedBody=$('symbol').value==='SPYUSDT'&&$('interval').value==='15m'?bodyVolumeRows.filter(r=>r.t+bodyVolumeStep<=gexSignalNow).at(-1):null;
+  gexFlowState=gexClosedBody?{spyV:gexClosedBody.adjusted,takerNf:(rows.COMPOSITE??[]).find(r=>r.t===gexClosedBody.t)?.net,signalAt:gexClosedBody.t+bodyVolumeStep}:{};
   const daoV2On=Boolean($('dao-v2-toggle')?.checked)&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
   const daoV2Source=$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
   const daoV2State=daoV2Source&&(daoV2On||daoV2Stats?.needsContext())?daoV2Cache.get(cache?.SPYUSDT??[],new Map(),{now:cache?.serverTime??Date.now(),adaptive:false}):{points:[],last:null};
@@ -1275,7 +1278,7 @@ if(init()){
   oi8PivotLabel.append(oi8PivotToggle,'Pivot ΔOI8 · thử');oi8Label.after(oi8PivotLabel);
   oi8PivotToggle.onchange=()=>render(false);
   tpoLayer=mountTpo({chart,price,controls:document.querySelector('.toggles'),host:$('chart'),get:getJSON,context:()=>({symbol:$('symbol').value,interval:$('interval').value,bars:rows[$('symbol').value]??[],now:cache?.serverTime??Date.now()})});
-  gexLayer=mountGex({chart,price,context:()=>({symbol:$('symbol').value,anchor:cvdAnchorTime,bars:rows[$('symbol').value]??[],step:STEPS[$('interval').value],now:Date.now()+serverOffsetMs})});
+  gexLayer=mountGex({chart,price,context:()=>({...gexFlowState,live:isChartLive(),symbol:$('symbol').value,anchor:cvdAnchorTime,bars:rows[$('symbol').value]??[],step:STEPS[$('interval').value],now:Date.now()+serverOffsetMs})});
   SETUP_CONTROL_IDS.push(...TPO_CONTROL_IDS);
   restoreSavedSetup();syncChartFrameButtons();
   wlrBandShapeControl.restore(readChartSetup());

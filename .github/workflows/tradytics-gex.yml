@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: '22'
       - name: Verify converter
-        run: node --test netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs netflow-stumpy/gex-market-signals.test.mjs
+        run: node --test netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs
       - name: Fetch one session snapshot
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}

@@ -1,7 +1,7 @@
 import {createGexMarketSignals} from './gex-market-signals.mjs?v=20261130-gex-events1';
 import {isGexRth,createSlGexRefresh} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
 import {TRADYTICS_CACHE_KEY,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto8';
-export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({})}){
+export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({}),getM5=null}){
   let snapshot=null,loading=false,nextCheck=0,message='',rangePct=3;
   const storage=globalThis.localStorage;
   try{const saved=Number(storage.getItem(TRADYTICS_RANGE_KEY)??3);if([0,1,2,3,5].includes(saved))rangePct=saved;}catch{}
@@ -23,8 +23,8 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
       const time=context().now??Date.now();
       // M5 data is independent of the chart timeframe and its zoom.
       if(!snapshot||!isGexRth(time))return;
-      let candles;
-      for(const host of ['https://fapi.binance.com','https://fapi1.binance.com']){
+      let candles=getM5?await getM5():null;
+      if(!getM5)for(const host of ['https://fapi.binance.com','https://fapi1.binance.com']){
         try{
           const r=await fetch(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=5m&limit=3',{cache:'no-store',signal:AbortSignal.timeout(10000)});
           if(!r.ok)continue;const rows=await r.json();if(Array.isArray(rows)&&rows.length){candles=rows;break;}

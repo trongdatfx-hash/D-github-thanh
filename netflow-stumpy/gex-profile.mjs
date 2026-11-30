@@ -54,7 +54,7 @@ export function gexLayout(width,anchor){
   const x=Math.max(half+margin,Math.min(width-half-margin,anchor+half+12));
   return {x,half,mobile,rowPixels:mobile?3:2,font:mobile?11:12};
 }
-export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scale,anchor,priceToY,mapping,lineProfile=false}){
+export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scale,anchor,priceToY,mapping,lineProfile=false,markers=null}){
   if(!profile||!Number.isFinite(anchor)||width<40||!(height>0))return;
   if(!mapping&&(!Number.isFinite(basis)||!(scale>0)))return;
   const convert=k=>mapping?k*mapping.ratio+mapping.offset:gexPrice(k,basis,scale);
@@ -107,6 +107,21 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
       ctx.lineTo(b.x,b.y);
     }
     if(active!==null)ctx.stroke();
+  }
+  if(lineProfile&&markers){
+    for(const [kind,point] of [['target',markers.target],['current',markers.current]]){
+      if(!point)continue;
+      const px=x+point.value*half,y=priceToY(point.price);
+      if(!Number.isFinite(px)||!Number.isFinite(y)||y<0||y>height)continue;
+      const radius=kind==='current'?3.5:point.radius??5;
+      ctx.save();ctx.globalAlpha=kind==='current'?1:point.alpha??.35;
+      ctx.setLineDash([]);ctx.beginPath();ctx.arc(px,y,radius,0,Math.PI*2);
+      ctx.lineWidth=kind==='current'?1.5:2;
+      ctx.strokeStyle=kind==='current'?'#0b1422':'#ffd166';
+      ctx.fillStyle=kind==='current'?'#ffffff':'#ffd166';
+      if(kind==='current'||point.confirmed)ctx.fill();
+      ctx.stroke();ctx.restore();
+    }
   }
   if(Number.isFinite(profile.zeroGamma)){
     const value=convert(profile.zeroGamma),y=priceToY(value);
