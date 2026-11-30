@@ -11,7 +11,7 @@ async function json(url){
   }catch(e){throw Error(/^[-\w.]+ HTTP \d+$/.test(e.message)?e.message:source+' did not return valid JSON.');}
 }
 async function main(){
-  const now=Date.now(),slBreak=process.env.GEX_TRIGGER==='sl-break',slot=slBreak?'sl-break':collectionSlot(now,process.env.GEX_SCHEDULE||'manual');
+  const now=Date.now(),slBreak=['sl-break','market-event'].includes(process.env.GEX_TRIGGER),slot=slBreak?process.env.GEX_TRIGGER:collectionSlot(now,process.env.GEX_SCHEDULE||'manual');
   if(slBreak&&!isCurrentRthSnapshot({snapshotAt:new Date(now).toISOString()},now)){console.log('SL trigger outside RTH; no API call.');return;}
   if(slot==='skip'){console.log('Outside the New York RTH collection window or market holiday; no API call.');return;}
   const key=process.env.TRADYTICS_API_KEY?.trim();if(!key)throw Error('Thiếu secret TRADYTICS_API_KEY.');

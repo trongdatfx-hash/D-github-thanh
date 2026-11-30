@@ -6,7 +6,7 @@ on:
         description: Collection trigger
         default: manual
         type: choice
-        options: [manual, sl-break]
+        options: [manual, sl-break, market-event]
   push:
     branches: [main]
     # Seed the selected expiry scope after collector changes; data commits do not loop.
@@ -22,6 +22,7 @@ on:
     - cron: '30 13,14 * * 1-5'     # RTH OPEN 09:30 ET
     - cron: '30 14,15 * * 1-5'     # OPENING RANGE 10:30 ET
     - cron: '0 17,18 * * 1-5'      # CHARM KICK 13:00 ET
+    - cron: '0 19,20 * * 1-5'      # LATE SESSION 15:00 ET
 permissions:
   contents: write
 concurrency:
@@ -37,7 +38,7 @@ jobs:
         with:
           node-version: '22'
       - name: Verify converter
-        run: node --test netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs
+        run: node --test netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs netflow-stumpy/gex-market-signals.test.mjs
       - name: Fetch one session snapshot
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}

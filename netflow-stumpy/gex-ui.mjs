@@ -1,4 +1,4 @@
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-gex-timestamp1';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-gex-events1';
 import {drawGex} from './gex-profile.mjs?v=20261130-gex-auto8';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 const VISIBLE_KEY='netflow:gex:visible:v1';
@@ -40,7 +40,7 @@ export function mountGex({chart,price,context}){
   toggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
   panelToggle.addEventListener('change',()=>{toggle.checked=panelToggle.checked;update({refresh:false});try{saveSetup();}catch{}});
   lineToggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
-  autoLayer=mountTradyticsGex({panel:settings.querySelector('.gex-panel'),onChange:update,onDisplayChange:()=>update({refresh:false}),show:()=>{toggle.checked=true;}});
+  autoLayer=mountTradyticsGex({context,panel:settings.querySelector('.gex-panel'),onChange:update,onDisplayChange:()=>update({refresh:false}),show:()=>{toggle.checked=true;}});
   update();return {update,saveSetup};
 }
 
