@@ -1,0 +1,66 @@
+import {parseGex} from './gex-profile.mjs?v=20261126-gex3';
+import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
+
+export const TRADYTICS_CACHE_KEY='netflow:gex:tradytics:v1';
+export const TRADYTICS_ENABLED_KEY='netflow:gex:tradytics:enabled';
+const finite=v=>typeof v==='number'&&Number.isFinite(v);
+export function normalizeExposure(body){
+  const d=body?.data,t=Date.parse(d?.time);
+  if(d?.symbol!=='SPX'||d.greek!=='gamma'||d.unit!=='usd_per_1pct_move'||!finite(d.spot)||d.spot<=0||!Number.isFinite(t)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date??'')||!finite(d.total)||!Array.isArray(d.rows)||!d.rows.length||d.next_cursor)throw Error('Snapshot SPX GEX kh�ng �?y �? ho?c sai ��n v?.');
+  if(d.rows.length>5000)throw Error('Qu� nhi?u strike trong snapshot.');
+  const seen=new Set();
+  const rows=d.rows.map(r=>{
+    if(!finite(r.strike)||r.strike<=0||!finite(r.net)||!finite(r.call)||!finite(r.put)||seen.has(r.strike))throw Error('Strike GEX tr�ng ho?c kh�ng h?p l?.');
+    seen.add(r.strike);return {strike:r.strike,call:r.call,put:r.put,net:r.net};
+  }).sort((a,b)=>a.strike-b.strike);
+  const sum=rows.reduce((s,r)=>s+r.net,0),gross=rows.reduce((s,r)=>s+Math.abs(r.net),0);
+  if(Math.abs(sum-d.total)>Math.max(100,gross*0.0001))throw Error('T?ng GEX kh�ng kh?p c�c strike; gi? snapshot c?.');
+  return {date:d.date,snapshotAt:new Date(t).toISOString(),spot:d.spot,total:d.total,unit:d.unit,model:String(d.model??''),levels:{call_wall:finite(d.levels?.call_wall)?d.levels.call_wall:null,put_wall:finite(d.levels?.put_wall)?d.levels.put_wall:null,flip:finite(d.levels?.flip)&&d.levels.flip>0?d.levels.flip:null},rows};
+}
+export function targetReference(trades,sourceTime){
+  const time=Date.parse(sourceTime);
+  if(!Array.isArray(trades)||trades.length>=1000)throw Error('Kh�ng x�c �?nh ��?c giao d?ch SPYUSDT cu?i t?i m?c SPX.');
+  const last=trades.filter(r=>finite(r.T)&&r.T<=time&&r.T>=time-60000&&Number(r.p)>0&&Number.isFinite(Number(r.p))).sort((a,b)=>a.T-b.T).at(-1);
+  if(!last)throw Error('Thi?u gi� SPYUSDT trong 60 gi�y tr�?c snapshot; gi? b?n c?.');
+  return {price:Number(last.p),time:last.T};
+}
+export function buildTradyticsSnapshot(body,reference,now=Date.now()){
+  const d=normalizeExposure(body),time=Date.parse(d.snapshotAt);
+  if(!finite(reference?.price)||reference.price<=0||!finite(reference.time)||reference.time>time||time-reference.time>60000||time>now+60000)throw Error('M?c gi� hi?u ch?nh kh�ng h?p l?.');
+  const peak=Math.max(...d.rows.map(r=>Math.abs(r.net)));
+  const text=(d.levels.flip===null?'':`L:${d.levels.flip},ZG,ZERO GAMMA|`)+ 'P:'+d.rows.map(r=>`${r.strike},${peak?Number((Math.abs(r.net)/peak*10).toPrecision(8)):0},${Math.sign(r.net)}`).join(';');
+  const mapping={mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time};
+  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,text,mapping,targetReferenceAt:new Date(reference.time).toISOString(),collectedAt:new Date(now).toISOString(),revision:d.snapshotAt+':'+d.rows.length+':'+d.total};
+}
+export function validateTradyticsSnapshot(s){
+  if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='SPYUSDT')throw Error('B?n GEX t? �?ng kh�ng h?p l?.');
+  const rebuilt=buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},{price:s.mapping?.target,time:Date.parse(s.targetReferenceAt)},Date.parse(s.collectedAt));
+  if(rebuilt.text!==s.text||s.mapping?.source!==s.spot||s.mapping?.scale!==10||s.mapping?.mode!=='PAIR_SHIFT'||s.mapping?.referenceTime!==Date.parse(s.snapshotAt))throw Error('Ph? GEX ho?c hi?u ch?nh sai.');
+  return {...s,profile:parseGex(s.text),mapping:gexMapping(s.mapping)};
+}
+export function shouldReplaceTradytics(current,next){return !current||Date.parse(next.snapshotAt)>Date.parse(current.snapshotAt);}
+export function tradyticsStatus(s,now=Date.now()){
+  if(!s)return 'Ch�a c� snapshot Tradytics.';
+  const stamp=new Date(s.snapshotAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+  const old=now-Date.parse(s.snapshotAt)>4*86400000;
+  return `Tradytics � SPX � phi�n ${s.date} � ${s.rows.length} strike � ${stamp} VN${old?' � D? LI?U C?':''} � c?p nh?t 1 l?n/ng�y. Gi� SPYUSDT cu?i tr�?c m?c SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} gi�y; neo c? �?nh. GEX l� �?c t�nh v? th? dealer.`;
+}
+export async function fetchTradyticsSnapshot(fetcher=fetch){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  try{
+    const api='https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-stumpy/data/gex-tradytics.json?ref=main';
+    try{
+      const r=await fetcher(api,{cache:'no-store',signal:controller.signal,headers:{Accept:'application/vnd.github.raw+json'}});
+      if(!r.ok)throw Error('GitHub HTTP '+r.status);
+      const body=await r.json();
+      if(typeof body.content==='string'){
+        const bytes=Uint8Array.from(atob(body.content.replace(/\s/g,'')),c=>c.charCodeAt(0));return validateTradyticsSnapshot(JSON.parse(new TextDecoder().decode(bytes)));
+      }
+      return validateTradyticsSnapshot(body);
+    }catch{
+      const r=await fetcher(new URL('./data/gex-tradytics.json',import.meta.url).href+'?t='+Date.now(),{cache:'no-store',signal:controller.signal});
+      if(!r.ok)throw Error('Ch�a t?i ��?c GEX Tradytics; gi? d? li?u �? c�.');
+      return validateTradyticsSnapshot(await r.json());
+    }
+  }finally{clearTimeout(timer);}
+}
