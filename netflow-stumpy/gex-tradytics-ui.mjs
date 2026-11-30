@@ -12,7 +12,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   connection.textContent='Tự cập nhật RTH: phá SL / M5 vượt Call–Put Wall / giá lệch 0,5%; gộp trong 10 phút · cần mở web và token GitHub (Actions: Read and write, chỉ giữ trong tab này)';
   const credential=document.createElement('input');credential.type='password';credential.autocomplete='off';credential.placeholder='Token cho D-github-thanh';connection.append(credential);field.append(connection);
   const signals=createGexMarketSignals();let marketBusy=false,nextMarketCheck=0;
-  const trigger=createSlGexRefresh({token:()=>credential.value,notify:note=>paint(note)});
+  const trigger=createSlGexRefresh({now:()=>context().now??Date.now(),token:()=>credential.value,notify:note=>paint(note)});
   globalThis.addEventListener('dvp:sl-break',e=>{void trigger(e.detail);});
 
   async function checkMarket(){
