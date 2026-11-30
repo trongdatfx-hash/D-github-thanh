@@ -1,9 +1,14 @@
-name: Tradytics GEX daily
+name: Tradytics GEX sessions
 on:
   workflow_dispatch:
   schedule:
-    - cron: '35 23 * * 1-5'
-    - cron: '45 13,14 * * 1-5'
+    # TLADe-style ET sessions. Runtime discards the unused DST candidate.
+    - cron: '1 22,23 * * 0-4'       # ASIA 18:01 ET, next trading day
+    - cron: '15 7,8 * * 1-5'       # EUROPE 03:15 ET
+    - cron: '0 12,13 * * 1-5'      # PRE-OPEN 08:00 ET
+    - cron: '30 13,14 * * 1-5'     # RTH OPEN 09:30 ET
+    - cron: '30 14,15 * * 1-5'     # OPENING RANGE 10:30 ET
+    - cron: '0 17,18 * * 1-5'      # CHARM KICK 13:00 ET
 permissions:
   contents: write
 concurrency:
@@ -20,7 +25,7 @@ jobs:
           node-version: '22'
       - name: Verify converter
         run: node --test netflow-stumpy/gex-tradytics.test.mjs scripts/gex-update-schedule.test.mjs
-      - name: Fetch one daily snapshot
+      - name: Fetch one session snapshot
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
           GEX_SCHEDULE: ${{ github.event.schedule }}
