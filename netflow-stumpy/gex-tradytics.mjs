@@ -1,5 +1,12 @@
 import {parseGex} from './gex-profile.mjs?v=20261126-gex3';
 import {gexMapping,projectGexStrike} from './gex-calibration.mjs?v=20261126-gex3';
+import {gexPotentialCurve} from './gex-potential.mjs?v=20261130-gex-auto8';
+const potentialCache=new WeakMap();
+function potentialFor(s){
+  let cached=potentialCache.get(s.rows);
+  if(!cached||cached.spot!==s.spot){cached={spot:s.spot,curve:gexPotentialCurve(s.rows,s.spot)};potentialCache.set(s.rows,cached);}
+  return cached.curve;
+}
 
 export const TRADYTICS_DTE=5;
 export const TRADYTICS_CACHE_KEY='netflow:gex:tradytics:5dte:v1';
@@ -71,7 +78,8 @@ export function selectTradyticsProfile(s,rangePct=3){
   const range=[0,1,2,3,5].includes(Number(rangePct))?Number(rangePct):3;
   const rows=s.rows.filter(r=>range===0||Math.abs(r.strike/s.spot-1)<=range/100);
   const peak=Math.max(0,...rows.map(r=>Math.abs(r.net)));
-  return {spread:0,zeroGamma:tradyticsZeroGamma(s).source,bins:rows.map(r=>({strike:r.strike,force:peak?Math.abs(r.net)/peak*10:0,sign:Math.sign(r.net)}))};
+  const sidePeak=Math.max(0,...rows.flatMap(r=>[Math.abs(r.call),Math.abs(r.put)]));
+  return {spread:0,zeroGamma:tradyticsZeroGamma(s).source,label:s.dte===5?'GEX 5DTE':'GEX',view:'call-put',potential:potentialFor(s),bins:rows.map(r=>({strike:r.strike,force:peak?Math.abs(r.net)/peak*10:0,sign:Math.sign(r.net),callForce:sidePeak?Math.abs(r.call)/sidePeak*10:0,putForce:sidePeak?Math.abs(r.put)/sidePeak*10:0}))};
 }
 export function tradyticsStatus(s,now=Date.now()){
   if(!s)return 'Đang chờ snapshot Tradytics 5DTE (đáo hạn trong 0–5 ngày).';

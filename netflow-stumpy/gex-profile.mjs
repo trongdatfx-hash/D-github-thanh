@@ -34,7 +34,7 @@ export function gexLayout(width,anchor){
   const x=Math.max(half+margin,Math.min(width-half-margin,anchor+half+12));
   return {x,half,mobile,rowPixels:mobile?3:2,font:mobile?11:12};
 }
-export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scale,anchor,priceToY,mapping}){
+export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scale,anchor,priceToY,mapping,lineProfile=false}){
   if(!profile||!Number.isFinite(anchor)||width<40||!(height>0))return;
   if(!mapping&&(!Number.isFinite(basis)||!(scale>0)))return;
   const convert=k=>mapping?k*mapping.ratio+mapping.offset:gexPrice(k,basis,scale);
@@ -43,28 +43,45 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
   // Summing normalized forces would fabricate a larger exposure.
   const prices=profile.bins.map(b=>convert(b.strike)).filter(Number.isFinite).sort((a,b)=>a-b);
   let gap=Infinity;for(let i=1;i<prices.length;i++)if(prices[i]>prices[i-1])gap=Math.min(gap,prices[i]-prices[i-1]);
-  for(const b of profile.bins){
+  const bars=profile.view==='call-put'?profile.bins.flatMap(b=>[{...b,sign:1,force:b.callForce},{...b,sign:-1,force:b.putForce}]):profile.bins;
+  for(const b of bars){
     const value=convert(b.strike),y=priceToY(value);if(!Number.isFinite(y)||y<0||y>height||!b.force)continue;
     const key=Math.floor(y/rowPixels)+':'+(b.sign>=0?'call':'put'),old=visible.get(key);
     if(!old||Math.abs(b.force)>Math.abs(old.force))visible.set(key,{...b,y,value});
   }
-  if(!visible.size&&!Number.isFinite(profile.zeroGamma))return;
+  if(!visible.size&&!Number.isFinite(profile.zeroGamma)&&!(lineProfile&&profile.potential?.points.length))return;
   ctx.save();ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
   const ys=[...visible.values()].map(b=>b.y),top=ys.length?Math.max(0,Math.min(...ys)-10):0,bottom=ys.length?Math.min(height,Math.max(...ys)+10):height;
-  if(ys.length){
+  if(ys.length||(lineProfile&&profile.potential?.points.length)){
     ctx.fillStyle='rgba(5,14,27,.22)';ctx.fillRect(x-half-3,top,half*2+6,bottom-top);
     ctx.strokeStyle='#b9cee080';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();
-    ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';ctx.fillStyle='#e2e8f0';ctx.fillText('GEX',x,Math.max(font+2,top-3));
+    const titleY=Math.max(font+2,top-3);
+    ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12);
+    ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';ctx.fillStyle='#e2e8f0';ctx.fillText(profile.label??'GEX',x,titleY);
+    if(profile.view==='call-put'){
+      ctx.fillStyle='#35e5b1';ctx.fillText('Call',x-half*.5,titleY+font+4);
+      ctx.fillStyle='#ff6870';ctx.fillText('Put',x+half*.5,titleY+font+4);
+    }
+    if(lineProfile&&profile.potential){ctx.fillStyle='#ffd166';ctx.fillText('U · thế năng',x,titleY+font*2+8);}
   }
   for(const b of visible.values()){
     const strength=Math.min(1,Math.abs(b.force)/10),length=Math.max(1.5,strength*half);
     const call=b.sign>=0;
     const neighbour=Number.isFinite(gap)?priceToY(b.value+gap):null;
     const h=Number.isFinite(neighbour)?Math.max(1.5,Math.min(mobile?5:7,Math.abs(neighbour-b.y)*.7)):3;
-    ctx.fillStyle=call?`rgba(255,104,112,${.42+.48*strength})`:`rgba(43,229,199,${.42+.48*strength})`;
+    ctx.fillStyle=call?`rgba(43,229,177,${.42+.48*strength})`:`rgba(255,104,112,${.42+.48*strength})`;
     ctx.fillRect(call?x-length:x,b.y-h/2,length,h);
     // Bright outer ends make direction and magnitude readable on small screens.
-    ctx.fillStyle=call?'#ff9ba0':'#91ffeb';ctx.fillRect(call?x-length:x+length-1,b.y-h/2,1,h);
+    ctx.fillStyle=call?'#91ffcd':'#ff9ba0';ctx.fillRect(call?x-length:x+length-1,b.y-h/2,1,h);
+  }
+  if(lineProfile&&profile.potential){
+    let started=false;ctx.strokeStyle='#ffd166';ctx.lineWidth=2;ctx.setLineDash([]);ctx.beginPath();
+    for(const p of profile.potential.points){
+      const y=priceToY(convert(p.strike)),px=x+p.value*half;
+      if(!Number.isFinite(y)||!Number.isFinite(px)){started=false;continue;}
+      if(!started){ctx.moveTo(px,y);started=true;}else ctx.lineTo(px,y);
+    }
+    if(started)ctx.stroke();
   }
   if(Number.isFinite(profile.zeroGamma)){
     const value=convert(profile.zeroGamma),y=priceToY(value);
@@ -80,4 +97,5 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
   }
   ctx.restore();
 }
+
 
