@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,calibrateTradyticsSnapshot,selectTradyticsProfile,tradyticsZeroGamma,tradyticsStatus,TRADYTICS_CACHE_KEY} from './gex-tradytics.mjs';
+import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,calibrateTradyticsSnapshot,selectTradyticsProfile,tradyticsZeroGamma,tradyticsStatus,TRADYTICS_CACHE_KEY,requireTradyticsScope,fetchTradyticsSnapshot} from './gex-tradytics.mjs';
 import {mountTradyticsGex} from './gex-tradytics-ui.mjs';
 import {readFile} from 'node:fs/promises';
 import {drawGex} from './gex-profile.mjs';
@@ -63,7 +63,7 @@ test('Published snapshot draws the same ZG price and y at 3%, 5%, full and narro
 test('Range-only UI changes never fetch, switch source or recalibrate even when polling is due',()=>{
   const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch};
   const nodes=new Map(),storage=new Map();let calls=0,layer;
-  storage.set(TRADYTICS_CACHE_KEY,JSON.stringify(buildTradyticsSnapshot(body(),{price:730.93,time:t},t+1000)));
+  storage.set(TRADYTICS_CACHE_KEY,JSON.stringify(buildTradyticsSnapshot(body(),{price:730.93,time:t},t+1000,{dte:5})));
   globalThis.document={hidden:true,createElement:()=>({set innerHTML(html){for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
   globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
   globalThis.fetch=async()=>{calls++;throw Error('Unexpected range fetch');};
@@ -79,4 +79,17 @@ test('Range-only UI changes never fetch, switch source or recalibrate even when 
     }
     assert.equal(calls,0);
   }finally{Object.assign(globalThis,original);}
+});
+test('5DTE replaces all-expiry at the same timestamp and keeps expiry scope through client calibration',async()=>{
+  const all=buildTradyticsSnapshot(body(),null,t+1000),five=buildTradyticsSnapshot(body(),null,t+1000,{dte:5});
+  assert.equal(shouldReplaceTradytics(all,five),true);assert.equal(shouldReplaceTradytics(five,five),false);
+  assert.throws(()=>requireTradyticsScope(all));assert.equal(requireTradyticsScope(five).dte,5);
+  const mapped=await calibrateTradyticsSnapshot(requireTradyticsScope(five),async()=>({ok:true,json:async()=>[[t-78000,0,0,0,'730.93',0,t-18001]]}));
+  assert.equal(mapped.dte,5);assert.equal(mapped.mapping.target,730.93);assert.match(tradyticsStatus(mapped),/5DTE \(0–5 ngày\)/);
+  for(const range of [1,3,5,0])assert.equal(selectTradyticsProfile(mapped,range).zeroGamma,five.levels.flip);
+});
+test('Viewer rejects legacy/all-expiry shared files instead of relabeling them as 5DTE',async()=>{
+  const all=buildTradyticsSnapshot(body(),null,t+1000),five=buildTradyticsSnapshot(body(),null,t+1000,{dte:5});
+  await assert.rejects(()=>fetchTradyticsSnapshot(async()=>({ok:true,json:async()=>all})));
+  assert.equal((await fetchTradyticsSnapshot(async()=>({ok:true,json:async()=>five}))).dte,5);
 });

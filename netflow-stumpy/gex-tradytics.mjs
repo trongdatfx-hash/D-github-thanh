@@ -1,7 +1,8 @@
 import {parseGex} from './gex-profile.mjs?v=20261126-gex3';
 import {gexMapping,projectGexStrike} from './gex-calibration.mjs?v=20261126-gex3';
 
-export const TRADYTICS_CACHE_KEY='netflow:gex:tradytics:v1';
+export const TRADYTICS_DTE=5;
+export const TRADYTICS_CACHE_KEY='netflow:gex:tradytics:5dte:v1';
 export const TRADYTICS_ENABLED_KEY='netflow:gex:tradytics:enabled';
 export const TRADYTICS_RANGE_KEY='netflow:gex:tradytics:range';
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -25,17 +26,18 @@ export function targetReference(trades,sourceTime){
   if(!last)throw Error('Thiếu giá SPYUSDT trong 60 giây trước snapshot; giữ bản cũ.');
   return {price:Number(last.p),time:last.T};
 }
-export function buildTradyticsSnapshot(body,reference=null,now=Date.now()){
+export function buildTradyticsSnapshot(body,reference=null,now=Date.now(),{dte=null}={}){
+  if(dte!==null&&(!Number.isInteger(dte)||dte<0||dte>365))throw Error('Kỳ hạn GEX không hợp lệ.');
   const d=normalizeExposure(body),time=Date.parse(d.snapshotAt);
   if(!Number.isFinite(now)||time>now+60000||(reference&&(!finite(reference.price)||reference.price<=0||!finite(reference.time)||reference.time>time||time-reference.time>60000)))throw Error('Mốc giá hiệu chỉnh không hợp lệ.');
   const peak=Math.max(...d.rows.map(r=>Math.abs(r.net)));
   const text=(d.levels.flip===null?'':`L:${d.levels.flip},ZG,ZERO GAMMA|`)+ 'P:'+d.rows.map(r=>`${r.strike},${peak?Number((Math.abs(r.net)/peak*10).toPrecision(8)):0},${Math.sign(r.net)}`).join(';');
   const mapping=reference?{mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time}:null;
-  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,text,mapping,targetReferenceKind:reference?(reference.kind==='m1-close'?'m1-close':'trade'):null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,collectedAt:new Date(now).toISOString(),revision:d.snapshotAt+':'+d.rows.length+':'+d.total};
+  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,dte,text,mapping,targetReferenceKind:reference?(reference.kind==='m1-close'?'m1-close':'trade'):null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,collectedAt:new Date(now).toISOString(),revision:d.snapshotAt+':'+(dte===null?'ALL':'DTE'+dte)+':'+d.rows.length+':'+d.total};
 }
 export function validateTradyticsSnapshot(s){
   if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='SPYUSDT')throw Error('Bản GEX tự động không hợp lệ.');
-  const rebuilt=buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},s.mapping?{price:s.mapping.target,time:Date.parse(s.targetReferenceAt),kind:s.targetReferenceKind}:null,Date.parse(s.collectedAt));
+  const rebuilt=buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},s.mapping?{price:s.mapping.target,time:Date.parse(s.targetReferenceAt),kind:s.targetReferenceKind}:null,Date.parse(s.collectedAt),{dte:s.dte??null});
   if(rebuilt.text!==s.text||(s.mapping&&(s.mapping.source!==s.spot||s.mapping.scale!==10||s.mapping.mode!=='PAIR_SHIFT'||s.mapping.referenceTime!==Date.parse(s.snapshotAt))))throw Error('Phổ GEX hoặc hiệu chỉnh sai.');
   return {...s,profile:parseGex(s.text),mapping:s.mapping?gexMapping(s.mapping):null};
 }
@@ -47,12 +49,17 @@ export async function calibrateTradyticsSnapshot(s,fetcher=fetch){
       const r=await fetcher(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{signal:AbortSignal.timeout(15000),cache:'no-store'});
       if(!r.ok)continue;
       const rows=await r.json(),reference={...targetReference(rows.map(r=>({T:r[6],p:r[4]})),s.snapshotAt),kind:'m1-close'};
-      return validateTradyticsSnapshot(buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},reference,Date.parse(s.collectedAt)));
+      return validateTradyticsSnapshot({...s,...buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},reference,Date.parse(s.collectedAt),{dte:s.dte??null})});
     }catch{}
   }
   throw Error('Chưa lấy được close SPYUSDT trước mốc GEX; giữ phổ trước đó.');
 }
-export function shouldReplaceTradytics(current,next){return !current||Date.parse(next.snapshotAt)>Date.parse(current.snapshotAt);}
+export function shouldReplaceTradytics(current,next){return !current||(current.dte??null)!==(next.dte??null)||Date.parse(next.snapshotAt)>Date.parse(current.snapshotAt);}
+export function requireTradyticsScope(s){
+  const valid=validateTradyticsSnapshot(s);
+  if(valid.dte!==TRADYTICS_DTE)throw Error('Đang chờ snapshot GEX 5DTE; không dùng bản tất cả kỳ hạn thay thế.');
+  return valid;
+}
 // The provider's repriced gamma root belongs to the full expiry scope and run.
 // Never infer it from sign changes or cumulative sums of displayed strike bars.
 export function tradyticsZeroGamma(s){
@@ -67,12 +74,13 @@ export function selectTradyticsProfile(s,rangePct=3){
   return {spread:0,zeroGamma:tradyticsZeroGamma(s).source,bins:rows.map(r=>({strike:r.strike,force:peak?Math.abs(r.net)/peak*10:0,sign:Math.sign(r.net)}))};
 }
 export function tradyticsStatus(s,now=Date.now()){
-  if(!s)return 'Chưa có snapshot Tradytics.';
+  if(!s)return 'Đang chờ snapshot Tradytics 5DTE (đáo hạn trong 0–5 ngày).';
   const stamp=new Date(s.snapshotAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
   const old=now-Date.parse(s.snapshotAt)>4*86400000;
   if(!s.mapping)return `Tradytics · SPX · phiên ${s.date} · ${s.rows.length} strike · Đang chờ giá SPYUSDT để hiệu chỉnh; chưa vẽ phổ tự động.`;
   const range=s.displayRangePct??3,shown=selectTradyticsProfile(s,range).bins.length;
-  const zg=tradyticsZeroGamma(s),zero=zg.source===null?'ZG: nguồn không trả về mức flip.':`ZG tất cả kỳ hạn: SPX ${zg.source.toFixed(2)} → SPYUSDT ${zg.target.toFixed(2)}; không đổi theo % hiển thị.`;
+  const scope=s.dte===null||s.dte===undefined?'tất cả kỳ hạn':`${s.dte}DTE (0–${s.dte} ngày)`;
+  const zg=tradyticsZeroGamma(s),zero=zg.source===null?`ZG ${scope}: nguồn không trả về mức flip.`:`ZG ${scope}: SPX ${zg.source.toFixed(2)} → SPYUSDT ${zg.target.toFixed(2)}; không đổi theo % hiển thị.`;
   return `Tradytics · SPX · phiên ${s.date} · ${shown}/${s.rows.length} strike ${range?'(±'+range+'% quanh giá SPX snapshot)':'(toàn bộ)'} · ${stamp} VN${old?' · DỮ LIỆU CŨ':''}. ${zero} Giá SPYUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao dịch cuối'} trước mốc SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} giây; neo cố định. GEX là ước tính vị thế dealer.`;
 }
 export async function fetchTradyticsSnapshot(fetcher=fetch){
@@ -84,13 +92,13 @@ export async function fetchTradyticsSnapshot(fetcher=fetch){
       if(!r.ok)throw Error('GitHub HTTP '+r.status);
       const body=await r.json();
       if(typeof body.content==='string'){
-        const bytes=Uint8Array.from(atob(body.content.replace(/\s/g,'')),c=>c.charCodeAt(0));return validateTradyticsSnapshot(JSON.parse(new TextDecoder().decode(bytes)));
+        const bytes=Uint8Array.from(atob(body.content.replace(/\s/g,'')),c=>c.charCodeAt(0));return requireTradyticsScope(JSON.parse(new TextDecoder().decode(bytes)));
       }
-      return validateTradyticsSnapshot(body);
+      return requireTradyticsScope(body);
     }catch{
       const r=await fetcher(new URL('./data/gex-tradytics.json',import.meta.url).href+'?t='+Date.now(),{cache:'no-store',signal:controller.signal});
       if(!r.ok)throw Error('Chưa tải được GEX Tradytics; giữ dữ liệu đã có.');
-      return validateTradyticsSnapshot(await r.json());
+      return requireTradyticsScope(await r.json());
     }
   }finally{clearTimeout(timer);}
 }

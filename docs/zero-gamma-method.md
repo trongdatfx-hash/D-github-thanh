@@ -12,11 +12,11 @@ Find sign-change brackets on a fixed spot grid, refine each bracket, and report 
 
 ## Current integration
 
-- The collector requests SPX gamma with no expiry filter: **all expiries**.
+- The collector requests SPX gamma with `dte=5`: **expiries within 0–5 days of the source session**. The raw response is tagged with that request scope; viewers reject older all-expiry files and use a separate cache namespace.
 - `levels.flip` is the Tradytics root for that scope and model run. The API documents a flip within 5% of spot, otherwise null. This API search rule is separate from our 3%/5% display selector.
 - The selector only filters histogram strikes. ZG and the fixed SPX-to-SPYUSDT mapping remain attached to the snapshot. Range-only events redraw without starting a data refresh. Scheduled refreshes can still install a newer snapshot.
 - Source ZG and mapped ZG are shown together in status. Null remains null; the web does not manufacture a root from bars.
-- Per-expiry ZG requires a separate `expiry=YYYY-MM-DD` response; same-day scope uses `dte=0`. Existing all-expiry strike rows omit contract IV/OI/expiry detail, so they cannot reconstruct per-expiry roots. This change does not add per-expiry collection.
+- A single-expiry ZG requires a separate `expiry=YYYY-MM-DD` response; same-day scope uses `dte=0`. Aggregated strike rows omit contract IV/OI/expiry detail, so they cannot reconstruct single-expiry roots. The current 5DTE window is aggregated by the provider, including its own flip; the web does not average daily roots.
 
 ## References
 

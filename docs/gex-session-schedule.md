@@ -1,6 +1,6 @@
 # GEX collection schedule
 
-The web uses Tradytics SPX gamma across all expiries. Collection times follow the six labels observed in the TLADe terminal v3.9.3 on 2026-11-30; this does not import TLADe's data, expiry selections or model.
+The web uses Tradytics SPX gamma with `dte=5`: contracts expiring within 0–5 days from the source session, including same-day. This is a rolling expiry window, not five stored daily snapshots or only the contract at exactly five days. Collection times follow the six labels observed in the TLADe terminal v3.9.3 on 2026-11-30; this does not import TLADe's data or model.
 
 | Session | America/New_York | Vietnam, EST | Vietnam, EDT |
 | --- | --- | --- | --- |
