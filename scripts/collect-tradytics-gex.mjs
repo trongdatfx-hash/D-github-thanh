@@ -1,5 +1,6 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {buildTradyticsSnapshot,targetReference,validateTradyticsSnapshot,shouldReplaceTradytics} from '../netflow-stumpy/gex-tradytics.mjs';
+import {collectionSlot,newYorkTime,isCurrentRthSnapshot} from './gex-update-schedule.mjs';
 const dest=new URL('../netflow-stumpy/data/gex-tradytics.json',import.meta.url);
 async function json(url){
   const source=new URL(url).hostname;
@@ -10,11 +11,15 @@ async function json(url){
   }catch(e){throw Error(/^[-\w.]+ HTTP \d+$/.test(e.message)?e.message:source+' did not return valid JSON.');}
 }
 async function main(){
+  const now=Date.now(),slot=collectionSlot(now,process.env.GEX_SCHEDULE||'manual');
+  if(slot==='skip'){console.log('Outside the New York RTH collection window or market holiday; no API call.');return;}
   const key=process.env.TRADYTICS_API_KEY?.trim();if(!key)throw Error('Thiếu secret TRADYTICS_API_KEY.');
   const url=new URL('https://tradytics.com/api/public/v1/options/exposure');
   for(const [k,v] of Object.entries({symbol:'SPX',greek:'gamma',by:'strike',apiKey:key}))url.searchParams.set(k,v);
+  if(slot==='rth')url.searchParams.set('date',newYorkTime(now).day);
   const body=await json(url),time=Date.parse(body?.data?.time);
   if(!Number.isFinite(time))throw Error('Thiếu thời gian snapshot SPX.');
+  if(slot==='rth'&&!isCurrentRthSnapshot({snapshotAt:new Date(time).toISOString()},now)){console.log('Provider has not published a current RTH snapshot. Previous source timestamp and profile preserved.');return;}
   let old;try{old=validateTradyticsSnapshot(JSON.parse(await readFile(dest,'utf8')));}catch{}
   if(old&&time<=Date.parse(old.snapshotAt)){console.log('Không có snapshot mới; giữ phiên '+old.date);return;}
   let reference;

@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '35 23 * * 1-5'
+    - cron: '45 13,14 * * 1-5'
 permissions:
   contents: write
 concurrency:
@@ -18,10 +19,11 @@ jobs:
         with:
           node-version: '22'
       - name: Verify converter
-        run: node --test netflow-stumpy/gex-tradytics.test.mjs
+        run: node --test netflow-stumpy/gex-tradytics.test.mjs scripts/gex-update-schedule.test.mjs
       - name: Fetch one daily snapshot
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
+          GEX_SCHEDULE: ${{ github.event.schedule }}
         run: node scripts/collect-tradytics-gex.mjs
       - name: Publish snapshot only
         shell: bash

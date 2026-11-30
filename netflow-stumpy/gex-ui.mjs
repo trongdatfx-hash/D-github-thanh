@@ -1,5 +1,5 @@
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-gex-auto3';
-import {tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto3';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-gex-auto4';
+import {tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto4';
 import {parseGex,drawGex} from './gex-profile.mjs?v=20261126-gex3';
 import {gexMapping,closedGexReference,gexReferenceTime,gexReferenceInput,projectGexStrike} from './gex-calibration.mjs?v=20261126-gex3';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';

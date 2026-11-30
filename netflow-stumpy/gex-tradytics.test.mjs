@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,calibrateTradyticsSnapshot} from './gex-tradytics.mjs';
+import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,calibrateTradyticsSnapshot,selectTradyticsProfile} from './gex-tradytics.mjs';
 const t=Date.parse('2026-11-27T23:05:18Z');
 const body=()=>({data:{symbol:'SPX',time:new Date(t).toISOString(),date:'2026-11-27',spot:7304.1,greek:'gamma',unit:'usd_per_1pct_move',total:100,levels:{call_wall:7500,put_wall:7150,flip:7385.97},rows:[{strike:7300,call:200,put:-50,net:150},{strike:7350,call:0,put:-50,net:-50}]}});
 test('Converts signed dollars to normalized bars and uses source flip',()=>{
@@ -37,4 +37,10 @@ test('Server can publish source only, client uses closed M1 and never the live u
   const mapped=await calibrateTradyticsSnapshot(s,fetcher);
   assert.equal(mapped.mapping.target,730.93);assert.equal(mapped.targetReferenceKind,'m1-close');assert.equal(mapped.mapping.referenceTime,t);
   await assert.rejects(()=>calibrateTradyticsSnapshot(s,async()=>({ok:true,json:async()=>[]})));
+});
+test('Display range keeps full source totals, normalizes visible strikes and retains source flip',()=>{
+  const b=body();b.data.rows.push({strike:12000,call:10000,put:0,net:10000});b.data.total+=10000;
+  const s=buildTradyticsSnapshot(b,null,t+1000),before=JSON.stringify(s.rows),p=selectTradyticsProfile(s,3);
+  assert.equal(p.bins.length,2);assert.equal(p.bins[0].force,10);assert.equal(p.zeroGamma,s.levels.flip);
+  assert.equal(selectTradyticsProfile(s,0).bins.length,3);assert.equal(s.total,10100);assert.equal(JSON.stringify(s.rows),before);
 });
