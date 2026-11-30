@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,calibrateTradyticsSnapshot,selectTradyticsProfile} from './gex-tradytics.mjs';
+import {normalizeExposure,targetReference,buildTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,calibrateTradyticsSnapshot,selectTradyticsProfile,tradyticsZeroGamma,tradyticsStatus,TRADYTICS_CACHE_KEY} from './gex-tradytics.mjs';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs';
+import {readFile} from 'node:fs/promises';
+import {drawGex} from './gex-profile.mjs';
 const t=Date.parse('2026-11-27T23:05:18Z');
 const body=()=>({data:{symbol:'SPX',time:new Date(t).toISOString(),date:'2026-11-27',spot:7304.1,greek:'gamma',unit:'usd_per_1pct_move',total:100,levels:{call_wall:7500,put_wall:7150,flip:7385.97},rows:[{strike:7300,call:200,put:-50,net:150},{strike:7350,call:0,put:-50,net:-50}]}});
 test('Converts signed dollars to normalized bars and uses source flip',()=>{
@@ -43,4 +46,37 @@ test('Display range keeps full source totals, normalizes visible strikes and ret
   const s=buildTradyticsSnapshot(b,null,t+1000),before=JSON.stringify(s.rows),p=selectTradyticsProfile(s,3);
   assert.equal(p.bins.length,2);assert.equal(p.bins[0].force,10);assert.equal(p.zeroGamma,s.levels.flip);
   assert.equal(selectTradyticsProfile(s,0).bins.length,3);assert.equal(s.total,10100);assert.equal(JSON.stringify(s.rows),before);
+});
+test('Published snapshot draws the same ZG price and y at 3%, 5%, full and narrow display windows',async()=>{
+  const raw=JSON.parse(await readFile(new URL('./data/gex-tradytics.json',import.meta.url),'utf8'));
+  const s=validateTradyticsSnapshot(buildTradyticsSnapshot({data:{...raw,time:raw.snapshotAt,greek:'gamma'}},{price:730.93,time:Date.parse(raw.snapshotAt)-18001},Date.parse(raw.collectedAt)));
+  const original=JSON.stringify(s),labels=[];
+  const ctx=new Proxy({measureText:()=>({width:130}),fillText:(label,x,y)=>{if(label.startsWith('Zero Gamma'))labels.push({label,y});}},{get:(o,k)=>o[k]??(()=>{})});
+  for(const range of [3,5,0,1,3]){
+    const profile=selectTradyticsProfile(s,range);
+    drawGex({context:ctx,mediaSize:{width:900,height:500},profile,mapping:s.mapping,anchor:600,priceToY:p=>500-(p-710)*10});
+    assert.match(tradyticsStatus({...s,displayRangePct:range}),/SPX 7385\.97 → SPYUSDT 739\.12/);
+  }
+  assert.equal(labels.length,5);for(const label of labels)assert.deepEqual(label,labels[0]);
+  assert.equal(JSON.stringify(s),original);assert.equal(tradyticsZeroGamma({...s,levels:{flip:null}}).target,null);
+});
+test('Range-only UI changes never fetch, switch source or recalibrate even when polling is due',()=>{
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch};
+  const nodes=new Map(),storage=new Map();let calls=0,layer;
+  storage.set(TRADYTICS_CACHE_KEY,JSON.stringify(buildTradyticsSnapshot(body(),{price:730.93,time:t},t+1000)));
+  globalThis.document={hidden:true,createElement:()=>({set innerHTML(html){for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
+  globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+  globalThis.fetch=async()=>{calls++;throw Error('Unexpected range fetch');};
+  try{
+    layer=mountTradyticsGex({panel:{prepend(){}},onChange:()=>layer?.update(),onDisplayChange:()=>layer.update({refresh:false}),show(){}});
+    globalThis.document.hidden=false;
+    const initial=layer.selection().snapshot;
+    for(const range of [5,3,0,1,5]){
+      nodes.get('gex-tradytics-range').value=String(range);nodes.get('gex-tradytics-range').onchange();
+      const selected=layer.selection();assert.equal(selected.enabled,true);
+      assert.deepEqual(selected.snapshot.mapping,initial.mapping);assert.equal(selected.snapshot.profile.zeroGamma,initial.profile.zeroGamma);
+      assert.equal(selected.snapshot.snapshotAt,initial.snapshotAt);
+    }
+    assert.equal(calls,0);
+  }finally{Object.assign(globalThis,original);}
 });

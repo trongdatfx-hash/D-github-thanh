@@ -1,6 +1,6 @@
-import {TRADYTICS_CACHE_KEY,TRADYTICS_ENABLED_KEY,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto4';
+import {TRADYTICS_CACHE_KEY,TRADYTICS_ENABLED_KEY,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,validateTradyticsSnapshot,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto5';
 
-export function mountTradyticsGex({panel,onChange,show}){
+export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show}){
   let enabled=true,snapshot=null,loading=false,nextCheck=0,first=true,message='',rangePct=3;
   try{const saved=Number(globalThis.localStorage.getItem(TRADYTICS_RANGE_KEY)??3);if([0,1,2,3,5].includes(saved))rangePct=saved;}catch{}
   const storage=globalThis.localStorage;
@@ -10,7 +10,7 @@ export function mountTradyticsGex({panel,onChange,show}){
   const checkbox=document.getElementById('gex-tradytics-auto'),button=document.getElementById('gex-tradytics-refresh'),status=document.getElementById('gex-tradytics-status');
   const rangeSelect=document.getElementById('gex-tradytics-range');rangeSelect.value=String(rangePct);
   const displaySnapshot=()=>snapshot?{...snapshot,profile:selectTradyticsProfile(snapshot,rangePct),displayRangePct:rangePct}:null;
-  rangeSelect.onchange=()=>{const next=Number(rangeSelect.value);if(![0,1,2,3,5].includes(next))return;rangePct=next;try{storage.setItem(TRADYTICS_RANGE_KEY,String(next));}catch{}paint();onChange();};
+  rangeSelect.onchange=()=>{const next=Number(rangeSelect.value);if(![0,1,2,3,5].includes(next))return;rangePct=next;try{storage.setItem(TRADYTICS_RANGE_KEY,String(next));}catch{}paint();onDisplayChange();};
   function paint(note){if(note!==undefined)message=note;checkbox.checked=enabled;status.textContent=(enabled?'':'Đang dùng GEX nhập tay. ')+tradyticsStatus(displaySnapshot())+(message?' · '+message:'');}
   function setEnabled(value){enabled=Boolean(value);try{storage.setItem(TRADYTICS_ENABLED_KEY,String(enabled));}catch{}paint();onChange();if(enabled)void refresh(true);}
   async function refresh(force=false){
@@ -29,5 +29,5 @@ export function mountTradyticsGex({panel,onChange,show}){
   checkbox.onchange=()=>{if(checkbox.checked)show();setEnabled(checkbox.checked);};
   button.onclick=()=>{show();enabled=true;try{storage.setItem(TRADYTICS_ENABLED_KEY,'true');}catch{}paint();onChange();void refresh(true);};
   paint();void refresh();
-  return {selection:()=>({enabled,snapshot:displaySnapshot()}),setEnabled,update:()=>{paint();void refresh();}};
+  return {selection:()=>({enabled,snapshot:displaySnapshot()}),setEnabled,update:({refresh:check=true}={})=>{paint();if(check)void refresh();}};
 }

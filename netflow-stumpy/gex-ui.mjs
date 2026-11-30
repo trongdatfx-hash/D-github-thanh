@@ -1,5 +1,5 @@
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-gex-auto4';
-import {tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto4';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261130-gex-auto5';
+import {tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-auto5';
 import {parseGex,drawGex} from './gex-profile.mjs?v=20261126-gex3';
 import {gexMapping,closedGexReference,gexReferenceTime,gexReferenceInput,projectGexStrike} from './gex-calibration.mjs?v=20261126-gex3';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
@@ -38,16 +38,18 @@ export function mountGex({chart,price,context}){
     const m=activeMapping;
     $('gex-map-description').textContent=m.mode==='BASIS'?'Đang dùng (strike − '+m.basis+') ÷ '+m.scale+'. S: không đủ để xác định chênh lệch riêng của SPYUSDT. Cặp giá đồng thời giúp hiệu chỉnh sát hơn.':'Đã neo '+gexReferenceInput(m.referenceTime).replace('T',' ')+' VN · nguồn '+m.source+' ↔ SPYUSDT '+m.target+'. '+(m.mode==='PAIR_RATIO'?'Giữ tỷ lệ: giá = strike × '+m.ratio.toFixed(8)+'.':'Giữ bước: giá = '+m.target+' + (strike − '+m.source+') ÷ '+m.scale+'.')+' Mốc cố định; không kéo phổ theo giá live. Đây là quy đổi tham chiếu, cần cập nhật khi chênh lệch hai thị trường thay đổi.';
   }
-  function update(){
-    if(typeof window!=='undefined')void refreshShared(false);
-    autoLayer?.update();
+  function update({refresh=true}={}){
+    if(refresh&&typeof window!=='undefined')void refreshShared(false);
+    autoLayer?.update({refresh});
     const auto=autoLayer?.selection(),shown=auto?.enabled&&auto.snapshot?auto.snapshot.profile:profile;
     panelToggle.checked=toggle.checked;settings.querySelector('summary').textContent=shown?'GEX · '+(toggle.checked?'BẬT':'TẮT'):'GEX · Nạp data';
     const hasDraft=$('gex-data').value!==appliedText;
     const storageNote=saveState==='error'?' · CHƯA LƯU: trình duyệt chặn hoặc bộ nhớ đã đầy':saveState==='partial'?' · Chỉ lưu được một bản; kiểm tra bộ nhớ trình duyệt':saveState==='restored'?' · Đã khôi phục bản tự lưu':saveState==='saved'?' · Đã lưu tự động GEX + setup trên thiết bị này':'';
     status.textContent=(profile?profile.bins.length+' mức · '+(profile.zeroGamma===null?'không có Zero Gamma':'Zero Gamma '+projectGexStrike(profile.zeroGamma,activeMapping).toFixed(2))+' · nạp '+new Date(loadedAt).toLocaleString('vi-VN')+(context().symbol!=='SPYUSDT'?' · chỉ vẽ trên SPYUSDT':''):'Chưa nạp dữ liệu GEX')+(hasDraft?' · Có bản nhập chưa áp dụng':'')+(profile||hasDraft||saveState==='error'?storageNote:'');
     if(auto?.enabled)status.textContent=tradyticsStatus(auto.snapshot)+(!auto.snapshot&&profile?' · Tạm giữ phổ GEX nhập tay.':'')+(context().symbol!=='SPYUSDT'?' · chỉ vẽ trên SPYUSDT':'');
-    describe();primitive.redraw();
+    describe();
+    if(auto?.enabled&&auto.snapshot)$('gex-map-description').textContent='Tradytics đang dùng cặp giá cố định của snapshot. Các ô hiệu chỉnh bên trên dành cho GEX nhập tay; không áp dụng cho phổ tự động.';
+    primitive.redraw();
   }
   function applyCalibration(){
     try{
@@ -122,7 +124,7 @@ export function mountGex({chart,price,context}){
     const result=save();if(!result?.setup)throw Error('Không lưu được dữ liệu GEX vào setup; kiểm tra quyền lưu trữ hoặc bộ nhớ');
     return result.snapshot;
   }
-  autoLayer=mountTradyticsGex({panel:settings.querySelector('.gex-panel'),onChange:update,show:()=>{toggle.checked=true;}});
+  autoLayer=mountTradyticsGex({panel:settings.querySelector('.gex-panel'),onChange:update,onDisplayChange:()=>update({refresh:false}),show:()=>{toggle.checked=true;}});
   fields();update();return {update,saveSetup};
 }
 

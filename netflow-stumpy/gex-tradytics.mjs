@@ -1,5 +1,5 @@
 import {parseGex} from './gex-profile.mjs?v=20261126-gex3';
-import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
+import {gexMapping,projectGexStrike} from './gex-calibration.mjs?v=20261126-gex3';
 
 export const TRADYTICS_CACHE_KEY='netflow:gex:tradytics:v1';
 export const TRADYTICS_ENABLED_KEY='netflow:gex:tradytics:enabled';
@@ -53,12 +53,18 @@ export async function calibrateTradyticsSnapshot(s,fetcher=fetch){
   throw Error('Chưa lấy được close SPYUSDT trước mốc GEX; giữ phổ trước đó.');
 }
 export function shouldReplaceTradytics(current,next){return !current||Date.parse(next.snapshotAt)>Date.parse(current.snapshotAt);}
+// The provider's repriced gamma root belongs to the full expiry scope and run.
+// Never infer it from sign changes or cumulative sums of displayed strike bars.
+export function tradyticsZeroGamma(s){
+  const source=s?.levels?.flip;
+  return {source:finite(source)&&source>0?source:null,target:finite(source)&&source>0&&s.mapping?projectGexStrike(source,gexMapping(s.mapping)):null};
+}
 export function selectTradyticsProfile(s,rangePct=3){
   if(!s)return null;
   const range=[0,1,2,3,5].includes(Number(rangePct))?Number(rangePct):3;
   const rows=s.rows.filter(r=>range===0||Math.abs(r.strike/s.spot-1)<=range/100);
   const peak=Math.max(0,...rows.map(r=>Math.abs(r.net)));
-  return {spread:0,zeroGamma:s.levels.flip,bins:rows.map(r=>({strike:r.strike,force:peak?Math.abs(r.net)/peak*10:0,sign:Math.sign(r.net)}))};
+  return {spread:0,zeroGamma:tradyticsZeroGamma(s).source,bins:rows.map(r=>({strike:r.strike,force:peak?Math.abs(r.net)/peak*10:0,sign:Math.sign(r.net)}))};
 }
 export function tradyticsStatus(s,now=Date.now()){
   if(!s)return 'Chưa có snapshot Tradytics.';
@@ -66,7 +72,8 @@ export function tradyticsStatus(s,now=Date.now()){
   const old=now-Date.parse(s.snapshotAt)>4*86400000;
   if(!s.mapping)return `Tradytics · SPX · phiên ${s.date} · ${s.rows.length} strike · Đang chờ giá SPYUSDT để hiệu chỉnh; chưa vẽ phổ tự động.`;
   const range=s.displayRangePct??3,shown=selectTradyticsProfile(s,range).bins.length;
-  return `Tradytics · SPX · phiên ${s.date} · ${shown}/${s.rows.length} strike ${range?'(±'+range+'% quanh giá SPX snapshot)':'(toàn bộ)'} · ${stamp} VN${old?' · DỮ LIỆU CŨ':''}. Giá SPYUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao dịch cuối'} trước mốc SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} giây; neo cố định. GEX là ước tính vị thế dealer.`;
+  const zg=tradyticsZeroGamma(s),zero=zg.source===null?'ZG: nguồn không trả về mức flip.':`ZG tất cả kỳ hạn: SPX ${zg.source.toFixed(2)} → SPYUSDT ${zg.target.toFixed(2)}; không đổi theo % hiển thị.`;
+  return `Tradytics · SPX · phiên ${s.date} · ${shown}/${s.rows.length} strike ${range?'(±'+range+'% quanh giá SPX snapshot)':'(toàn bộ)'} · ${stamp} VN${old?' · DỮ LIỆU CŨ':''}. ${zero} Giá SPYUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao dịch cuối'} trước mốc SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} giây; neo cố định. GEX là ước tính vị thế dealer.`;
 }
 export async function fetchTradyticsSnapshot(fetcher=fetch){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
