@@ -2,13 +2,16 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {recordCollection} from '../netflow-stumpy/gex-collection-status.mjs';
 import {TRADYTICS_DTE,eowDte,buildTradyticsSnapshot,targetReference,validateTradyticsSnapshot,shouldReplaceTradytics,normalizeExposure} from '../netflow-stumpy/gex-tradytics.mjs';
-import {collectionSlot,newYorkTime,isCurrentRthSnapshot,requiresCurrentRth,GEX_SESSIONS} from './gex-update-schedule.mjs';
+import {collectionSlot,scheduledCollection,newYorkTime,isCurrentRthSnapshot,requiresCurrentRth,GEX_SESSIONS} from './gex-update-schedule.mjs';
 export async function runGexCollection({now=Date.now(),env=process.env,fetcher=fetch,read=readFile,write=writeFile,ensureDir=mkdir}={}){
   const startedAt=new Date(now).toISOString();
+  const statusDest=new URL('../netflow-stumpy/data/gex-collection-status.json',import.meta.url);
+  let previous;try{previous=JSON.parse(await read(statusDest,'utf8'));}catch{}
+  const scheduled=env.GEX_SCHEDULE?scheduledCollection(now,previous):null;
   const slBreak=['sl-break','market-event'].includes(env.GEX_TRIGGER);
-  const slot=slBreak?env.GEX_TRIGGER:collectionSlot(now,env.GEX_SCHEDULE||'manual');
+  const slot=slBreak?env.GEX_TRIGGER:(scheduled?.slot??collectionSlot(now,'manual'));
   const mode=slBreak?'condition':env.GEX_SCHEDULE?'schedule':'manual';
-  const report={startedAt,finishedAt:startedAt,mode,slot,outcome:'unchanged',groups:{}};
+  const report={startedAt,finishedAt:startedAt,mode,slot,outcome:'unchanged',groups:{},...(scheduled?.slotKey?{slotKey:scheduled.slotKey}:{})};
 async function json(url){
   const source=new URL(url).hostname;
   try{
@@ -28,10 +31,10 @@ async function collectGroup({now,slot,slBreak,key,group,sourceDay=null}){
   const body=await json(url),normalized=normalizeExposure(body),time=Date.parse(normalized.snapshotAt);
   report.groups[group]={outcome:'unchanged',apiCalled:true,checkedAt:new Date().toISOString(),sourceAt:normalized.snapshotAt,sourceDate:normalized.date};
   if(sourceDay&&body?.data?.date!==sourceDay)throw Error('EOW source date does not match requested session.');
-  if(!Number.isFinite(time))throw Error('Thiếu thời gian snapshot SPX.');
+  if(!Number.isFinite(time))throw Error('Thi?u th?i gian snapshot SPX.');
   if(currentRth&&!isCurrentRthSnapshot({snapshotAt:new Date(time).toISOString()},now)){console.log('Provider has not published a current RTH snapshot. Previous source timestamp and profile preserved.');report.groups[group].outcome='waiting';return;}
   let old;try{old=validateTradyticsSnapshot(JSON.parse(await read(dest,'utf8')));}catch{}
-  if(!shouldReplaceTradytics(old,{snapshotAt:new Date(time).toISOString(),dte,group})){console.log(group+': Không có snapshot mới; giữ phiên '+old.date);return body.data.date;}
+  if(!shouldReplaceTradytics(old,{snapshotAt:new Date(time).toISOString(),dte,group})){console.log(group+': Kh�ng c� snapshot m?i; gi? phi�n '+old.date);return body.data.date;}
   let reference;
   for(const host of ['https://fapi.binance.com','https://fapi1.binance.com']){
     try{
@@ -55,19 +58,19 @@ async function collectGroup({now,slot,slBreak,key,group,sourceDay=null}){
   await ensureDir(new URL('../netflow-stumpy/data/',import.meta.url),{recursive:true});
   await write(dest,JSON.stringify(snapshot,null,2)+'\n');
   report.groups[group].outcome='updated';
-  console.log('Đã cập nhật Tradytics SPX '+group+': phiên '+snapshot.date+', '+snapshot.rows.length+' strike.');
+  console.log('�? c?p nh?t Tradytics SPX '+group+': phi�n '+snapshot.date+', '+snapshot.rows.length+' strike.');
   return body.data.date;
 }
   const publicError=e=>{
     const code=/HTTP (\d{3})/.exec(String(e?.message));
-    return code?'HTTP '+code[1]:/secret/.test(String(e?.message))?'Thiếu khóa API':'Không lấy được dữ liệu hợp lệ';
+    return code?'HTTP '+code[1]:/secret/.test(String(e?.message))?'Thi?u kh�a API':'Kh�ng l?y ��?c d? li?u h?p l?';
   };
   try{
     if((slBreak&&!isCurrentRthSnapshot({snapshotAt:startedAt},now))||slot==='skip'){
       report.outcome='skipped';
       console.log('Outside the collection window; no API call.');
     }else{
-      const key=env.TRADYTICS_API_KEY?.trim();if(!key)throw Error('Thiếu secret TRADYTICS_API_KEY.');
+      const key=env.TRADYTICS_API_KEY?.trim();if(!key)throw Error('Thi?u secret TRADYTICS_API_KEY.');
       let sourceDay;
       try{sourceDay=await collectGroup({now,slot,slBreak,key,group:'5dte'});}
       catch(e){report.groups['5dte']={outcome:'error',apiCalled:true,error:publicError(e)};console.error('5DTE collection failed; previous snapshot preserved.');}
@@ -85,12 +88,15 @@ async function collectGroup({now,slot,slBreak,key,group,sourceDay=null}){
     for(const group of ['5dte','eow'])report.groups[group]??={outcome:'error',apiCalled:false,error:publicError(e)};
   }
   report.finishedAt=new Date(Math.max(now,Date.now())).toISOString();
-  const dest=new URL('../netflow-stumpy/data/gex-collection-status.json',import.meta.url);
-  let previous;try{previous=JSON.parse(await read(dest,'utf8'));}catch{}
+  // Idle heartbeats must not create a commit/Pages deployment every 15 minutes.
+  // Keep the last real scheduled receipt visible until another slot is due.
+  if(mode==='schedule'&&slot==='skip')return report;
+  const dest=statusDest;
   await ensureDir(new URL('../netflow-stumpy/data/',import.meta.url),{recursive:true});
   await write(dest,JSON.stringify(recordCollection(previous,report),null,2)+'\n');
   return report;
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  runGexCollection().then(r=>{if(r.outcome==='error')process.exitCode=1;}).catch(()=>{console.error('Không ghi được trạng thái thu thập GEX.');process.exitCode=1;});
+  runGexCollection().then(r=>{if(r.outcome==='error')process.exitCode=1;}).catch(()=>{console.error('Kh�ng ghi ��?c tr?ng th�i thu th?p GEX.');process.exitCode=1;});
 }
+

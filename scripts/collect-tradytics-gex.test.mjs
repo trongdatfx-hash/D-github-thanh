@@ -38,12 +38,30 @@ test('Rate-limit failures are published as errors and never change the GEX profi
  assert.equal(f.files.get('gex-tradytics.json'),before);
  assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastManual.outcome,'error');
 });
-test('Out-of-window scheduled runs publish skipped without pretending API success',async()=>{
+test('Non-trading-day heartbeats skip without API calls or unnecessary publication',async()=>{
  const f=fixture({env:{GEX_SCHEDULE:'1 22,23 * * 0-4'}});
+ f.options.now=Date.parse('2026-12-05T15:00:00Z');
  const r=await runGexCollection(f.options);
  assert.equal(r.outcome,'skipped');assert.equal(f.calls.length,0);
- const s=JSON.parse(f.files.get('gex-collection-status.json'));
- assert.equal(s.lastScheduled,undefined);assert.equal(s.lastAttempt.outcome,'skipped');
+ assert.equal(f.files.has('gex-collection-status.json'),false);
+});
+test('Delayed scheduled collection calls both groups once and persists deduplication across runs',async()=>{
+ const f=fixture({old:false,source:'2026-12-01T15:00:00Z',env:{GEX_SCHEDULE:'7,22,37,52 * * * *'}});
+ f.options.now=Date.parse('2026-12-01T15:22:00Z');
+ const first=await runGexCollection(f.options);
+ assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-open');
+ const count=f.calls.filter(h=>h==='tradytics.com').length;
+ assert.equal(count,2);
+ const second=await runGexCollection(f.options);
+ assert.equal(second.outcome,'skipped');
+ assert.equal(f.calls.filter(h=>h==='tradytics.com').length,count);
+ assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastScheduled.slotKey,'2026-12-01/rth-open');
+});
+test('A failed scheduled API attempt is recorded and does not loop on every heartbeat',async()=>{
+ const f=fixture({fail:true,env:{GEX_SCHEDULE:'7,22,37,52 * * * *'}});
+ assert.equal((await runGexCollection(f.options)).outcome,'error');
+ assert.equal((await runGexCollection(f.options)).outcome,'skipped');
+ assert.equal(f.calls.length,2);
 });
 test('RTH runs receiving the previous session wait instead of reporting updated',async()=>{
  const f=fixture({env:{GEX_TRIGGER:'market-event'}});
@@ -51,3 +69,4 @@ test('RTH runs receiving the previous session wait instead of reporting updated'
  assert.equal(r.outcome,'waiting');assert.equal(f.calls.length,1);
  assert.equal(r.groups['5dte'].outcome,'waiting');assert.equal(r.groups.eow.apiCalled,false);
 });
+
