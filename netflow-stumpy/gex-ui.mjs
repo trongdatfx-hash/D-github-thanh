@@ -1,6 +1,6 @@
 import {gexDynamicMarks,createGexM5Feed} from './gex-dynamic.mjs?v=20261130-gex-dots1';
 import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261201-gex-eow1';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261201-status1';
 import {drawGex} from './gex-profile.mjs?v=20261130-gex-dots1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 const VISIBLE_KEY='netflow:gex:visible:v1';

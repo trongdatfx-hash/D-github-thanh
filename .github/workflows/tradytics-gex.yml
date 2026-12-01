@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: '22'
       - name: Verify converter
-        run: node --test netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs
+        run: node --test netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs scripts/collect-tradytics-gex.test.mjs netflow-stumpy/gex-collection-status.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs
       - name: Fetch both expiry groups for the session
         id: collect
         env:
@@ -50,7 +50,7 @@ jobs:
         if: success() || steps.collect.outcome == 'failure'
         shell: bash
         run: |
-          git add netflow-stumpy/data/gex-tradytics*.json
+          git add netflow-stumpy/data/gex-tradytics*.json netflow-stumpy/data/gex-collection-status.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
