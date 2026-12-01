@@ -97,3 +97,45 @@ test('Viewer rejects legacy/all-expiry shared files instead of relabeling them a
   await assert.rejects(()=>fetchTradyticsSnapshot(async()=>({ok:true,json:async()=>all})));
   assert.equal((await fetchTradyticsSnapshot(async()=>({ok:true,json:async()=>five}))).dte,5);
 });
+
+test('EOW uses source-week calendar days and rejects mislabelled or mismatched groups',async()=>{
+  const {eowDte,gexCacheKey}=await import('./gex-tradytics.mjs');
+  assert.deepEqual(['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27'].map(eowDte),[4,3,2,1,0]);
+  assert.throws(()=>eowDte('2026-11-28'));
+  const eow=buildTradyticsSnapshot(body(),null,t+1000,{group:'eow',dte:0});
+  assert.equal(requireTradyticsScope(eow,'eow').group,'eow');
+  assert.throws(()=>requireTradyticsScope(eow,'5dte'));
+  assert.throws(()=>requireTradyticsScope(buildTradyticsSnapshot(body(),null,t+1000,{dte:5}),'eow'));
+  assert.throws(()=>buildTradyticsSnapshot(body(),null,t+1000,{group:'eow',dte:5}));
+  assert.equal(selectTradyticsProfile(eow).label,'GEX EOW');
+  assert.notEqual(gexCacheKey('eow'),gexCacheKey('5dte'));
+  const mapped=await calibrateTradyticsSnapshot(eow,async()=>({ok:true,json:async()=>[[t-78000,0,0,0,'730.93',0,t-18001]]}));
+  assert.equal(mapped.group,'eow');assert.equal(mapped.dte,0);
+  assert.match(tradyticsStatus(mapped),/EOW/);
+  assert.equal((await fetchTradyticsSnapshot(async()=>({ok:true,json:async()=>eow}),'eow')).group,'eow');
+});
+test('Switching groups keeps caches and source timestamps separate while responses arrive out of order',async()=>{
+  const {gexCacheKey,TRADYTICS_GROUP_KEY}=await import('./gex-tradytics.mjs');
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch,addEventListener:globalThis.addEventListener};
+  const nodes=new Map(),storage=new Map(),pending=[];
+  const five=buildTradyticsSnapshot(body(),{price:730,time:t},t+1000,{dte:5});
+  const eow=buildTradyticsSnapshot(body(),{price:731,time:t},t+1000,{dte:0,group:'eow'});
+  storage.set(gexCacheKey('5dte'),JSON.stringify(five));storage.set(gexCacheKey('eow'),JSON.stringify(eow));
+  globalThis.document={hidden:true,createElement:()=>({append(){},querySelector:s=>nodes.get(s.slice(1)),set innerHTML(html){for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
+  globalThis.addEventListener=()=>{};globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+  globalThis.fetch=url=>new Promise(resolve=>pending.push({url:String(url),resolve}));
+  try{
+    const layer=mountTradyticsGex({panel:{prepend(){}},onChange(){},onDisplayChange(){},show(){}});
+    const select=nodes.get('gex-tradytics-group');
+    select.value='eow';select.onchange();assert.equal(layer.selection().snapshot.mapping.target,731);
+    select.value='5dte';select.onchange();assert.equal(layer.selection().snapshot.mapping.target,730);
+    assert.equal(pending.length,2);assert.match(pending[0].url,/gex-tradytics-eow/);
+    pending[0].resolve({ok:true,json:async()=>eow});await new Promise(r=>setImmediate(r));
+    assert.equal(layer.selection().group,'5dte');assert.equal(layer.selection().snapshot.mapping.target,730);
+    pending[1].resolve({ok:true,json:async()=>five});await new Promise(r=>setImmediate(r));
+    select.value='eow';select.onchange();assert.equal(storage.get(TRADYTICS_GROUP_KEY),'eow');
+    pending[2].resolve({ok:true,json:async()=>eow});await new Promise(r=>setImmediate(r));
+    const restored=mountTradyticsGex({panel:{prepend(){}},onChange(){},onDisplayChange(){},show(){}});
+    assert.equal(restored.selection().group,'eow');assert.equal(restored.selection().snapshot.mapping.target,731);
+  }finally{Object.assign(globalThis,original);}
+});

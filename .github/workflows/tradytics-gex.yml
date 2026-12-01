@@ -39,16 +39,18 @@ jobs:
           node-version: '22'
       - name: Verify converter
         run: node --test netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs
-      - name: Fetch one session snapshot
+      - name: Fetch both expiry groups for the session
+        id: collect
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
           GEX_TRIGGER: ${{ inputs.reason }}
           GEX_SCHEDULE: ${{ github.event.schedule }}
         run: node scripts/collect-tradytics-gex.mjs
       - name: Publish snapshot only
+        if: success() || steps.collect.outcome == 'failure'
         shell: bash
         run: |
-          git add netflow-stumpy/data/gex-tradytics.json
+          git add netflow-stumpy/data/gex-tradytics*.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
