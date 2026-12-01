@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-01T15:40:49.850Z",
+  "updatedAt": "2026-12-01T15:52:22.557Z",
   "lastAttempt": {
-    "startedAt": "2026-12-01T15:40:48.036Z",
-    "finishedAt": "2026-12-01T15:40:49.850Z",
+    "startedAt": "2026-12-01T15:52:21.011Z",
+    "finishedAt": "2026-12-01T15:52:22.557Z",
     "mode": "manual",
     "slot": "manual",
     "outcome": "updated",
@@ -11,29 +11,22 @@
       "5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-01T15:40:48.325Z",
-        "sourceAt": "2026-12-01T15:35:20.000Z",
-        "sourceDate": "2026-12-01"
-      },
-      "eow": {
-        "outcome": "updated",
-        "apiCalled": true,
-        "checkedAt": "2026-12-01T15:40:49.405Z",
-        "sourceAt": "2026-12-01T15:35:20.000Z",
+        "checkedAt": "2026-12-01T15:52:21.499Z",
+        "sourceAt": "2026-12-01T15:50:20.000Z",
         "sourceDate": "2026-12-01"
       },
       "dex5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-01T15:40:49.849Z",
-        "sourceAt": "2026-12-01T15:35:20.000Z",
+        "checkedAt": "2026-12-01T15:52:22.556Z",
+        "sourceAt": "2026-12-01T15:50:20.000Z",
         "sourceDate": "2026-12-01"
       }
     }
   },
   "lastManual": {
-    "startedAt": "2026-12-01T15:40:48.036Z",
-    "finishedAt": "2026-12-01T15:40:49.850Z",
+    "startedAt": "2026-12-01T15:52:21.011Z",
+    "finishedAt": "2026-12-01T15:52:22.557Z",
     "mode": "manual",
     "slot": "manual",
     "outcome": "updated",
@@ -41,22 +34,15 @@
       "5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-01T15:40:48.325Z",
-        "sourceAt": "2026-12-01T15:35:20.000Z",
-        "sourceDate": "2026-12-01"
-      },
-      "eow": {
-        "outcome": "updated",
-        "apiCalled": true,
-        "checkedAt": "2026-12-01T15:40:49.405Z",
-        "sourceAt": "2026-12-01T15:35:20.000Z",
+        "checkedAt": "2026-12-01T15:52:21.499Z",
+        "sourceAt": "2026-12-01T15:50:20.000Z",
         "sourceDate": "2026-12-01"
       },
       "dex5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-01T15:40:49.849Z",
-        "sourceAt": "2026-12-01T15:35:20.000Z",
+        "checkedAt": "2026-12-01T15:52:22.556Z",
+        "sourceAt": "2026-12-01T15:50:20.000Z",
         "sourceDate": "2026-12-01"
       }
     }
