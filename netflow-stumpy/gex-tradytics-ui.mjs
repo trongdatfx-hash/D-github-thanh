@@ -1,9 +1,12 @@
+import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261201-dex1';
 import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261201-status1';
 import {createGexMarketSignals} from './gex-market-signals.mjs?v=20261130-gex-events1';
 import {isGexRth,createSlGexRefresh} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
 import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-eow1';
 export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({}),getM5=null}){
   let snapshot=null,message='',rangePct=3,group='5dte';
+  let dexSnapshot=null,dexBusy=false,nextDexCheck=0,dexMessage='';
+  try{const raw=globalThis.localStorage.getItem(DEX_CACHE_KEY);if(raw)dexSnapshot=validateDexSnapshot(JSON.parse(raw));}catch{}
   const loading=new Set(),nextChecks=new Map(),snapshots=new Map();
   const storage=globalThis.localStorage;
   let collection=null,collectionError='',statusBusy=false;
@@ -16,8 +19,28 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   }catch{}
   for(const name of ['5dte','eow'])try{const raw=storage.getItem(gexCacheKey(name));if(raw)snapshots.set(name,requireTradyticsScope(JSON.parse(raw),name));}catch{}
   snapshot=snapshots.get(group)??null;
-  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option><option value="eow">EOW · đáo hạn đến thứ Sáu tuần nguồn</option></select></label><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px;color:#cce6e2"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><button id="gex-tradytics-refresh" type="button">Kiểm tra bản mới</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>Lịch New York (6 mốc TLADe + bổ sung 15:00): ASIA 18:01 hôm trước · EUROPE 03:15 · PRE-OPEN 08:00 · RTH OPEN 09:30 · OP. RANGE 10:30 · CHARM KICK 13:00 · CUỐI PHIÊN 15:00. Giờ VN mùa đông: 06:01 · 15:15 · 20:00 · 21:30 · 22:30 · 01:00 · 03:00 hôm sau; mùa hè sớm hơn 1 giờ. Tự bỏ ngày nghỉ Mỹ. Nguồn vẫn là Tradytics; cả EOW và 5DTE theo cùng lịch; lịch này không sao chép dữ liệu TLADe. GitHub có thể chạy trễ. Web kiểm tra bản chung mỗi 5 phút, giữ ngày nguồn thật nếu chưa có snapshot mới.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. EOW: từ phiên nguồn đến thứ Sáu cùng tuần; không phải riêng kỳ hạn thứ Sáu.</small>';
+  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option><option value="eow">EOW · đáo hạn đến thứ Sáu tuần nguồn</option></select></label><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><button id="gex-tradytics-refresh" type="button">Kiểm tra bản mới</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>Lịch New York (6 mốc TLADe + bổ sung 15:00): ASIA 18:01 hôm trước · EUROPE 03:15 · PRE-OPEN 08:00 · RTH OPEN 09:30 · OP. RANGE 10:30 · CHARM KICK 13:00 · CUỐI PHIÊN 15:00. Giờ VN mùa đông: 06:01 · 15:15 · 20:00 · 21:30 · 22:30 · 01:00 · 03:00 hôm sau; mùa hè sớm hơn 1 giờ. Tự bỏ ngày nghỉ Mỹ. Nguồn vẫn là Tradytics; cả EOW và 5DTE theo cùng lịch; lịch này không sao chép dữ liệu TLADe. GitHub có thể chạy trễ. Web kiểm tra bản chung mỗi 5 phút, giữ ngày nguồn thật nếu chưa có snapshot mới.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. EOW: từ phiên nguồn đến thứ Sáu cùng tuần; không phải riêng kỳ hạn thứ Sáu.</small>';
   panel.prepend(field);
+  const dexStatus=document.createElement('small');dexStatus.id='dex-tradytics-status';field.append(dexStatus);
+  async function refreshDex(force=false){
+    if(group!=='5dte'||dexBusy||(!force&&(document.hidden||Date.now()<nextDexCheck)))return;
+    dexBusy=true;nextDexCheck=Date.now()+300000;
+    try{
+      const next=await calibrateDexSnapshot(await fetchDexSnapshot());
+      if(!dexSnapshot?.mapping||Date.parse(next.snapshotAt)>Date.parse(dexSnapshot.snapshotAt)){
+        dexSnapshot=next;try{storage.setItem(DEX_CACHE_KEY,JSON.stringify(next));}catch{}
+      }
+      dexMessage='';onDisplayChange();
+    }catch{dexMessage='Chưa tải được DEX mới; giữ bản đã lưu.';}
+    finally{dexBusy=false;paint();}
+  }
+  function paintDex(){
+    if(group!=='5dte'){dexStatus.textContent='DEX: chọn 5DTE để xem phổ Delta.';return;}
+    const dexCollection=collection?{...collection,...Object.fromEntries(['lastAttempt','lastScheduled','lastConditional','lastManual'].map(k=>[k,collection[k]?.groups?.dex5dte?collection[k]:undefined]))}:null;
+    const receipt=collectionStatusLines(dexCollection,'dex5dte').filter(line=>!line.includes('chưa ghi nhận')).join('\n');
+    const info=dexSnapshot?'DEX 5DTE · '+updatedFormat.format(new Date(dexSnapshot.snapshotAt))+' (VN) · Net '+new Intl.NumberFormat('vi-VN',{maximumFractionDigits:0}).format(dexSnapshot.total)+' shares':'DEX 5DTE: đang chờ dữ liệu.';
+    dexStatus.textContent=[info,'Xanh lam: Net Delta dương · Cam: âm. Cột DEX chuẩn hóa riêng với GEX; không phải CVD.',receipt,dexMessage].filter(Boolean).join('\n');
+  }
   const connection=document.createElement('label');
   connection.textContent='Tự cập nhật RTH: phá SL / M5 vượt Call–Put Wall / giá lệch 0,5%; gộp trong 10 phút · cần mở web và token GitHub (Actions: Read and write, chỉ giữ trong tab này)';
   const credential=document.createElement('input');credential.type='password';credential.autocomplete='off';credential.placeholder='Token cho D-github-thanh';credential.oninput=()=>paint();connection.append(credential);field.append(connection);
@@ -75,8 +98,9 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     const time=Date.parse(snapshot?.snapshotAt);
     lastUpdated.textContent=Number.isFinite(time)?'Cập nhật GEX gần nhất: '+updatedFormat.format(time)+' (giờ Việt Nam)':'Cập nhật GEX gần nhất: Chưa có dữ liệu';
   }
-  function paint(note){field.querySelector('#gex-tradytics-legend').textContent='GEX '+gexGroupLabel(group)+' · Tradytics';paintUpdated();paintCollection();if(note!==undefined)message=note;status.textContent=(snapshot?tradyticsStatus(displaySnapshot()):'Đang chờ snapshot Tradytics '+gexGroupLabel(group)+'.')+(message?' · '+message:'');}
+  function paint(note){field.querySelector('#gex-tradytics-legend').textContent='GEX '+gexGroupLabel(group)+' · Tradytics';paintUpdated();paintCollection();paintDex();if(note!==undefined)message=note;status.textContent=(snapshot?tradyticsStatus(displaySnapshot()):'Đang chờ snapshot Tradytics '+gexGroupLabel(group)+'.')+(message?' · '+message:'');}
   async function refresh(force=false){
+    void refreshDex(force);
     const requested=group;
     if(loading.has(requested)||(!force&&(document.hidden||Date.now()<(nextChecks.get(requested)??0))))return;
     loading.add(requested);nextChecks.set(requested,Date.now()+300000);button.disabled=true;paint('Đang kiểm tra snapshot…');
@@ -93,5 +117,6 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   }
   button.onclick=()=>{show();onDisplayChange();void refresh(true);};
   paint();void refresh();
-  return {selection:()=>({enabled:true,group,snapshot:displaySnapshot()}),update:({refresh:check=true}={})=>{paint();if(check){void refresh();void checkMarket();}}};
+  return {selection:()=>({enabled:true,group,snapshot:displaySnapshot(),dex:group==='5dte'?dexSnapshot:null,rangePct}),update:({refresh:check=true}={})=>{paint();if(check){void refresh();void checkMarket();}}};
 }
+

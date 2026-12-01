@@ -12,22 +12,28 @@ function fixture({old=true,source='2026-11-30T23:05:18Z',env={},fail=false}={}){
  return {files,calls,options:{now:time,env:{TRADYTICS_API_KEY:'test-secret-never-publish',...env},read:async p=>{if(!files.has(name(p)))throw Error('missing');return files.get(name(p));},write:async(p,s)=>files.set(name(p),s),ensureDir:async()=>{},fetcher:async url=>{
    const u=new URL(url);calls.push(u.hostname);
    if(fail)return {ok:false,status:429};
-   return {ok:true,json:async()=>u.hostname==='tradytics.com'?body:[{T:t,p:'734.59'}]};
+   return {ok:true,json:async()=>u.hostname==='tradytics.com'?(u.searchParams.get('greek')==='delta'?{data:{...body.data,greek:'delta',unit:'shares'}}:body):[{T:t,p:'734.59'}]};
  }}};
 }
 test('Successful API checks without new source persist a receipt and preserve both profiles',async()=>{
  const f=fixture(),before=f.files.get('gex-tradytics.json'),r=await runGexCollection(f.options);
- assert.equal(r.outcome,'unchanged');assert.equal(f.calls.length,2);
+ assert.equal(r.outcome,'updated');assert.equal(f.calls.length,3);
  assert.equal(f.files.get('gex-tradytics.json'),before);
  const status=JSON.parse(f.files.get('gex-collection-status.json'));
  assert.equal(status.lastManual.groups['5dte'].sourceAt,'2026-11-30T23:05:18.000Z');
  assert.equal(status.lastManual.groups.eow.outcome,'unchanged');
+ assert.equal(status.lastManual.groups.dex5dte.outcome,'updated');
+ assert.equal(JSON.parse(f.files.get('dex-tradytics.json')).unit,'shares');
+ const oldDex=f.files.get('dex-tradytics.json');
+ assert.equal((await runGexCollection(f.options)).outcome,'unchanged');
+ assert.equal(f.files.get('dex-tradytics.json'),oldDex);
  assert.ok(!JSON.stringify(status).includes('test-secret'));
 });
 test('A conditional run records updated GEX for both groups',async()=>{
  const f=fixture({old:false,source:'2026-12-01T15:00:00Z',env:{GEX_TRIGGER:'sl-break'}});
  const r=await runGexCollection(f.options);
  assert.equal(r.outcome,'updated');assert.equal(r.mode,'condition');
+ assert.equal(r.groups.dex5dte.outcome,'updated');
  assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastConditional.groups.eow.outcome,'updated');
  assert.equal(JSON.parse(f.files.get('gex-tradytics.json')).snapshotAt,'2026-12-01T15:00:00.000Z');
 });
@@ -51,7 +57,7 @@ test('Delayed scheduled collection calls both groups once and persists deduplica
  const first=await runGexCollection(f.options);
  assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-open');
  const count=f.calls.filter(h=>h==='tradytics.com').length;
- assert.equal(count,2);
+ assert.equal(count,3);
  const second=await runGexCollection(f.options);
  assert.equal(second.outcome,'skipped');
  assert.equal(f.calls.filter(h=>h==='tradytics.com').length,count);
@@ -61,12 +67,12 @@ test('A failed scheduled API attempt is recorded and does not loop on every hear
  const f=fixture({fail:true,env:{GEX_SCHEDULE:'7,22,37,52 * * * *'}});
  assert.equal((await runGexCollection(f.options)).outcome,'error');
  assert.equal((await runGexCollection(f.options)).outcome,'skipped');
- assert.equal(f.calls.length,2);
+ assert.equal(f.calls.length,3);
 });
 test('RTH runs receiving the previous session wait instead of reporting updated',async()=>{
  const f=fixture({env:{GEX_TRIGGER:'market-event'}});
  const r=await runGexCollection(f.options);
- assert.equal(r.outcome,'waiting');assert.equal(f.calls.length,1);
+ assert.equal(r.outcome,'waiting');assert.equal(f.calls.length,2);
  assert.equal(r.groups['5dte'].outcome,'waiting');assert.equal(r.groups.eow.apiCalled,false);
 });
 

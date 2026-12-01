@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mountGex} from './gex-ui.mjs';
 import {buildTradyticsSnapshot,TRADYTICS_CACHE_KEY} from './gex-tradytics.mjs';
+import {buildDexSnapshot,DEX_CACHE_KEY} from './dex-tradytics.mjs';
 test('Automatic 5DTE UI removes manual import/source switch and saves visibility and profile line',()=>{
  const nodes=new Map(),htmls=[];
  class Element{
@@ -17,6 +18,7 @@ test('Automatic 5DTE UI removes manual import/source switch and saves visibility
  const t=Date.parse('2026-11-27T23:05:18Z');
  const body={data:{symbol:'SPX',time:new Date(t).toISOString(),date:'2026-11-27',spot:7304.1,greek:'gamma',unit:'usd_per_1pct_move',total:100,levels:{flip:7385.97},rows:[{strike:7300,call:150,put:-50,net:100}]}};
  storage.set(TRADYTICS_CACHE_KEY,JSON.stringify(buildTradyticsSnapshot(body,{price:730.93,time:t},t+1000,{dte:5})));
+ storage.set(DEX_CACHE_KEY,JSON.stringify(buildDexSnapshot({data:{...body.data,greek:'delta',unit:'shares'}},{price:730.93,time:t},t+1000)));
  globalThis.document={hidden:true,createElement:()=>new Element(),getElementById:id=>nodes.get(id),querySelector:()=>new Element()};
  globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
  let fetches=0,primitive,redraws=0;
@@ -40,10 +42,15 @@ test('Automatic 5DTE UI removes manual import/source switch and saves visibility
   const text=[];const ctx=new Proxy({measureText:()=>({width:100}),fillText:label=>text.push(label)},{get:(o,k)=>o[k]??(()=>{})});
   primitive.paint({context:ctx,mediaSize:{width:900,height:1000}});
   assert.ok(text.includes('GEX 5DTE'));assert.ok(text.includes('Call'));assert.ok(text.includes('Put'));
+  assert.ok(text.includes('DEX 5DTE'));
+  nodes.get('dex-spectrum-toggle').checked=false;nodes.get('dex-spectrum-toggle').onchange();
+  assert.equal(layer.saveSetup().dexEnabled,false);
+  layer=mount();assert.equal(nodes.get('dex-spectrum-toggle').checked,false);
   assert.equal(fetches,0);assert.ok(redraws>0);
   assert.equal(storage.get('netflow:gex:v1'),'{"text":"old manual data","enabled":false}');
  }finally{Object.assign(globalThis,original);}
 });
+
 
 
 

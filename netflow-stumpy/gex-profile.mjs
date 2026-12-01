@@ -54,11 +54,11 @@ export function gexLayout(width,anchor){
   const x=Math.max(half+margin,Math.min(width-half-margin,anchor+half+12));
   return {x,half,mobile,rowPixels:mobile?3:2,font:mobile?11:12};
 }
-export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scale,anchor,priceToY,mapping,lineProfile=false,markers=null}){
+export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scale,anchor,priceToY,mapping,lineProfile=false,markers=null,layout=null}){
   if(!profile||!Number.isFinite(anchor)||width<40||!(height>0))return;
   if(!mapping&&(!Number.isFinite(basis)||!(scale>0)))return;
   const convert=k=>mapping?k*mapping.ratio+mapping.offset:gexPrice(k,basis,scale);
-  const {x,half,mobile,rowPixels,font}=gexLayout(width,anchor),visible=new Map();
+  const {x,half,mobile,rowPixels,font}=(layout??gexLayout(width,anchor)),visible=new Map();
   // At small zoom, keep the strongest bar of each sign in each pixel group.
   // Summing normalized forces would fabricate a larger exposure.
   const prices=profile.bins.map(b=>convert(b.strike)).filter(Number.isFinite).sort((a,b)=>a-b);
@@ -137,5 +137,6 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
   }
   ctx.restore();
 }
+
 
 

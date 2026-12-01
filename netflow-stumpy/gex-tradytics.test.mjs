@@ -123,7 +123,7 @@ test('Switching groups keeps caches and source timestamps separate while respons
   storage.set(gexCacheKey('5dte'),JSON.stringify(five));storage.set(gexCacheKey('eow'),JSON.stringify(eow));
   globalThis.document={hidden:true,createElement:()=>({append(){},querySelector:s=>nodes.get(s.slice(1)),set innerHTML(html){for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
   globalThis.addEventListener=()=>{};globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
-  globalThis.fetch=url=>String(url).includes('gex-collection-status.json')?Promise.resolve({ok:true,json:async()=>({version:1,updatedAt:new Date(t).toISOString()})}):new Promise(resolve=>pending.push({url:String(url),resolve}));
+  globalThis.fetch=url=>String(url).includes('dex-tradytics.json')?Promise.resolve({ok:false,status:404}):String(url).includes('gex-collection-status.json')?Promise.resolve({ok:true,json:async()=>({version:1,updatedAt:new Date(t).toISOString()})}):new Promise(resolve=>pending.push({url:String(url),resolve}));
   try{
     const layer=mountTradyticsGex({panel:{prepend(){}},onChange(){},onDisplayChange(){},show(){}});
     const select=nodes.get('gex-tradytics-group');
@@ -139,3 +139,4 @@ test('Switching groups keeps caches and source timestamps separate while respons
     assert.equal(restored.selection().group,'eow');assert.equal(restored.selection().snapshot.mapping.target,731);
   }finally{Object.assign(globalThis,original);}
 });
+
