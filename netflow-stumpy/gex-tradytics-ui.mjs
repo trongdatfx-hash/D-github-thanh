@@ -1,3 +1,4 @@
+import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261202-direct1';
 import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261201-dex1';
 import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261201-rth15';
 import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-eow1';
@@ -17,7 +18,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   }catch{}
   for(const name of ['5dte'])try{const raw=storage.getItem(gexCacheKey(name));if(raw)snapshots.set(name,requireTradyticsScope(JSON.parse(raw),name));}catch{}
   snapshot=snapshots.get(group)??null;
-  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option></select></label><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><a id="gex-manual-workflow" href="https://github.com/trongdatfx-hash/D-github-thanh/actions/workflows/tradytics-gex.yml" target="_blank" rel="noopener noreferrer">Mở cập nhật GEX + DEX thủ công ↗</a><small>Trên trang tác vụ, chọn Run workflow → reason: manual để lấy dữ liệu mới.</small><button id="gex-tradytics-refresh" type="button">Tải lại dữ liệu đã lưu</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>GEX + DEX 5DTE: mỗi 15 phút từ RTH mở cửa đến 23:30 giờ Việt Nam (mùa đông 21:30–23:30; mùa hè 20:30–23:30). Giữ các mốc ASIA 18:01 ET hôm trước, EUROPE 03:15, PRE-OPEN 08:00, CHARM 13:00 và CUỐI PHIÊN 15:00 ET. Kiểm tra lịch mỗi 5 phút; không gọi lại mốc đã thu thập. GitHub có thể chạy trễ. Web lấy bản chung mỗi 5 phút. Đã dừng thu thập EOW.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. GEX và DEX dùng chung nhóm 5DTE.</small>';
+  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option></select></label><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><button id="gex-direct-refresh" type="button">Cập nhật GEX + DEX ngay</button><small id="gex-direct-status" role="status" aria-live="polite"></small><button id="gex-tradytics-refresh" type="button">Tải lại dữ liệu đã lưu</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>GEX + DEX 5DTE: mỗi 15 phút từ RTH mở cửa đến 23:30 giờ Việt Nam (mùa đông 21:30–23:30; mùa hè 20:30–23:30). Giữ các mốc ASIA 18:01 ET hôm trước, EUROPE 03:15, PRE-OPEN 08:00, CHARM 13:00 và CUỐI PHIÊN 15:00 ET. Kiểm tra lịch mỗi 5 phút; không gọi lại mốc đã thu thập. GitHub có thể chạy trễ. Web lấy bản chung mỗi 5 phút. Đã dừng thu thập EOW.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. GEX và DEX dùng chung nhóm 5DTE.</small>';
   panel.prepend(field);
   const dexStatus=document.createElement('small');dexStatus.id='dex-tradytics-status';field.append(dexStatus);
   async function refreshDex(force=false){
@@ -54,7 +55,9 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     if(statusBusy)return;statusBusy=true;
     try{
       const next=await fetchCollectionStatus();
+      const localManual=collection?.lastManual?.origin==='browser-direct'?collection.lastManual:null;
       if(!collection||Date.parse(next.updatedAt)>=Date.parse(collection.updatedAt))collection=next;
+      if(localManual&&(!collection.lastManual||Date.parse(localManual.finishedAt)>Date.parse(collection.lastManual.finishedAt)))collection={...collection,lastManual:localManual};
       collectionError='';try{storage.setItem(GEX_COLLECTION_CACHE_KEY,JSON.stringify(collection));}catch{}
     }catch{collectionError='⚠ Chưa tải được trạng thái mới'+(collection?' · đang hiện kết quả đã lưu.':'.');}
     finally{statusBusy=false;paint();}
@@ -85,6 +88,39 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     finally{await collectionCheck;loading.delete(requested);button.disabled=loading.has(group);}
   }
   button.onclick=()=>{show();onDisplayChange();void refresh(true);};
+  const directButton=field.querySelector('#gex-direct-refresh'),directStatus=field.querySelector('#gex-direct-status');
+  let directBusy=false,lastDirectAttempt=-Infinity;
+  directButton.onclick=async()=>{
+    show();onDisplayChange();
+    if(directBusy)return;
+    if(Date.now()-lastDirectAttempt<30000){directStatus.textContent='Vừa gọi API; chờ 30 giây trước lần tiếp theo.';return;}
+    directBusy=true;directButton.disabled=true;lastDirectAttempt=Date.now();
+    const startedAt=new Date().toISOString();
+    directStatus.textContent='Đang gọi Tradytics lấy GEX + DEX 5DTE…';
+    try{
+      const groups=await fetchDirectTradytics({currentGex:snapshot,currentDex:dexSnapshot});
+      const gex=groups['5dte'],dex=groups.dex5dte;
+      if(gex.outcome==='updated'&&(!snapshot?.mapping||shouldReplaceTradytics(snapshot,gex.snapshot))){
+        snapshot=gex.snapshot;snapshots.set('5dte',snapshot);
+        try{const {profile,...persist}=snapshot;storage.setItem(gexCacheKey('5dte'),JSON.stringify(persist));}catch{}
+      }
+      if(dex.outcome==='updated'&&(!dexSnapshot?.mapping||Date.parse(dex.snapshot.snapshotAt)>Date.parse(dexSnapshot.snapshotAt))){
+        dexSnapshot=dex.snapshot;dexMessage='';try{storage.setItem(DEX_CACHE_KEY,JSON.stringify(dexSnapshot));}catch{}
+      }
+      const finishedAt=new Date().toISOString();
+      const receiptGroups=Object.fromEntries(Object.entries(groups).map(([name,{snapshot:ignored,...result}])=>[name,{...result,apiCalled:true,checkedAt:finishedAt}]));
+      const outcomes=Object.values(groups).map(g=>g.outcome);
+      const outcome=outcomes.includes('error')?'error':outcomes.includes('updated')?'updated':'unchanged';
+      const receipt={mode:'manual',slot:'manual',origin:'browser-direct',startedAt,finishedAt,outcome,groups:receiptGroups};
+      collection=validateCollectionStatus({version:1,...(collection??{}),updatedAt:finishedAt,lastAttempt:receipt,lastManual:receipt});
+      try{storage.setItem(GEX_COLLECTION_CACHE_KEY,JSON.stringify(collection));}catch{}
+      const label=(name,result)=>name+': '+({updated:'đã cập nhật',unchanged:'nguồn chưa có bản mới',error:result.error??'lỗi lấy dữ liệu'}[result.outcome]??result.outcome)+(result.sourceAt?' · nguồn '+updatedFormat.format(new Date(result.sourceAt))+' (VN)':'');
+      directStatus.textContent=[label('GEX',gex),label('DEX',dex)].join('\n');
+      onChange();paint('');
+    }catch(error){
+      directStatus.textContent=error?.message?.startsWith('Chưa tải được cấu hình')?error.message:'Chưa gọi được API Tradytics; giữ dữ liệu đã có.';
+    }finally{directBusy=false;directButton.disabled=false;}
+  };
   paint();void refresh();
   return {selection:()=>({enabled:true,group,snapshot:displaySnapshot(),dex:group==='5dte'?dexSnapshot:null,rangePct}),update:({refresh:check=true}={})=>{paint();if(check){void refresh();}}};
 }

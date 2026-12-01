@@ -47,7 +47,7 @@ test('UI shows server check results independently of snapshot download failures 
    for(let i=0;i<5;i++)await new Promise(setImmediate);
    assert.equal(nodes.get('gex-tradytics-refresh').disabled,false);
    assert.match(nodes.get('gex-collection-status').textContent,/nguồn chưa có bản mới/);
-   assert.match(nodes.get('gex-collection-status').textContent,/chưa kết nối GitHub/);
+   assert.doesNotMatch(nodes.get('gex-collection-status').textContent,/chưa kết nối GitHub|nhập token/i);
    assert.match(nodes.get('gex-last-updated').textContent,/Chưa có dữ liệu/);
    nodes.get('gex-tradytics-group').value='eow';nodes.get('gex-tradytics-group').onchange();
    for(let i=0;i<5;i++)await new Promise(setImmediate);
