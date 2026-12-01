@@ -25,6 +25,7 @@ test('Malformed status must not become a successful check',async()=>{
  await assert.rejects(fetchCollectionStatus(async()=>({ok:true,json:async()=>({version:1,updatedAt:'invalid'})})));
 });
 
+
 test('UI shows server check results independently of snapshot download failures and uses selected group',async()=>{
  const {mountTradyticsGex}=await import('./gex-tradytics-ui.mjs');
  const nodes=new Map();
@@ -42,7 +43,7 @@ test('UI shows server check results independently of snapshot download failures 
  globalThis.addEventListener=()=>{};
  globalThis.fetch=async url=>String(url).includes('gex-collection-status.json')?{ok:true,json:async()=>s}:{ok:false,status:503};
  try{
-   mountTradyticsGex({panel:new Element(),onChange:()=>{},show:()=>{}});
+   const layer=mountTradyticsGex({panel:new Element(),onChange:()=>{},show:()=>{}});
    for(let i=0;i<5;i++)await new Promise(setImmediate);
    assert.equal(nodes.get('gex-tradytics-refresh').disabled,false);
    assert.match(nodes.get('gex-collection-status').textContent,/nguồn chưa có bản mới/);
@@ -50,6 +51,7 @@ test('UI shows server check results independently of snapshot download failures 
    assert.match(nodes.get('gex-last-updated').textContent,/Chưa có dữ liệu/);
    nodes.get('gex-tradytics-group').value='eow';nodes.get('gex-tradytics-group').onchange();
    for(let i=0;i<5;i++)await new Promise(setImmediate);
-   assert.match(nodes.get('gex-collection-status').textContent,/thất bại.*HTTP 429/);
+   assert.equal(layer.selection().group,'5dte');
  }finally{Object.assign(globalThis,original);}
 });
+

@@ -114,29 +114,20 @@ test('EOW uses source-week calendar days and rejects mislabelled or mismatched g
   assert.match(tradyticsStatus(mapped),/EOW/);
   assert.equal((await fetchTradyticsSnapshot(async()=>({ok:true,json:async()=>eow}),'eow')).group,'eow');
 });
-test('Switching groups keeps caches and source timestamps separate while responses arrive out of order',async()=>{
-  const {gexCacheKey,TRADYTICS_GROUP_KEY}=await import('./gex-tradytics.mjs');
-  const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch,addEventListener:globalThis.addEventListener};
-  const nodes=new Map(),storage=new Map(),pending=[];
-  const five=buildTradyticsSnapshot(body(),{price:730,time:t},t+1000,{dte:5});
-  const eow=buildTradyticsSnapshot(body(),{price:731,time:t},t+1000,{dte:0,group:'eow'});
-  storage.set(gexCacheKey('5dte'),JSON.stringify(five));storage.set(gexCacheKey('eow'),JSON.stringify(eow));
-  globalThis.document={hidden:true,createElement:()=>({append(){},querySelector:s=>nodes.get(s.slice(1)),set innerHTML(html){for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
-  globalThis.addEventListener=()=>{};globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
-  globalThis.fetch=url=>String(url).includes('dex-tradytics.json')?Promise.resolve({ok:false,status:404}):String(url).includes('gex-collection-status.json')?Promise.resolve({ok:true,json:async()=>({version:1,updatedAt:new Date(t).toISOString()})}):new Promise(resolve=>pending.push({url:String(url),resolve}));
-  try{
-    const layer=mountTradyticsGex({panel:{prepend(){}},onChange(){},onDisplayChange(){},show(){}});
-    const select=nodes.get('gex-tradytics-group');
-    select.value='eow';select.onchange();assert.equal(layer.selection().snapshot.mapping.target,731);
-    select.value='5dte';select.onchange();assert.equal(layer.selection().snapshot.mapping.target,730);
-    assert.equal(pending.length,2);assert.match(pending[0].url,/gex-tradytics-eow/);
-    pending[0].resolve({ok:true,json:async()=>eow});await new Promise(r=>setImmediate(r));
-    assert.equal(layer.selection().group,'5dte');assert.equal(layer.selection().snapshot.mapping.target,730);
-    pending[1].resolve({ok:true,json:async()=>five});await new Promise(r=>setImmediate(r));
-    select.value='eow';select.onchange();assert.equal(storage.get(TRADYTICS_GROUP_KEY),'eow');
-    pending[2].resolve({ok:true,json:async()=>eow});await new Promise(r=>setImmediate(r));
-    const restored=mountTradyticsGex({panel:{prepend(){}},onChange(){},onDisplayChange(){},show(){}});
-    assert.equal(restored.selection().group,'eow');assert.equal(restored.selection().snapshot.mapping.target,731);
-  }finally{Object.assign(globalThis,original);}
+test('Legacy EOW preference is reset to 5DTE and EOW is not offered',()=>{
+ const original={document:globalThis.document,localStorage:globalThis.localStorage,fetch:globalThis.fetch,addEventListener:globalThis.addEventListener};
+ const nodes=new Map(),storage=new Map([['netflow:gex:tradytics:group','eow']]),htmls=[];
+ storage.set(TRADYTICS_CACHE_KEY,JSON.stringify(buildTradyticsSnapshot(body(),{price:730,time:t},t+1000,{dte:5})));
+ globalThis.document={hidden:true,createElement:()=>({append(){},querySelector:s=>nodes.get(s.slice(1)),set innerHTML(html){htmls.push(html);for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],{});}}),getElementById:id=>nodes.get(id)};
+ globalThis.addEventListener=()=>{};
+ globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+ globalThis.fetch=async()=>{throw Error('No automatic EOW fetch');};
+ try{
+  const layer=mountTradyticsGex({panel:{prepend(){}},onChange(){},onDisplayChange(){},show(){}});
+  assert.equal(layer.selection().group,'5dte');
+  assert.ok(!htmls.some(h=>h.includes('option value="eow"')));
+  const select=nodes.get('gex-tradytics-group');select.value='eow';select.onchange();
+  assert.equal(layer.selection().group,'5dte');
+ }finally{Object.assign(globalThis,original);}
 });
 

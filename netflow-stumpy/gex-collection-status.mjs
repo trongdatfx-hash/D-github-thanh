@@ -24,7 +24,7 @@ export function collectionStatusLines(s,group='5dte'){
     if(!r)return title+': chưa ghi nhận lần kiểm tra.';
     const g=r.groups[group],o=g?.outcome??r.outcome;
     const text={updated:'✓ Đã cập nhật GEX mới',unchanged:'✓ Kiểm tra thành công · nguồn chưa có bản mới',waiting:'⏳ Chờ snapshot hợp lệ của phiên hiện tại',error:'⚠ Cập nhật thất bại · giữ GEX cũ',skipped:'⏸ Bỏ qua · ngoài lịch / ngoài RTH / ngày nghỉ'}[o];
-    return title+' · '+(labels[r.slot]??'Lần kiểm tra')+' · '+format.format(new Date(r.finishedAt))+' (VN): '+text+(g?.error?' ('+g.error+')':'');
+    return title+' · '+(labels[r.slot]??(/^rth-\d{4}$/.test(r.slot)?'RTH '+r.slot.slice(4,6)+':'+r.slot.slice(6)+' ET':'Lần kiểm tra'))+' · '+format.format(new Date(r.finishedAt))+' (VN): '+text+(g?.error?' ('+g.error+')':'');
   };
   const lines=[line('Theo lịch',s.lastScheduled),line('Theo điều kiện',s.lastConditional),line('Thủ công',s.lastManual)];
   if(s.lastAttempt?.outcome==='skipped')lines.push(line('Lần chạy gần nhất',s.lastAttempt));
@@ -50,3 +50,4 @@ export async function fetchCollectionStatus(fetcher=fetch){
     }
   }finally{clearTimeout(timer);}
 }
+

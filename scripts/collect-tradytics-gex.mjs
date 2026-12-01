@@ -92,12 +92,6 @@ async function collectDex({key,sourceDay}){
       let sourceDay;
       try{sourceDay=await collectGroup({now,slot,slBreak,key,group:'5dte'});}
       catch(e){report.groups['5dte']={outcome:'error',apiCalled:true,error:publicError(e)};console.error('5DTE collection failed; previous snapshot preserved.');}
-      if(sourceDay||report.groups['5dte']?.outcome==='error'){
-        try{await collectGroup({now,slot,slBreak,key,group:'eow',sourceDay:sourceDay??newYorkTime(now).day});}
-        catch(e){report.groups.eow={outcome:'error',apiCalled:true,error:publicError(e)};console.error('EOW collection failed; previous snapshot preserved.');}
-      }else{
-        report.groups.eow={outcome:'waiting',apiCalled:false};
-      }
       try{await collectDex({key,sourceDay});}
       catch(e){report.groups.dex5dte={outcome:'error',apiCalled:true,error:publicError(e)};console.error('DEX 5DTE collection failed; previous snapshot preserved.');}
       const outcomes=Object.values(report.groups).map(g=>g.outcome);
@@ -105,7 +99,7 @@ async function collectDex({key,sourceDay}){
     }
   }catch(e){
     report.outcome='error';
-    for(const group of ['5dte','eow','dex5dte'])report.groups[group]??={outcome:'error',apiCalled:false,error:publicError(e)};
+    for(const group of ['5dte','dex5dte'])report.groups[group]??={outcome:'error',apiCalled:false,error:publicError(e)};
   }
   report.finishedAt=new Date(Math.max(now,Date.now())).toISOString();
   // Idle heartbeats must not create a commit/Pages deployment every 15 minutes.

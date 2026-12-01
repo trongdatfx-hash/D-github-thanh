@@ -17,11 +17,11 @@ function fixture({old=true,source='2026-11-30T23:05:18Z',env={},fail=false}={}){
 }
 test('Successful API checks without new source persist a receipt and preserve both profiles',async()=>{
  const f=fixture(),before=f.files.get('gex-tradytics.json'),r=await runGexCollection(f.options);
- assert.equal(r.outcome,'updated');assert.equal(f.calls.length,3);
+ assert.equal(r.outcome,'updated');assert.equal(f.calls.length,2);
  assert.equal(f.files.get('gex-tradytics.json'),before);
  const status=JSON.parse(f.files.get('gex-collection-status.json'));
  assert.equal(status.lastManual.groups['5dte'].sourceAt,'2026-11-30T23:05:18.000Z');
- assert.equal(status.lastManual.groups.eow.outcome,'unchanged');
+ assert.equal(status.lastManual.groups.eow,undefined);
  assert.equal(status.lastManual.groups.dex5dte.outcome,'updated');
  assert.equal(JSON.parse(f.files.get('dex-tradytics.json')).unit,'shares');
  const oldDex=f.files.get('dex-tradytics.json');
@@ -34,7 +34,7 @@ test('A conditional run records updated GEX for both groups',async()=>{
  const r=await runGexCollection(f.options);
  assert.equal(r.outcome,'updated');assert.equal(r.mode,'condition');
  assert.equal(r.groups.dex5dte.outcome,'updated');
- assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastConditional.groups.eow.outcome,'updated');
+ assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastConditional.groups.dex5dte.outcome,'updated');
  assert.equal(JSON.parse(f.files.get('gex-tradytics.json')).snapshotAt,'2026-12-01T15:00:00.000Z');
 });
 test('Rate-limit failures are published as errors and never change the GEX profile',async()=>{
@@ -52,27 +52,41 @@ test('Non-trading-day heartbeats skip without API calls or unnecessary publicati
  assert.equal(f.files.has('gex-collection-status.json'),false);
 });
 test('Delayed scheduled collection calls both groups once and persists deduplication across runs',async()=>{
- const f=fixture({old:false,source:'2026-12-01T15:00:00Z',env:{GEX_SCHEDULE:'7,22,37,52 * * * *'}});
+ const f=fixture({old:false,source:'2026-12-01T15:00:00Z',env:{GEX_SCHEDULE:'2-59/5 * * * *'}});
  f.options.now=Date.parse('2026-12-01T15:22:00Z');
  const first=await runGexCollection(f.options);
- assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-open');
+ assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-1015');
  const count=f.calls.filter(h=>h==='tradytics.com').length;
- assert.equal(count,3);
+ assert.equal(count,2);
  const second=await runGexCollection(f.options);
  assert.equal(second.outcome,'skipped');
  assert.equal(f.calls.filter(h=>h==='tradytics.com').length,count);
- assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastScheduled.slotKey,'2026-12-01/rth-open');
+ assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastScheduled.slotKey,'2026-12-01/rth-1015');
 });
 test('A failed scheduled API attempt is recorded and does not loop on every heartbeat',async()=>{
- const f=fixture({fail:true,env:{GEX_SCHEDULE:'7,22,37,52 * * * *'}});
+ const f=fixture({fail:true,env:{GEX_SCHEDULE:'2-59/5 * * * *'}});
  assert.equal((await runGexCollection(f.options)).outcome,'error');
  assert.equal((await runGexCollection(f.options)).outcome,'skipped');
- assert.equal(f.calls.length,3);
+ assert.equal(f.calls.length,2);
 });
 test('RTH runs receiving the previous session wait instead of reporting updated',async()=>{
  const f=fixture({env:{GEX_TRIGGER:'market-event'}});
  const r=await runGexCollection(f.options);
  assert.equal(r.outcome,'waiting');assert.equal(f.calls.length,2);
- assert.equal(r.groups['5dte'].outcome,'waiting');assert.equal(r.groups.eow.apiCalled,false);
+ assert.equal(r.groups['5dte'].outcome,'waiting');assert.equal(r.groups.eow,undefined);
+});
+
+
+test('All collection modes stop EOW requests and leave the legacy EOW file untouched',async()=>{
+ for(const env of [{},{GEX_TRIGGER:'sl-break'},{GEX_SCHEDULE:'2-59/5 * * * *'}]){
+  const f=fixture({env,source:'2026-12-01T15:00:00Z'});
+  const old=f.files.get('gex-tradytics-eow.json'),requests=[],fetcher=f.options.fetcher;
+  f.options.fetcher=async url=>{if(new URL(url).hostname==='tradytics.com')requests.push(new URL(url));return fetcher(url);};
+  await runGexCollection(f.options);
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests.map(u=>u.searchParams.get('greek')).sort(),['delta','gamma']);
+  assert.ok(requests.every(u=>u.searchParams.get('dte')==='5'));
+  assert.equal(f.files.get('gex-tradytics-eow.json'),old);
+ }
 });
 
