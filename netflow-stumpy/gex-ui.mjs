@@ -1,8 +1,7 @@
 import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20261201-rth15';
 import {gexDynamicMarks,createGexM5Feed} from './gex-dynamic.mjs?v=20261130-gex-dots1';
 import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261202-apitime1';
-import {drawGexApiMarker} from './gex-api-marker.mjs?v=20261202-apitime1';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261202-plan1';
 import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 const VISIBLE_KEY='netflow:gex:visible:v1';
@@ -54,7 +53,6 @@ export function mountGex({chart,price,context}){
   const primitive=new SpectrumPrimitive(scope=>{
     const state=context(),selection=autoLayer?.selection(),snapshot=selection?.snapshot,dex=selection?.dex;
     if(state.symbol!=='SPYUSDT')return;
-    if(toggle.checked)drawGexApiMarker({...scope,marker:selection?.manualMarker,bars:state.bars,step:state.step,timeScale:chart.timeScale()});
     if(!Number.isFinite(state.anchor))return;
     const anchor=chart.timeScale().timeToCoordinate(state.anchor/1000);
     if(!Number.isFinite(anchor))return;
@@ -75,7 +73,9 @@ export function mountGex({chart,price,context}){
     else if(!dotsToggle.checked)dotStatus.textContent='Chấm động đang tắt';
     else if(!isGexRth(context().now??Date.now()))dotStatus.textContent='Chấm động theo dõi trong RTH';
     if(refresh)void refreshDots();panelToggle.checked=toggle.checked;
-    settings.querySelector('summary').textContent='GEX '+(autoLayer?.selection().group==='eow'?'EOW':'5DTE')+' · '+(toggle.checked?'BẬT':'TẮT');
+    const plan=autoLayer?.selection().planStatus,summary=settings.querySelector('summary');
+    summary.textContent='GEX '+(autoLayer?.selection().group==='eow'?'EOW':'5DTE')+' · '+(toggle.checked?'BẬT':'TẮT')+(plan?' · '+plan.short:'');
+    summary.title=plan?.detail??'';if(summary.style)summary.style.color=plan?.color??'';
     primitive.redraw();
   }
   function saveSetup(){

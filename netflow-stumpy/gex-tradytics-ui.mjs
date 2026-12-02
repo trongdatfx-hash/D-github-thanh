@@ -1,5 +1,5 @@
 import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261202-direct1';
-import {GEX_API_MARKER_KEY,validateGexApiMarker,markerFromManualReceipt} from './gex-api-marker.mjs?v=20261202-apitime1';
+import {gexScheduleState} from './gex-schedule-status.mjs?v=20261202-plan1';
 import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261201-dex1';
 import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261201-rth15';
 import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-eow1';
@@ -9,10 +9,8 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   try{const raw=globalThis.localStorage.getItem(DEX_CACHE_KEY);if(raw)dexSnapshot=validateDexSnapshot(JSON.parse(raw));}catch{}
   const loading=new Set(),nextChecks=new Map(),snapshots=new Map();
   const storage=globalThis.localStorage;
-  let collection=null,collectionError='',statusBusy=false,manualMarker=null;
+  let collection=null,collectionError='',statusBusy=false;
   try{const raw=storage.getItem(GEX_COLLECTION_CACHE_KEY);if(raw)collection=validateCollectionStatus(JSON.parse(raw));}catch{}
-  try{const raw=storage.getItem(GEX_API_MARKER_KEY);if(raw)manualMarker=validateGexApiMarker(JSON.parse(raw));}catch{}
-  manualMarker??=markerFromManualReceipt(collection?.lastManual);
   try{const saved=Number(storage.getItem(TRADYTICS_RANGE_KEY)??3);if([0,1,2,3,5].includes(saved))rangePct=saved;}catch{}
   try{
     const setup=JSON.parse(storage.getItem('netflow-rth-lite:chart-setup:v1')||'null');
@@ -21,9 +19,8 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   }catch{}
   for(const name of ['5dte'])try{const raw=storage.getItem(gexCacheKey(name));if(raw)snapshots.set(name,requireTradyticsScope(JSON.parse(raw),name));}catch{}
   snapshot=snapshots.get(group)??null;
-  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option></select></label><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><button id="gex-direct-refresh" type="button">Cập nhật GEX + DEX ngay</button><small id="gex-direct-status" role="status" aria-live="polite"></small><button id="gex-tradytics-refresh" type="button">Tải lại dữ liệu đã lưu</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>GEX + DEX 5DTE: mỗi 15 phút từ RTH mở cửa đến 23:30 giờ Việt Nam (mùa đông 21:30–23:30; mùa hè 20:30–23:30). Giữ các mốc ASIA 18:01 ET hôm trước, EUROPE 03:15, PRE-OPEN 08:00, CHARM 13:00 và CUỐI PHIÊN 15:00 ET. Kiểm tra lịch mỗi 5 phút; không gọi lại mốc đã thu thập. GitHub có thể chạy trễ. Web lấy bản chung mỗi 5 phút. Đã dừng thu thập EOW.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. GEX và DEX dùng chung nhóm 5DTE.</small>';
+  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option></select></label><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><strong id="gex-plan-status" role="status" aria-live="polite" style="display:block;font-size:13px;line-height:1.5"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><button id="gex-direct-refresh" type="button">Cập nhật GEX + DEX ngay</button><small id="gex-direct-status" role="status" aria-live="polite"></small><button id="gex-tradytics-refresh" type="button">Tải lại dữ liệu đã lưu</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>GEX + DEX 5DTE: mỗi 15 phút từ RTH mở cửa đến 23:30 giờ Việt Nam (mùa đông 21:30–23:30; mùa hè 20:30–23:30). Giữ các mốc ASIA 18:01 ET hôm trước, EUROPE 03:15, PRE-OPEN 08:00, CHARM 13:00 và CUỐI PHIÊN 15:00 ET. Kiểm tra lịch mỗi 5 phút; không gọi lại mốc đã thu thập. GitHub có thể chạy trễ. Web lấy bản chung mỗi 5 phút. Đã dừng thu thập EOW.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. GEX và DEX dùng chung nhóm 5DTE.</small>';
   panel.prepend(field);
-  const markerStatus=document.createElement('small');markerStatus.id='gex-api-marker-status';field.append(markerStatus);
   const dexStatus=document.createElement('small');dexStatus.id='dex-tradytics-status';field.append(dexStatus);
   async function refreshDex(force=false){
     if(group!=='5dte'||dexBusy||(!force&&(document.hidden||Date.now()<nextDexCheck)))return;
@@ -70,12 +67,14 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     collectionNode.textContent=[...collectionStatusLines(collection,group),...(collectionError?[collectionError]:[])].join('\n');
   }
   const updatedFormat=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const planNode=field.querySelector('#gex-plan-status');
+  function planStatus(){return gexScheduleState({now:context().now??Date.now(),collection,snapshot,group,statusError:Boolean(collectionError)});}
+  function paintPlan(){const plan=planStatus();planNode.textContent=plan.text;planNode.title=plan.detail;if(planNode.style)planNode.style.color=plan.color;}
   function paintUpdated(){
     const time=Date.parse(snapshot?.snapshotAt);
     lastUpdated.textContent=Number.isFinite(time)?'Cập nhật GEX gần nhất: '+updatedFormat.format(time)+' (giờ Việt Nam)':'Cập nhật GEX gần nhất: Chưa có dữ liệu';
-    markerStatus.textContent=manualMarker?'Line vàng GEX API: gọi lúc '+updatedFormat.format(new Date(manualMarker.calledAt))+' · nguồn Tradytics '+updatedFormat.format(new Date(manualMarker.sourceAt))+' (VN).':'Line GEX API sẽ xuất hiện khi lần gọi thủ công nhận được GEX mới.';
   }
-  function paint(note){field.querySelector('#gex-tradytics-legend').textContent='GEX '+gexGroupLabel(group)+' · Tradytics';paintUpdated();paintCollection();paintDex();if(note!==undefined)message=note;status.textContent=(snapshot?tradyticsStatus(displaySnapshot()):'Đang chờ snapshot Tradytics '+gexGroupLabel(group)+'.')+(message?' · '+message:'');}
+  function paint(note){field.querySelector('#gex-tradytics-legend').textContent='GEX '+gexGroupLabel(group)+' · Tradytics';paintUpdated();paintPlan();paintCollection();paintDex();if(note!==undefined)message=note;status.textContent=(snapshot?tradyticsStatus(displaySnapshot()):'Đang chờ snapshot Tradytics '+gexGroupLabel(group)+'.')+(message?' · '+message:'');}
   async function refresh(force=false){
     void refreshDex(force);
     const requested=group;
@@ -105,10 +104,8 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     try{
       const groups=await fetchDirectTradytics({currentGex:snapshot,currentDex:dexSnapshot});
       const gex=groups['5dte'],dex=groups.dex5dte;
-      let appliedGex=false;
       if(gex.outcome==='updated'&&(!snapshot?.mapping||shouldReplaceTradytics(snapshot,gex.snapshot))){
         snapshot=gex.snapshot;snapshots.set('5dte',snapshot);
-        appliedGex=true;
         try{const {profile,...persist}=snapshot;storage.setItem(gexCacheKey('5dte'),JSON.stringify(persist));}catch{}
       }
       if(dex.outcome==='updated'&&(!dexSnapshot?.mapping||Date.parse(dex.snapshot.snapshotAt)>Date.parse(dexSnapshot.snapshotAt))){
@@ -119,10 +116,6 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
       const outcomes=Object.values(groups).map(g=>g.outcome);
       const outcome=outcomes.includes('error')?'error':outcomes.includes('updated')?'updated':'unchanged';
       const receipt={mode:'manual',slot:'manual',origin:'browser-direct',startedAt,finishedAt,outcome,groups:receiptGroups};
-      if(appliedGex){
-        const nextMarker=markerFromManualReceipt(receipt);
-        if(nextMarker){manualMarker=nextMarker;try{storage.setItem(GEX_API_MARKER_KEY,JSON.stringify(manualMarker));}catch{}}
-      }
       collection=validateCollectionStatus({version:1,...(collection??{}),updatedAt:finishedAt,lastAttempt:receipt,lastManual:receipt});
       try{storage.setItem(GEX_COLLECTION_CACHE_KEY,JSON.stringify(collection));}catch{}
       const label=(name,result)=>name+': '+({updated:'đã cập nhật',unchanged:'nguồn chưa có bản mới',error:result.error??'lỗi lấy dữ liệu'}[result.outcome]??result.outcome)+(result.sourceAt?' · nguồn '+updatedFormat.format(new Date(result.sourceAt))+' (VN)':'');
@@ -133,6 +126,6 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     }finally{directBusy=false;directButton.disabled=false;}
   };
   paint();void refresh();
-  return {selection:()=>({enabled:true,group,snapshot:displaySnapshot(),dex:group==='5dte'?dexSnapshot:null,rangePct,manualMarker:manualMarker?{...manualMarker}:null}),update:({refresh:check=true}={})=>{paint();if(check){void refresh();}}};
+  return {selection:()=>({enabled:true,group,snapshot:displaySnapshot(),dex:group==='5dte'?dexSnapshot:null,rangePct,planStatus:planStatus()}),update:({refresh:check=true}={})=>{paint();if(check){void refresh();}}};
 }
 
