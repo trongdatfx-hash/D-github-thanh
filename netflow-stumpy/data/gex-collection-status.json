@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-02T04:01:50.586Z",
+  "updatedAt": "2026-12-02T04:04:01.284Z",
   "lastAttempt": {
-    "startedAt": "2026-12-02T04:01:50.209Z",
-    "finishedAt": "2026-12-02T04:01:50.586Z",
+    "startedAt": "2026-12-02T04:04:00.775Z",
+    "finishedAt": "2026-12-02T04:04:01.284Z",
     "mode": "manual",
     "slot": "manual",
     "outcome": "unchanged",
@@ -11,22 +11,22 @@
       "5dte": {
         "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T04:01:50.461Z",
+        "checkedAt": "2026-12-02T04:04:01.127Z",
         "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       },
       "dex5dte": {
         "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T04:01:50.585Z",
+        "checkedAt": "2026-12-02T04:04:01.283Z",
         "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       }
     }
   },
   "lastManual": {
-    "startedAt": "2026-12-02T04:01:50.209Z",
-    "finishedAt": "2026-12-02T04:01:50.586Z",
+    "startedAt": "2026-12-02T04:04:00.775Z",
+    "finishedAt": "2026-12-02T04:04:01.284Z",
     "mode": "manual",
     "slot": "manual",
     "outcome": "unchanged",
@@ -34,14 +34,14 @@
       "5dte": {
         "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T04:01:50.461Z",
+        "checkedAt": "2026-12-02T04:04:01.127Z",
         "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       },
       "dex5dte": {
         "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T04:01:50.585Z",
+        "checkedAt": "2026-12-02T04:04:01.283Z",
         "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       }
