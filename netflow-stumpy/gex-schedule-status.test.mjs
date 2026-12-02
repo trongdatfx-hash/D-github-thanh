@@ -43,6 +43,8 @@ test('A fresh manual call can meet the data requirement without claiming the sch
  assert.equal(gexScheduleState(args).state,'manual');
  delete args.collection.lastScheduled;assert.equal(gexScheduleState(args).state,'manual');
  args.collection.lastManual.groups['5dte'].sourceAt='2026-12-02T14:00:00Z';assert.notEqual(gexScheduleState(args).state,'manual');
+ const offHours={now:at('2026-12-02T03:00:00Z'),snapshot:{snapshotAt:'2026-12-01T21:05:00Z'},collection:{version:1,lastManual:{mode:'manual',finishedAt:'2026-12-02T02:59:00Z',groups:{'5dte':{outcome:'unchanged',sourceAt:'2026-12-01T21:05:00Z'}}}}};
+ assert.notEqual(gexScheduleState(offHours).state,'manual');
 });
 test('Missing receipt, failed status download, other group or future timestamps cannot report on-time',()=>{
  assert.equal(gexScheduleState({now}).state,'unknown');

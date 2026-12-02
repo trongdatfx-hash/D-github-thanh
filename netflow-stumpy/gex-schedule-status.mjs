@@ -39,7 +39,7 @@ export function gexScheduleState({now=Date.now(),collection=null,snapshot=null,g
   const scheduledGroup=matched?scheduled.groups?.[group]:null;
   const manual=collection?.lastManual;
   const scheduledAt=stamp(scheduled?.finishedAt);
-  const manualCurrent=['updated','unchanged'].includes(manual?.groups?.[group]?.outcome)&&fresh(manual)&&stamp(manual.finishedAt)>=(Number.isFinite(scheduledAt)?scheduledAt:-Infinity);
+  const manualCurrent=['updated','unchanged'].includes(manual?.groups?.[group]?.outcome)&&fresh(manual)&&stamp(manual.groups[group].sourceAt)>=due.dueAt-sourceAllowance&&stamp(manual.finishedAt)>=(Number.isFinite(scheduledAt)?scheduledAt:-Infinity);
   // Manual calls may satisfy the current data requirement, but never pretend the scheduler ran.
   if((!matched||!fresh(scheduled)||scheduledGroup?.outcome==='error')&&manualCurrent)return result('manual','ĐÃ CẬP NHẬT · T.CÔNG','GEX: đã cập nhật cho mốc hiện tại bằng gọi thủ công.','#58dfb0',manual);
   if(statusError||!collection)return result('unknown','CHƯA XÁC NHẬN','GEX: chưa xác nhận được kết quả theo lịch.','#b6c8dd');
