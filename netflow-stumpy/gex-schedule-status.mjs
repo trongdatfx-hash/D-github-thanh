@@ -1,4 +1,4 @@
-import {scheduledCollection,sessionsFor,newYorkTime,requiresCurrentRth} from '../scripts/gex-update-schedule.mjs?v=20261202-rth-usage1';
+import {scheduledCollection,sessionsFor,newYorkTime,requiresCurrentRth} from '../scripts/gex-update-schedule.mjs?v=20261202-auto2';
 export const GEX_PLAN_GRACE_MS=10*60000;
 const sourceAllowance=5*60000;
 const dateFormat=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -22,6 +22,7 @@ export function gexScheduleState({now=Date.now(),collection=null,snapshot=null,g
     const detail=[due?'Mốc kế hoạch: '+dateFormat.format(due.dueAt)+' (VN) · '+due.label+'.':'Ngoài lịch thu thập theo ngày giao dịch Mỹ.',
       Number.isFinite(checked)?'Đã kiểm tra: '+dateFormat.format(checked)+' (VN).':'',
       Number.isFinite(sourceAt)?'Giờ nguồn: '+dateFormat.format(sourceAt)+' (VN).':Number.isFinite(source)?'Giờ nguồn đang hiển thị: '+dateFormat.format(source)+' (VN).':'',
+      receipt?.origin==='browser-auto'?'Nguồn kiểm tra: web đang mở (dự phòng GitHub).':'',
       'Cho phép chờ 10 phút sau mốc kế hoạch.'].filter(Boolean).join(' ');
     return {state,short,text,color,detail,dueAt:due?.dueAt??null,slotKey:due?.slotKey??null};
   };
@@ -57,6 +58,6 @@ export function gexScheduleState({now=Date.now(),collection=null,snapshot=null,g
   if(outcome==='unchanged')return result('unchanged',late?'KIỂM TRA TRỄ':'NGUỒN CHƯA ĐỔI','GEX: đã kiểm tra '+(late?'trễ lịch':'đúng lịch')+' · Tradytics chưa có bản mới.','#ffcf70',scheduled);
   if(outcome==='updated'&&!fresh(scheduled))return result('stale','CHƯA ĐỦ MỚI','GEX: đã nhận dữ liệu · giờ nguồn chưa đáp ứng mốc hiện tại.','#ffcf70',scheduled);
   if(outcome==='updated'&&late)return result('late','CẬP NHẬT TRỄ','GEX: đã cập nhật · trễ kế hoạch '+Math.ceil((finished-due.dueAt)/60000)+' phút.','#ffcf70',scheduled);
-  if(outcome==='updated')return result('on-time','ĐÚNG KẾ HOẠCH','GEX: đã cập nhật đúng kế hoạch.','#58dfb0',scheduled);
+  if(outcome==='updated')return result('on-time',scheduled.origin==='browser-auto'?'WEB ĐÚNG LỊCH':'ĐÚNG KẾ HOẠCH',scheduled.origin==='browser-auto'?'GEX: web đã tự cập nhật đúng kế hoạch.':'GEX: đã cập nhật đúng kế hoạch.','#58dfb0',scheduled);
   return result('unknown','CHƯA XÁC NHẬN','GEX: chưa xác nhận được kết quả theo lịch.','#b6c8dd',scheduled);
 }
