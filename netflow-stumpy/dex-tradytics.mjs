@@ -1,3 +1,4 @@
+import {drawDexPotential} from './dex-potential.mjs?v=20261202-dex-potential1';
 import {targetReference} from './gex-tradytics.mjs?v=20261130-gex-eow1';
 import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
 export const DEX_CACHE_KEY='netflow:dex:tradytics:5dte:v1';
@@ -56,7 +57,7 @@ export function exposureLayouts(width,anchor,both=false){
   const layout=x=>({x,half,mobile,rowPixels:mobile?3:2,font:mobile?10:12});
   return {gex:layout(start+half),dex:layout(start+half*3+gap)};
 }
-export function drawDex({context:ctx,mediaSize:{width,height},snapshot,range=3,layout,priceToY}){
+export function drawDex({context:ctx,mediaSize:{width,height},snapshot,range=3,layout,priceToY,lineProfile=false}){
   if(!snapshot?.mapping||!layout||width<40||height<=0)return;
   const {x,half,font,rowPixels}=layout,rows=selectDexRows(snapshot,range),peak=Math.max(0,...rows.map(r=>Math.abs(r.net))),visible=new Map();
   for(const r of rows){
@@ -74,10 +75,12 @@ export function drawDex({context:ctx,mediaSize:{width,height},snapshot,range=3,l
     ctx.fillStyle=r.net>0?'#41c9edcc':'#ffb454cc';
     ctx.fillRect(r.net>0?x-length:x,r.y-1.5,length,3);
   }
+  if(lineProfile)drawDexPotential({context:ctx,snapshot,layout,priceToY});
   const titleY=Math.max(font+2,top-3);
-  ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*2+12);
+  ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12);
   ctx.font='600 '+font+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#9be9ff';ctx.fillText('DEX 5DTE',x,titleY);
   ctx.fillStyle='#41c9ed';ctx.fillText('Net +',x-half*.5,titleY+font+4);
   ctx.fillStyle='#ffb454';ctx.fillText('Net −',x+half*.5,titleY+font+4);
+  if(lineProfile){ctx.fillStyle='#c8edfa';ctx.fillText('UΔ · thế năng',x,titleY+font*2+8);}
   ctx.restore();
 }
