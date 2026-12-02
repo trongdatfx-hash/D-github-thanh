@@ -1,28 +1,29 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-02T04:04:01.284Z",
+  "updatedAt": "2026-12-02T13:29:21.390Z",
   "lastAttempt": {
-    "startedAt": "2026-12-02T04:04:00.775Z",
-    "finishedAt": "2026-12-02T04:04:01.284Z",
-    "mode": "manual",
-    "slot": "manual",
+    "startedAt": "2026-12-02T13:29:20.796Z",
+    "finishedAt": "2026-12-02T13:29:21.390Z",
+    "mode": "schedule",
+    "slot": "pre-open",
     "outcome": "unchanged",
     "groups": {
       "5dte": {
         "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T04:04:01.127Z",
+        "checkedAt": "2026-12-02T13:29:21.080Z",
         "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       },
       "dex5dte": {
         "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T04:04:01.283Z",
+        "checkedAt": "2026-12-02T13:29:21.389Z",
         "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       }
-    }
+    },
+    "slotKey": "2026-12-02/pre-open"
   },
   "lastManual": {
     "startedAt": "2026-12-02T04:04:00.775Z",
@@ -48,27 +49,27 @@
     }
   },
   "lastScheduled": {
-    "startedAt": "2026-12-01T15:17:18.042Z",
-    "finishedAt": "2026-12-01T15:17:19.598Z",
+    "startedAt": "2026-12-02T13:29:20.796Z",
+    "finishedAt": "2026-12-02T13:29:21.390Z",
     "mode": "schedule",
-    "slot": "rth-open",
-    "outcome": "updated",
+    "slot": "pre-open",
+    "outcome": "unchanged",
     "groups": {
       "5dte": {
-        "outcome": "updated",
+        "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-01T15:17:18.259Z",
-        "sourceAt": "2026-12-01T15:15:20.000Z",
+        "checkedAt": "2026-12-02T13:29:21.080Z",
+        "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       },
-      "eow": {
-        "outcome": "updated",
+      "dex5dte": {
+        "outcome": "unchanged",
         "apiCalled": true,
-        "checkedAt": "2026-12-01T15:17:19.285Z",
-        "sourceAt": "2026-12-01T15:15:20.000Z",
+        "checkedAt": "2026-12-02T13:29:21.389Z",
+        "sourceAt": "2026-12-01T23:05:18.000Z",
         "sourceDate": "2026-12-01"
       }
     },
-    "slotKey": "2026-12-01/rth-open"
+    "slotKey": "2026-12-02/pre-open"
   }
 }
