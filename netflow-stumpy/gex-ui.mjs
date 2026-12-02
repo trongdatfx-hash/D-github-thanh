@@ -1,7 +1,8 @@
 import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20261201-rth15';
 import {gexDynamicMarks,createGexM5Feed} from './gex-dynamic.mjs?v=20261130-gex-dots1';
 import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261202-direct1';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261202-apitime1';
+import {drawGexApiMarker} from './gex-api-marker.mjs?v=20261202-apitime1';
 import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 const VISIBLE_KEY='netflow:gex:visible:v1';
@@ -52,7 +53,9 @@ export function mountGex({chart,price,context}){
   }
   const primitive=new SpectrumPrimitive(scope=>{
     const state=context(),selection=autoLayer?.selection(),snapshot=selection?.snapshot,dex=selection?.dex;
-    if(state.symbol!=='SPYUSDT'||!Number.isFinite(state.anchor))return;
+    if(state.symbol!=='SPYUSDT')return;
+    if(toggle.checked)drawGexApiMarker({...scope,marker:selection?.manualMarker,bars:state.bars,step:state.step,timeScale:chart.timeScale()});
+    if(!Number.isFinite(state.anchor))return;
     const anchor=chart.timeScale().timeToCoordinate(state.anchor/1000);
     if(!Number.isFinite(anchor))return;
     const showGex=toggle.checked&&snapshot?.mapping,showDex=dexToggle.checked&&dex?.mapping;
