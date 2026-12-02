@@ -49,3 +49,11 @@ test('Missing public key stops before exposure calls; GitHub contents wrapper de
  const key=await loadPublicTradyticsKey(async()=>({ok:true,json:async()=>({content:Buffer.from(JSON.stringify({version:1,apiKey:'test-key-public'})).toString('base64')})}));
  assert.equal(key,'test-key-public');
 });
+
+test('Quota observer receives every exposure response even if decoding or calibration fails; key loading is excluded',async()=>{
+ for(const options of [{},{malformed:true},{gammaStatus:429},{calibration:false}]){
+  const m=mock(options),seen=[];await fetchDirectTradytics({fetcher:m.fetcher,now,onApiResponse:r=>seen.push(r)});
+  assert.equal(seen.length,2);assert.equal(seen.filter(r=>r.ok).length,options.gammaStatus===429?1:2);
+ }
+ let count=0;await assert.rejects(fetchDirectTradytics({fetcher:async()=>({ok:false}),now,onApiResponse:()=>count++}));assert.equal(count,0);
+});

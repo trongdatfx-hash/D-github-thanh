@@ -55,13 +55,13 @@ test('Delayed scheduled collection calls both groups once and persists deduplica
  const f=fixture({old:false,source:'2026-12-01T15:00:00Z',env:{GEX_SCHEDULE:'2-59/5 * * * *'}});
  f.options.now=Date.parse('2026-12-01T15:22:00Z');
  const first=await runGexCollection(f.options);
- assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-1015');
+ assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-1020');
  const count=f.calls.filter(h=>h==='tradytics.com').length;
  assert.equal(count,2);
  const second=await runGexCollection(f.options);
  assert.equal(second.outcome,'skipped');
  assert.equal(f.calls.filter(h=>h==='tradytics.com').length,count);
- assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastScheduled.slotKey,'2026-12-01/rth-1015');
+ assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastScheduled.slotKey,'2026-12-01/rth-1020');
 });
 test('A failed scheduled API attempt is recorded and does not loop on every heartbeat',async()=>{
  const f=fixture({fail:true,env:{GEX_SCHEDULE:'2-59/5 * * * *'}});
@@ -90,3 +90,13 @@ test('All collection modes stop EOW requests and leave the legacy EOW file untou
  }
 });
 
+
+test('Quota headers persist account usage, count only exposure HTTP200s, and survive duplicate heartbeats',async()=>{
+ const f=fixture({old:false,source:'2026-12-01T15:00:00Z',env:{GEX_SCHEDULE:'2-59/5 * * * *'}}),base=f.options.fetcher;let remaining=40;
+ f.options.fetcher=async url=>{const r=await base(url);if(new URL(url).hostname==='tradytics.com')r.headers=new Headers({'X-RateLimit-Limit-Day':'50','X-RateLimit-Remaining-Day':String(--remaining)});return r;};
+ await runGexCollection(f.options);const first=JSON.parse(f.files.get('gex-collection-status.json')).apiUsage;
+ assert.equal(first.requests,2);assert.equal(first.answered,2);assert.equal(first.provider.used,12);
+ await runGexCollection(f.options);assert.deepEqual(JSON.parse(f.files.get('gex-collection-status.json')).apiUsage,first);
+ const fail=fixture({fail:true});await runGexCollection(fail.options);const errors=JSON.parse(fail.files.get('gex-collection-status.json')).apiUsage;
+ assert.equal(errors.answered,0);assert.equal(errors.failed,2);
+});

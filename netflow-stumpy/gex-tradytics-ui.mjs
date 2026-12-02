@@ -1,7 +1,8 @@
-import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261202-direct1';
-import {gexScheduleState} from './gex-schedule-status.mjs?v=20261202-plan2';
+import {GEX_API_USAGE_KEY,recordApiResponse,apiUsageText} from './gex-api-usage.mjs?v=20261202-rth-usage1';
+import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261202-rth-usage1';
+import {gexScheduleState} from './gex-schedule-status.mjs?v=20261202-rth-usage1';
 import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261201-dex1';
-import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261201-rth15';
+import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261202-rth-usage1';
 import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-eow1';
 export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({}),getM5=null}){
   let snapshot=null,message='',rangePct=3,group='5dte';
@@ -9,6 +10,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   try{const raw=globalThis.localStorage.getItem(DEX_CACHE_KEY);if(raw)dexSnapshot=validateDexSnapshot(JSON.parse(raw));}catch{}
   const loading=new Set(),nextChecks=new Map(),snapshots=new Map();
   const storage=globalThis.localStorage;
+  let browserUsage=null;try{browserUsage=JSON.parse(storage.getItem(GEX_API_USAGE_KEY));}catch{}
   let collection=null,collectionError='',statusBusy=false;
   try{const raw=storage.getItem(GEX_COLLECTION_CACHE_KEY);if(raw)collection=validateCollectionStatus(JSON.parse(raw));}catch{}
   try{const saved=Number(storage.getItem(TRADYTICS_RANGE_KEY)??3);if([0,1,2,3,5].includes(saved))rangePct=saved;}catch{}
@@ -19,7 +21,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   }catch{}
   for(const name of ['5dte'])try{const raw=storage.getItem(gexCacheKey(name));if(raw)snapshots.set(name,requireTradyticsScope(JSON.parse(raw),name));}catch{}
   snapshot=snapshots.get(group)??null;
-  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option></select></label><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><strong id="gex-plan-status" role="status" aria-live="polite" style="display:block;font-size:13px;line-height:1.5"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><button id="gex-direct-refresh" type="button">Cập nhật GEX + DEX ngay</button><small id="gex-direct-status" role="status" aria-live="polite"></small><button id="gex-tradytics-refresh" type="button">Tải lại dữ liệu đã lưu</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>GEX + DEX 5DTE: mỗi 15 phút từ RTH mở cửa đến 23:30 giờ Việt Nam (mùa đông 21:30–23:30; mùa hè 20:30–23:30). Giữ các mốc ASIA 18:01 ET hôm trước, EUROPE 03:15, PRE-OPEN 08:00, CHARM 13:00 và CUỐI PHIÊN 15:00 ET. Kiểm tra lịch mỗi 5 phút; không gọi lại mốc đã thu thập. GitHub có thể chạy trễ. Web lấy bản chung mỗi 5 phút. Đã dừng thu thập EOW.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. GEX và DEX dùng chung nhóm 5DTE.</small>';
+  const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option></select></label><strong id="gex-api-usage" role="status" aria-live="polite" style="display:block;font-size:13px;line-height:1.5"></strong><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><strong id="gex-plan-status" role="status" aria-live="polite" style="display:block;font-size:13px;line-height:1.5"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><button id="gex-direct-refresh" type="button">Cập nhật GEX + DEX ngay</button><small id="gex-direct-status" role="status" aria-live="polite"></small><button id="gex-tradytics-refresh" type="button">Tải lại dữ liệu đã lưu</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>GEX + DEX 5DTE theo giờ New York: 09:30–10:30 mỗi 5 phút; 11:00–15:30 mỗi 30 phút. Hiện mùa đông mở RTH 21:30 VN (giờ đầu 21:30–22:30); mùa hè mở 20:30 VN. Tự đổi DST, bỏ ngày nghỉ và dừng khi đóng cửa sớm. Tối đa 23 mốc / 46 lượt API mỗi phiên đủ; mỗi lần cập nhật GEX + DEX dùng 2 lượt. Ngoài RTH giữ bản gần nhất. GitHub kiểm tra mỗi 5 phút và có thể chạy trễ. Web tải bản đã lưu không tốn API Tradytics.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. GEX và DEX dùng chung nhóm 5DTE.</small>';
   panel.prepend(field);
   const dexStatus=document.createElement('small');dexStatus.id='dex-tradytics-status';field.append(dexStatus);
   async function refreshDex(force=false){
@@ -58,12 +60,14 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
       const next=await fetchCollectionStatus();
       const localManual=collection?.lastManual?.origin==='browser-direct'?collection.lastManual:null;
       if(!collection||Date.parse(next.updatedAt)>=Date.parse(collection.updatedAt))collection=next;
+      if(collection&&next.apiUsage)collection={...collection,apiUsage:next.apiUsage};
       if(localManual&&(!collection.lastManual||Date.parse(localManual.finishedAt)>Date.parse(collection.lastManual.finishedAt)))collection={...collection,lastManual:localManual};
       collectionError='';try{storage.setItem(GEX_COLLECTION_CACHE_KEY,JSON.stringify(collection));}catch{}
     }catch{collectionError='⚠ Chưa tải được trạng thái mới'+(collection?' · đang hiện kết quả đã lưu.':'.');}
     finally{statusBusy=false;paint();}
   }
   function paintCollection(){
+    const usage=apiUsageText(collection?.apiUsage,browserUsage);const node=field.querySelector('#gex-api-usage');node.textContent=usage.text;node.title=usage.detail;
     collectionNode.textContent=[...collectionStatusLines(collection,group),...(collectionError?[collectionError]:[])].join('\n');
   }
   const updatedFormat=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -102,7 +106,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     const startedAt=new Date().toISOString();
     directStatus.textContent='Đang gọi Tradytics lấy GEX + DEX 5DTE…';
     try{
-      const groups=await fetchDirectTradytics({currentGex:snapshot,currentDex:dexSnapshot});
+      const groups=await fetchDirectTradytics({currentGex:snapshot,currentDex:dexSnapshot,onApiResponse:response=>{browserUsage=recordApiResponse(browserUsage,response);try{storage.setItem(GEX_API_USAGE_KEY,JSON.stringify(browserUsage));}catch{}paintCollection();}});
       const gex=groups['5dte'],dex=groups.dex5dte;
       if(gex.outcome==='updated'&&(!snapshot?.mapping||shouldReplaceTradytics(snapshot,gex.snapshot))){
         snapshot=gex.snapshot;snapshots.set('5dte',snapshot);

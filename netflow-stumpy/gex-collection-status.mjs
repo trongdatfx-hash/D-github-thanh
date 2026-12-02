@@ -12,7 +12,7 @@ export function validateCollectionStatus(s){
   return s;
 }
 export function recordCollection(previous,attempt){
-  const next={version:1,...(previous?.version===1?previous:{}),updatedAt:attempt.finishedAt,lastAttempt:attempt};
+  const next={version:1,...(previous?.version===1?previous:{}),updatedAt:attempt.finishedAt,lastAttempt:attempt,...(attempt.apiUsage?{apiUsage:attempt.apiUsage}:{})};
   // A discarded DST candidate must not erase the last real scheduled check.
   if(attempt.outcome!=='skipped')next[attempt.mode==='schedule'?'lastScheduled':attempt.mode==='condition'?'lastConditional':'lastManual']=attempt;
   return validateCollectionStatus(next);

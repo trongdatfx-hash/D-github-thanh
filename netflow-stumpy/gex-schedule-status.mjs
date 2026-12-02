@@ -1,4 +1,4 @@
-import {scheduledCollection,sessionsFor,newYorkTime,requiresCurrentRth} from '../scripts/gex-update-schedule.mjs?v=20261201-rth15';
+import {scheduledCollection,sessionsFor,newYorkTime,requiresCurrentRth} from '../scripts/gex-update-schedule.mjs?v=20261202-rth-usage1';
 export const GEX_PLAN_GRACE_MS=10*60000;
 const sourceAllowance=5*60000;
 const dateFormat=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -25,7 +25,7 @@ export function gexScheduleState({now=Date.now(),collection=null,snapshot=null,g
       'Cho phép chờ 10 phút sau mốc kế hoạch.'].filter(Boolean).join(' ');
     return {state,short,text,color,detail,dueAt:due?.dueAt??null,slotKey:due?.slotKey??null};
   };
-  if(!due)return result('outside','NGOÀI LỊCH','GEX: ngoài lịch cập nhật.','#b6c8dd');
+  if(!due)return result('outside','NGOÀI LỊCH','GEX: ngoài RTH · giữ bản gần nhất.','#b6c8dd');
   function fresh(receipt){
     const g=receipt?.groups?.[group],at=stamp(g?.sourceAt),finished=stamp(receipt?.finishedAt);
     if(!g||!Number.isFinite(at)||!Number.isFinite(source)||source<at||source>now+60000||at>now+60000||!Number.isFinite(finished)||finished<due.dueAt||finished>now+60000)return false;
@@ -44,7 +44,10 @@ export function gexScheduleState({now=Date.now(),collection=null,snapshot=null,g
   if((!matched||!fresh(scheduled)||scheduledGroup?.outcome==='error')&&manualCurrent)return result('manual','ĐÃ CẬP NHẬT · T.CÔNG','GEX: đã cập nhật cho mốc hiện tại bằng gọi thủ công.','#58dfb0',manual);
   if(statusError||!collection)return result('unknown','CHƯA XÁC NHẬN','GEX: chưa xác nhận được kết quả theo lịch.','#b6c8dd');
   if(!matched||!scheduledGroup){
-    if(now-due.dueAt<=GEX_PLAN_GRACE_MS)return result('pending','ĐANG CHỜ','GEX: đang chờ cập nhật theo kế hoạch.');
+    const plan=sessionsFor(now),current=plan.find(s=>s.id===due.slot),last=plan.findIndex(s=>scheduled?.slotKey===due.slotKey.split('/')[0]+'/'+s.id);
+    const firstMissing=plan[last+1]??current;
+    const waitingSince=due.dueAt-(current.minute-firstMissing.minute)*60000;
+    if(now-waitingSince<=GEX_PLAN_GRACE_MS)return result('pending','ĐANG CHỜ','GEX: đang chờ cập nhật theo kế hoạch.');
     return result('overdue','CHƯA ĐÚNG LỊCH','GEX: chưa có kết quả cập nhật cho mốc kế hoạch.','#ff8585');
   }
   const outcome=scheduledGroup.outcome,finished=stamp(scheduled.finishedAt),late=finished-due.dueAt>GEX_PLAN_GRACE_MS;

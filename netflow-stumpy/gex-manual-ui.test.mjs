@@ -14,7 +14,7 @@ test('Direct update has no token field or GitHub navigation and dispatches expos
   const button=nodes.get('gex-direct-refresh');assert.equal(typeof button.onclick,'function');
   await button.onclick();
   assert.equal(calls.filter(url=>url.startsWith('https://tradytics.com/')).length,2);
-  assert.match(nodes.get('gex-direct-status').textContent,/429/);
+  assert.match(nodes.get('gex-direct-status').textContent,/429/);assert.match(nodes.get('gex-api-usage').textContent,/2 lỗi/);
   assert.equal(button.disabled,false);
   await button.onclick();assert.equal(calls.filter(url=>url.startsWith('https://tradytics.com/')).length,2);
  }finally{Object.assign(globalThis,originals);}

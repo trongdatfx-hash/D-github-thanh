@@ -41,13 +41,13 @@ jobs:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
         run: node scripts/publish-tradytics-client-key.mjs
       - name: Verify converter
-        run: node --test netflow-stumpy/gex-schedule-status.test.mjs netflow-stumpy/gex-direct-refresh.test.mjs netflow-stumpy/gex-manual-ui.test.mjs netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs scripts/collect-tradytics-gex.test.mjs netflow-stumpy/gex-collection-status.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs netflow-stumpy/dex-tradytics.test.mjs
+        run: node --test netflow-stumpy/gex-api-usage.test.mjs netflow-stumpy/gex-schedule-status.test.mjs netflow-stumpy/gex-direct-refresh.test.mjs netflow-stumpy/gex-manual-ui.test.mjs netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs scripts/collect-tradytics-gex.test.mjs netflow-stumpy/gex-collection-status.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs netflow-stumpy/dex-tradytics.test.mjs
       - name: Fetch GEX and DEX 5DTE
         id: collect
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
           GEX_TRIGGER: ${{ inputs.reason }}
-          GEX_SCHEDULE: ${{ (inputs.reason == 'scheduled-check') && '2-59/5 * * * *' || github.event.schedule }}
+          GEX_SCHEDULE: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || inputs.reason == 'scheduled-check') && '2-59/5 * * * *' || '' }}
         run: node scripts/collect-tradytics-gex.mjs
       - name: Publish snapshot only
         if: success() || steps.collect.outcome == 'failure'

@@ -1,3 +1,4 @@
+import {recordApiResponse} from '../netflow-stumpy/gex-api-usage.mjs';
 import {buildDexSnapshot,validateDexSnapshot} from '../netflow-stumpy/dex-tradytics.mjs';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -14,12 +15,13 @@ export async function runGexCollection({now=Date.now(),env=process.env,fetcher=f
   const mode=slBreak?'condition':env.GEX_SCHEDULE?'schedule':'manual';
   const report={startedAt,finishedAt:startedAt,mode,slot,outcome:'unchanged',groups:{},...(scheduled?.slotKey?{slotKey:scheduled.slotKey}:{})};
 async function json(url){
-  const source=new URL(url).hostname;
+  const source=new URL(url).hostname;let responded=false;
   try{
     const r=await fetcher(url,{signal:AbortSignal.timeout(30000)});
+    responded=true;if(source==='tradytics.com')report.apiUsage=recordApiResponse(report.apiUsage??previous?.apiUsage,r,now);
     if(!r.ok)throw Error(source+' HTTP '+r.status);
     return await r.json();
-  }catch(e){throw Error(/^[-\w.]+ HTTP \d+$/.test(e.message)?e.message:source+' did not return valid JSON.');}
+  }catch(e){if(!responded&&source==='tradytics.com')report.apiUsage=recordApiResponse(report.apiUsage??previous?.apiUsage,null,now);throw Error(/^[-\w.]+ HTTP \d+$/.test(e.message)?e.message:source+' did not return valid JSON.');}
 }
 async function collectGroup({now,slot,slBreak,key,group,sourceDay=null}){
   const dest=new URL('../netflow-stumpy/data/'+(group==='eow'?'gex-tradytics-eow.json':'gex-tradytics.json'),import.meta.url);
