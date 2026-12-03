@@ -1,41 +1,41 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-02T16:38:46.348Z",
+  "updatedAt": "2026-12-03T16:02:57.609Z",
   "lastAttempt": {
-    "startedAt": "2026-12-02T16:38:45.610Z",
-    "finishedAt": "2026-12-02T16:38:46.348Z",
+    "startedAt": "2026-12-03T16:02:55.265Z",
+    "finishedAt": "2026-12-03T16:02:57.609Z",
     "mode": "schedule",
-    "slot": "rth-1130",
+    "slot": "rth-1100",
     "outcome": "updated",
     "groups": {
       "5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T16:38:45.777Z",
-        "sourceAt": "2026-12-02T16:35:21.000Z",
-        "sourceDate": "2026-12-02"
+        "checkedAt": "2026-12-03T16:02:56.115Z",
+        "sourceAt": "2026-12-03T16:00:21.000Z",
+        "sourceDate": "2026-12-03"
       },
       "dex5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T16:38:46.347Z",
-        "sourceAt": "2026-12-02T16:35:21.000Z",
-        "sourceDate": "2026-12-02"
+        "checkedAt": "2026-12-03T16:02:57.606Z",
+        "sourceAt": "2026-12-03T16:00:21.000Z",
+        "sourceDate": "2026-12-03"
       }
     },
-    "slotKey": "2026-12-02/rth-1130",
+    "slotKey": "2026-12-03/rth-1100",
     "apiUsage": {
-      "day": "2026-12-02",
-      "requests": 6,
-      "answered": 6,
+      "day": "2026-12-03",
+      "requests": 2,
+      "answered": 2,
       "failed": 0,
-      "since": "2026-12-02T15:03:32.283Z",
+      "since": "2026-12-03T16:02:55.265Z",
       "provider": {
-        "day": "2026-12-02",
+        "day": "2026-12-03",
         "limit": 50,
-        "remaining": 3,
-        "used": 47,
-        "observedAt": "2026-12-02T16:38:45.610Z"
+        "remaining": 15,
+        "used": 35,
+        "observedAt": "2026-12-03T16:02:55.265Z"
       }
     }
   },
@@ -63,55 +63,55 @@
     }
   },
   "lastScheduled": {
-    "startedAt": "2026-12-02T16:38:45.610Z",
-    "finishedAt": "2026-12-02T16:38:46.348Z",
+    "startedAt": "2026-12-03T16:02:55.265Z",
+    "finishedAt": "2026-12-03T16:02:57.609Z",
     "mode": "schedule",
-    "slot": "rth-1130",
+    "slot": "rth-1100",
     "outcome": "updated",
     "groups": {
       "5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T16:38:45.777Z",
-        "sourceAt": "2026-12-02T16:35:21.000Z",
-        "sourceDate": "2026-12-02"
+        "checkedAt": "2026-12-03T16:02:56.115Z",
+        "sourceAt": "2026-12-03T16:00:21.000Z",
+        "sourceDate": "2026-12-03"
       },
       "dex5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-02T16:38:46.347Z",
-        "sourceAt": "2026-12-02T16:35:21.000Z",
-        "sourceDate": "2026-12-02"
+        "checkedAt": "2026-12-03T16:02:57.606Z",
+        "sourceAt": "2026-12-03T16:00:21.000Z",
+        "sourceDate": "2026-12-03"
       }
     },
-    "slotKey": "2026-12-02/rth-1130",
+    "slotKey": "2026-12-03/rth-1100",
     "apiUsage": {
-      "day": "2026-12-02",
-      "requests": 6,
-      "answered": 6,
+      "day": "2026-12-03",
+      "requests": 2,
+      "answered": 2,
       "failed": 0,
-      "since": "2026-12-02T15:03:32.283Z",
+      "since": "2026-12-03T16:02:55.265Z",
       "provider": {
-        "day": "2026-12-02",
+        "day": "2026-12-03",
         "limit": 50,
-        "remaining": 3,
-        "used": 47,
-        "observedAt": "2026-12-02T16:38:45.610Z"
+        "remaining": 15,
+        "used": 35,
+        "observedAt": "2026-12-03T16:02:55.265Z"
       }
     }
   },
   "apiUsage": {
-    "day": "2026-12-02",
-    "requests": 6,
-    "answered": 6,
+    "day": "2026-12-03",
+    "requests": 2,
+    "answered": 2,
     "failed": 0,
-    "since": "2026-12-02T15:03:32.283Z",
+    "since": "2026-12-03T16:02:55.265Z",
     "provider": {
-      "day": "2026-12-02",
+      "day": "2026-12-03",
       "limit": 50,
-      "remaining": 3,
-      "used": 47,
-      "observedAt": "2026-12-02T16:38:45.610Z"
+      "remaining": 15,
+      "used": 35,
+      "observedAt": "2026-12-03T16:02:55.265Z"
     }
   }
 }
