@@ -1,5 +1,6 @@
+import {fetchPublishedExposure} from './exposure-published.mjs?v=20261203-gex-sync1';
 import {drawDexPotential} from './dex-potential.mjs?v=20261202-dex-potential1';
-import {targetReference} from './gex-tradytics.mjs?v=20261130-gex-eow1';
+import {targetReference} from './gex-tradytics.mjs?v=20261203-gex-sync1';
 import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
 export const DEX_CACHE_KEY='netflow:dex:tradytics:5dte:v1';
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
@@ -33,22 +34,9 @@ export async function calibrateDexSnapshot(s,fetcher=fetch){
   throw Error('Chờ giá SPYUSDT tại snapshot DEX.');
 }
 export async function fetchDexSnapshot(fetcher=fetch){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-  const options={cache:'no-store',signal:controller.signal,headers:{Accept:'application/vnd.github.raw+json'}};
-  try{
-    try{
-      const r=await fetcher('https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-stumpy/data/dex-tradytics.json?ref=main',options);
-      if(!r.ok)throw Error('GitHub HTTP '+r.status);
-      let body=await r.json();
-      if(typeof body.content==='string')body=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body.content.replace(/\s/g,'')),c=>c.charCodeAt(0))));
-      return validateDexSnapshot(body);
-    }catch{
-      const r=await fetcher(new URL('./data/dex-tradytics.json',import.meta.url).href+'?t='+Date.now(),options);
-      if(!r.ok)throw Error('Chưa tải được DEX 5DTE.');
-      return validateDexSnapshot(await r.json());
-    }
-  }finally{clearTimeout(timer);}
+  return fetchPublishedExposure('dex-tradytics.json',validateDexSnapshot,fetcher);
 }
+
 export function selectDexRows(s,range=3){return s.rows.filter(r=>!Number(range)||Math.abs(r.strike/s.spot-1)<=Number(range)/100);}
 export function exposureLayouts(width,anchor,both=false){
   if(!both)return null;

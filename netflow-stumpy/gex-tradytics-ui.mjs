@@ -2,11 +2,12 @@ import {GEX_AUTO_KEY,GEX_AUTO_SLOT_KEY,browserRefreshDue,claimBrowserSlot} from 
 import {GEX_API_USAGE_KEY,recordApiResponse,apiUsageText} from './gex-api-usage.mjs?v=20261202-auto2';
 import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261202-auto2';
 import {gexScheduleState} from './gex-schedule-status.mjs?v=20261202-auto2';
-import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261201-dex1';
-import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261202-auto2';
-import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261130-gex-eow1';
+import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261203-gex-sync1';
+import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261203-gex-sync1';
+import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261203-gex-sync1';
 export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({}),getM5=null}){
-  let snapshot=null,message='',rangePct=3,group='5dte';
+  let snapshot=null,message='',rangePct=3,group='5dte',sourceLabel='Bản lưu trên thiết bị';
+  let displayCache=null,displaySource=null,displayRange=null;
   let dexSnapshot=null,dexBusy=false,nextDexCheck=0,dexMessage='';
   try{const raw=globalThis.localStorage.getItem(DEX_CACHE_KEY);if(raw)dexSnapshot=validateDexSnapshot(JSON.parse(raw));}catch{}
   const loading=new Set(),nextChecks=new Map(),snapshots=new Map();
@@ -22,15 +23,16 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   }catch{}
   for(const name of ['5dte'])try{const raw=storage.getItem(gexCacheKey(name));if(raw)snapshots.set(name,requireTradyticsScope(JSON.parse(raw),name));}catch{}
   snapshot=snapshots.get(group)??null;
+  if(snapshot?.viewerOrigin==='direct')sourceLabel='Bản trực tiếp trên thiết bị · chưa đồng bộ GitHub';
   const field=document.createElement('fieldset');field.innerHTML='<legend id="gex-tradytics-legend">GEX · Tradytics</legend><label>Nhóm kỳ hạn GEX<select id="gex-tradytics-group"><option value="5dte">5DTE · đáo hạn trong 0–5 ngày</option></select></label><strong id="gex-api-usage" role="status" aria-live="polite" style="display:block;font-size:13px;line-height:1.5"></strong><strong id="gex-last-updated" style="display:block;font-size:13px;line-height:1.5;color:#ffe4a0" aria-live="polite"></strong><strong id="gex-plan-status" role="status" aria-live="polite" style="display:block;font-size:13px;line-height:1.5"></strong><small id="gex-collection-status" role="status" aria-live="polite" style="display:block;white-space:pre-line;padding:8px;border:1px solid #496178;border-radius:5px"></small><label>Phạm vi strike quanh giá SPX snapshot<select id="gex-tradytics-range"><option value="1">±1% · gần giá</option><option value="2">±2%</option><option value="3">±3% · mặc định</option><option value="5">±5%</option><option value="0">Toàn bộ strike</option></select></label><label><input id="gex-auto-refresh" type="checkbox">Tự cập nhật dự phòng khi mở web (bật trên một thiết bị)</label><small id="gex-auto-status" role="status"></small><button id="gex-direct-refresh" type="button">Cập nhật GEX + DEX ngay</button><small id="gex-direct-status" role="status" aria-live="polite"></small><button id="gex-tradytics-refresh" type="button">Tải lại dữ liệu đã lưu</button><small><span style="color:#35e5b1">■ Call</span> · <span style="color:#ff6870">■ Put</span> · Độ dài cột là độ lớn GEX của từng loại quyền chọn; màu không xác định vị thế mua/bán của dealer.</small><small>GEX + DEX 5DTE theo giờ New York: 09:30–10:30 mỗi 5 phút; 11:00–15:30 mỗi 30 phút. Hiện mùa đông mở RTH 21:30 VN (giờ đầu 21:30–22:30); mùa hè mở 20:30 VN. Tự đổi DST, bỏ ngày nghỉ và dừng khi đóng cửa sớm. Tối đa 23 mốc / 46 lượt API mỗi phiên đủ; mỗi lần cập nhật GEX + DEX dùng 2 lượt. Ngoài RTH giữ bản gần nhất. GitHub kiểm tra mỗi 5 phút và có thể chạy trễ. Web tải bản đã lưu không tốn API Tradytics. Dự phòng trên thiết bị đang mở: gọi trực tiếp sau mốc 2 phút nếu chưa thấy máy chủ thực hiện; chỉ bật trên một thiết bị. Đóng web thì chỉ còn lịch GitHub, có thể chạy trễ.</small><span id="gex-tradytics-status" role="status"></span><small><a href="https://tradytics.com" target="_blank" rel="noopener">Nguồn: Tradytics</a> · 5DTE: 0–5 ngày từ phiên nguồn. GEX và DEX dùng chung nhóm 5DTE.</small>';
   panel.prepend(field);
   const dexStatus=document.createElement('small');dexStatus.id='dex-tradytics-status';field.append(dexStatus);
-  async function refreshDex(force=false){
+  async function refreshDex(force=false,shared=false){
     if(group!=='5dte'||dexBusy||(!force&&(document.hidden||Date.now()<nextDexCheck)))return;
     dexBusy=true;nextDexCheck=Date.now()+300000;
     try{
       const next=await calibrateDexSnapshot(await fetchDexSnapshot());
-      if(!dexSnapshot?.mapping||Date.parse(next.snapshotAt)>Date.parse(dexSnapshot.snapshotAt)){
+      if(shared||!dexSnapshot?.mapping||Date.parse(next.snapshotAt)>Date.parse(dexSnapshot.snapshotAt)){
         dexSnapshot=next;try{storage.setItem(DEX_CACHE_KEY,JSON.stringify(next));}catch{}
       }
       dexMessage='';onDisplayChange();
@@ -45,7 +47,10 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     dexStatus.textContent=[info,'Xanh lam: Net Delta dương · Cam: âm. Cột DEX chuẩn hóa riêng với GEX; không phải CVD.',receipt,dexMessage].filter(Boolean).join('\n');
   }
   const button=document.getElementById('gex-tradytics-refresh'),status=document.getElementById('gex-tradytics-status'),rangeSelect=document.getElementById('gex-tradytics-range');rangeSelect.value=String(rangePct);
-  const displaySnapshot=()=>snapshot?{...snapshot,profile:selectTradyticsProfile(snapshot,rangePct),displayRangePct:rangePct}:null;
+  const displaySnapshot=()=>{
+    if(snapshot!==displaySource||rangePct!==displayRange){displaySource=snapshot;displayRange=rangePct;displayCache=snapshot?{...snapshot,profile:selectTradyticsProfile(snapshot,rangePct),displayRangePct:rangePct}:null;}
+    return displayCache;
+  };
   rangeSelect.onchange=()=>{const next=Number(rangeSelect.value);if(![0,1,2,3,5].includes(next))return;rangePct=next;try{storage.setItem(TRADYTICS_RANGE_KEY,String(next));}catch{}paint();onDisplayChange();};
   const groupSelect=field.querySelector('#gex-tradytics-group');groupSelect.value=group;
   groupSelect.onchange=()=>{
@@ -81,24 +86,24 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     const time=Date.parse(snapshot?.snapshotAt);
     lastUpdated.textContent=Number.isFinite(time)?'Cập nhật GEX gần nhất: '+updatedFormat.format(time)+' (giờ Việt Nam)':'Cập nhật GEX gần nhất: Chưa có dữ liệu';
   }
-  function paint(note){field.querySelector('#gex-tradytics-legend').textContent='GEX '+gexGroupLabel(group)+' · Tradytics';paintUpdated();paintPlan();paintCollection();paintDex();if(note!==undefined)message=note;status.textContent=(snapshot?tradyticsStatus(displaySnapshot()):'Đang chờ snapshot Tradytics '+gexGroupLabel(group)+'.')+(message?' · '+message:'');}
-  async function refresh(force=false){
-    void refreshDex(force);
+  function paint(note){field.querySelector('#gex-tradytics-legend').textContent='GEX '+gexGroupLabel(group)+' · Tradytics';paintUpdated();paintPlan();paintCollection();paintDex();if(note!==undefined)message=note;status.textContent=(snapshot?tradyticsStatus(displaySnapshot()):'Đang chờ snapshot Tradytics '+gexGroupLabel(group)+'.')+' · '+sourceLabel+(message?' · '+message:'');}
+  async function refresh(force=false,shared=false){
+    const dexCheck=refreshDex(force,shared);
     const requested=group;
     if(loading.has(requested)||(!force&&(document.hidden||Date.now()<(nextChecks.get(requested)??0))))return;
     loading.add(requested);nextChecks.set(requested,Date.now()+300000);button.disabled=true;paint('Đang kiểm tra snapshot…');
     const collectionCheck=refreshCollection();
     try{
       const next=await calibrateTradyticsSnapshot(await fetchTradyticsSnapshot(fetch,requested));
-      if(shouldReplaceTradytics(snapshots.get(requested),next)){
-        snapshots.set(requested,next);
-        try{const {profile,...persist}=next;storage.setItem(gexCacheKey(requested),JSON.stringify(persist));}catch{}
+      if(shared||shouldReplaceTradytics(snapshots.get(requested),next)){
+        snapshots.set(requested,{...next,viewerOrigin:'shared'});sourceLabel='Bản chung GitHub · '+next.revision;
+        try{const {profile,...persist}=snapshots.get(requested);storage.setItem(gexCacheKey(requested),JSON.stringify(persist));}catch{}
       }
-      if(group===requested){snapshot=snapshots.get(requested)??null;paint('');onChange();}
+      if(group===requested){snapshot=snapshots.get(requested)??null;paint(shared?'Đã nạp bản chung; các thiết bị dùng cùng snapshot.':'');onDisplayChange();}
     }catch{if(group===requested)paint('Chưa tải được bản mới; giữ snapshot '+gexGroupLabel(group)+' đã có.');}
-    finally{await collectionCheck;loading.delete(requested);button.disabled=loading.has(group);}
+    finally{await Promise.allSettled([collectionCheck,dexCheck]);loading.delete(requested);button.disabled=loading.has(group);}
   }
-  button.onclick=()=>{show();onDisplayChange();void refresh(true);};
+  button.onclick=()=>{show();onDisplayChange();void refresh(true,true);};
   const directButton=field.querySelector('#gex-direct-refresh'),directStatus=field.querySelector('#gex-direct-status');
   let directBusy=false,lastDirectAttempt=-Infinity;
   async function runDirectRefresh(autoSlot=null){
@@ -112,7 +117,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
       const groups=await fetchDirectTradytics({currentGex:snapshot,currentDex:dexSnapshot,onApiResponse:response=>{browserUsage=recordApiResponse(browserUsage,response);try{storage.setItem(GEX_API_USAGE_KEY,JSON.stringify(browserUsage));}catch{}paintCollection();}});
       const gex=groups['5dte'],dex=groups.dex5dte;
       if(gex.outcome==='updated'&&(!snapshot?.mapping||shouldReplaceTradytics(snapshot,gex.snapshot))){
-        snapshot=gex.snapshot;snapshots.set('5dte',snapshot);
+        snapshot={...gex.snapshot,viewerOrigin:'direct'};sourceLabel='Bản trực tiếp trên thiết bị · chưa đồng bộ GitHub';snapshots.set('5dte',snapshot);
         try{const {profile,...persist}=snapshot;storage.setItem(gexCacheKey('5dte'),JSON.stringify(persist));}catch{}
       }
       if(dex.outcome==='updated'&&(!dexSnapshot?.mapping||Date.parse(dex.snapshot.snapshotAt)>Date.parse(dexSnapshot.snapshotAt))){

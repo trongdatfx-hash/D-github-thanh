@@ -1,3 +1,4 @@
+import {fetchPublishedExposure} from './exposure-published.mjs?v=20261203-gex-sync1';
 import {parseGex} from './gex-profile.mjs?v=20261126-gex3';
 import {gexMapping,projectGexStrike} from './gex-calibration.mjs?v=20261126-gex3';
 import {gexPotentialCurve} from './gex-potential.mjs?v=20261130-gex-auto8';
@@ -99,28 +100,11 @@ export function tradyticsStatus(s,now=Date.now()){
   const stamp=new Date(s.snapshotAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
   const old=now-Date.parse(s.snapshotAt)>4*86400000;
   if(!s.mapping)return `Tradytics · SPX · phiên ${s.date} · ${s.rows.length} strike · Đang chờ giá SPYUSDT để hiệu chỉnh; chưa vẽ phổ tự động.`;
-  const range=s.displayRangePct??3,shown=selectTradyticsProfile(s,range).bins.length;
+  const range=s.displayRangePct??3,shown=(s.profile??selectTradyticsProfile(s,range)).bins.length;
   const scope=s.group==='eow'?`EOW (đến thứ Sáu, 0–${s.dte} ngày)`:s.dte===null||s.dte===undefined?'tất cả kỳ hạn':`${s.dte}DTE (0–${s.dte} ngày)`;
   const zg=tradyticsZeroGamma(s),zero=zg.source===null?`ZG ${scope}: nguồn không trả về mức flip.`:`ZG ${scope}: SPX ${zg.source.toFixed(2)} → SPYUSDT ${zg.target.toFixed(2)}; không đổi theo % hiển thị.`;
   return `Tradytics · SPX · phiên ${s.date} · ${shown}/${s.rows.length} strike ${range?'(±'+range+'% quanh giá SPX snapshot)':'(toàn bộ)'} · ${stamp} VN${old?' · DỮ LIỆU CŨ':''}. ${zero} Giá SPYUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao dịch cuối'} trước mốc SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} giây; neo cố định. GEX là ước tính vị thế dealer.`;
 }
 export async function fetchTradyticsSnapshot(fetcher=fetch,group='5dte'){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-  try{
-    const filename=group==='eow'?'gex-tradytics-eow.json':'gex-tradytics.json';
-    const api='https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-stumpy/data/'+filename+'?ref=main';
-    try{
-      const r=await fetcher(api,{cache:'no-store',signal:controller.signal,headers:{Accept:'application/vnd.github.raw+json'}});
-      if(!r.ok)throw Error('GitHub HTTP '+r.status);
-      const body=await r.json();
-      if(typeof body.content==='string'){
-        const bytes=Uint8Array.from(atob(body.content.replace(/\s/g,'')),c=>c.charCodeAt(0));return requireTradyticsScope(JSON.parse(new TextDecoder().decode(bytes)),group);
-      }
-      return requireTradyticsScope(body,group);
-    }catch{
-      const r=await fetcher(new URL('./data/'+filename,import.meta.url).href+'?t='+Date.now(),{cache:'no-store',signal:controller.signal});
-      if(!r.ok)throw Error('Chưa tải được GEX Tradytics; giữ dữ liệu đã có.');
-      return requireTradyticsScope(await r.json(),group);
-    }
-  }finally{clearTimeout(timer);}
+  return fetchPublishedExposure(group==='eow'?'gex-tradytics-eow.json':'gex-tradytics.json',s=>requireTradyticsScope(s,group),fetcher);
 }

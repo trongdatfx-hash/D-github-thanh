@@ -1,3 +1,4 @@
+import {fetchPublishedExposure} from './exposure-published.mjs?v=20261203-gex-sync1';
 export const GEX_COLLECTION_CACHE_KEY='netflow:gex:collection-status:v1';
 const outcomes=new Set(['updated','unchanged','waiting','error','skipped']);
 const modes=new Set(['schedule','condition','manual']);
@@ -31,23 +32,5 @@ export function collectionStatusLines(s,group='5dte'){
   return lines;
 }
 export async function fetchCollectionStatus(fetcher=fetch){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-  try{
-    const options={cache:'no-store',signal:controller.signal,headers:{Accept:'application/vnd.github.raw+json'}};
-    try{
-      const r=await fetcher('https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-stumpy/data/gex-collection-status.json?ref=main',options);
-      if(!r.ok)throw Error('GitHub HTTP '+r.status);
-      let body=await r.json();
-      if(typeof body.content==='string'){
-        const bytes=Uint8Array.from(atob(body.content.replace(/\s/g,'')),c=>c.charCodeAt(0));
-        body=JSON.parse(new TextDecoder().decode(bytes));
-      }
-      return validateCollectionStatus(body);
-    }catch{
-      const r=await fetcher(new URL('./data/gex-collection-status.json',import.meta.url).href+'?t='+Date.now(),options);
-      if(!r.ok)throw Error('Chưa tải được trạng thái cập nhật GEX.');
-      return validateCollectionStatus(await r.json());
-    }
-  }finally{clearTimeout(timer);}
+  return fetchPublishedExposure('gex-collection-status.json',validateCollectionStatus,fetcher);
 }
-
