@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-02T15:59:08.734Z",
+  "updatedAt": "2026-12-03T17:59:08.162Z",
   "events": [
     {
       "title": "OPEC-JMMC Meetings",
@@ -864,16 +864,6 @@
       "previous": "2.5%"
     },
     {
-      "title": "French 10-y Bond Auction",
-      "country": "EUR",
-      "date": "2026-12-03T10:18:00.000Z",
-      "timestamp": 1796293080000,
-      "impact": "Low",
-      "actual": "",
-      "forecast": "",
-      "previous": ""
-    },
-    {
       "title": "Challenger Job Cuts y/y",
       "country": "USD",
       "date": "2026-12-03T10:30:00.000Z",
@@ -940,7 +930,7 @@
       "timestamp": 1796311800000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-21B",
+      "forecast": "-22B",
       "previous": "-24B"
     },
     {
