@@ -58,9 +58,9 @@ test('older Greek packets cannot overwrite a newer mark',()=>{
 test('watchdog reconnects a silent connection and close cancels pending retry',()=>{
  const h=harness();h.sockets[0].open();h.advance(31000);assert(h.sockets[0].closed);h.feed.close();h.advance(60000);assert.equal(h.sockets.length,1);
 });
-test('GEX selectable 5/10/18% stays independent of DEX fixed 5%',()=>{
+test('GEX and DEX share the selected 5/10/18% range',()=>{
  const row=strike=>({strike,call:2,put:-1,net:1,callDex:3,putDex:-1,netDex:2});
  const s={spot:50000,group:'5dte',rows:[41000,45000,47500,50000,52500,55000,59000].map(row)};
- for(const pct of [5,10,18]){const v=btcExposureView(s,{gexRangePct:pct});assert.equal(v.rangePct,pct);assert.equal(v.profile.potential.rangePct,pct);assert.deepEqual(v.dex.rows.map(r=>r.strike),[47500,50000,52500]);}
+ for(const pct of [5,10,18]){const v=btcExposureView(s,{gexRangePct:pct});assert.equal(v.rangePct,pct);assert.equal(v.profile.potential.rangePct,pct);assert.equal(v.dex.potentialRangePct,pct);assert.deepEqual(v.dex.rows.map(r=>r.strike),v.profile.bins.map(r=>r.strike));assert.match(v.dex.label,new RegExp('±'+pct+'%'));}
  assert.equal(btcExposureView(s).rangePct,10);
 });
