@@ -41,7 +41,7 @@ jobs:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
         run: node scripts/publish-tradytics-client-key.mjs
       - name: Verify converter
-        run: node --test netflow-stumpy/dex-potential.test.mjs netflow-stumpy/gex-auto-refresh.test.mjs netflow-stumpy/gex-api-usage.test.mjs netflow-stumpy/gex-schedule-status.test.mjs netflow-stumpy/gex-direct-refresh.test.mjs netflow-stumpy/gex-manual-ui.test.mjs netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs scripts/collect-tradytics-gex.test.mjs netflow-stumpy/gex-collection-status.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs netflow-stumpy/dex-tradytics.test.mjs
+        run: node --test netflow-stumpy/gex-mobile-resume.test.mjs netflow-stumpy/gex-device-sync.test.mjs netflow-stumpy/dex-potential.test.mjs netflow-stumpy/gex-auto-refresh.test.mjs netflow-stumpy/gex-api-usage.test.mjs netflow-stumpy/gex-schedule-status.test.mjs netflow-stumpy/gex-direct-refresh.test.mjs netflow-stumpy/gex-manual-ui.test.mjs netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs scripts/collect-tradytics-gex.test.mjs netflow-stumpy/gex-collection-status.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs netflow-stumpy/dex-tradytics.test.mjs
       - name: Fetch GEX and DEX 5DTE
         id: collect
         env:
