@@ -1,15 +1,16 @@
 import {groupBook} from './orderbook-core.mjs?v=20261204-native4';
 const nice=v=>{const p=10**Math.floor(Math.log10(v));return ([1,2,2.5,5,10].find(n=>n*p>=v)??10)*p;};
 export function btcBookGeometry(book,{low,high,height,priceToY,step=0,zoom='auto'}){
- const prices=[...book.bids.keys(),...book.asks.keys()].filter(p=>p>=low&&p<=high&&Number.isFinite(p));
+ const prices=[...book.bids.keys(),...book.asks.keys()].filter(p=>Number.isFinite(p)&&p>0&&(zoom==='auto'||(p>=low&&p<=high)));
  if(!prices.length)return null;
  const min=Math.min(...prices),max=Math.max(...prices),span=max-min;
  step=step>0?step:nice(Math.max(.1,span/36));
- const rows=groupBook(book,step,{min:low,max:high});if(!rows.length)return null;
+ const rows=groupBook(book,step,zoom==='auto'?{}:{min:low,max:high});if(!rows.length)return null;
  const bottomPrice=Math.min(...rows.map(r=>r.low)),topPrice=Math.max(...rows.map(r=>r.high));
  const nativeTop=priceToY(topPrice),nativeBottom=priceToY(bottomPrice);
- if(!Number.isFinite(nativeTop)||!Number.isFinite(nativeBottom))return null;
- const nativeHeight=Math.abs(nativeTop-nativeBottom),target=Math.min(220,height*.5),magnified=zoom==='auto'&&nativeHeight<Math.min(100,target*.65)&&target>50;
+ const nativeValid=Number.isFinite(nativeTop)&&Number.isFinite(nativeBottom);
+ if(!nativeValid&&zoom!=='auto')return null;
+ const nativeHeight=nativeValid?Math.abs(nativeTop-nativeBottom):0,outside=!nativeValid||Math.max(nativeTop,nativeBottom)<0||Math.min(nativeTop,nativeBottom)>height,target=Math.min(220,height*.5),magnified=zoom==='auto'&&(outside||nativeHeight<Math.min(100,target*.65))&&target>50;
  const top=magnified?32:Math.min(nativeTop,nativeBottom);
  const plotHeight=magnified?target:nativeHeight;
  const yFor=p=>magnified?top+(topPrice-p)/(topPrice-bottomPrice)*plotHeight:priceToY(p);

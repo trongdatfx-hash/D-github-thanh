@@ -1,6 +1,6 @@
 import {createRedrawGate} from './render-budget.mjs?v=20261204-perf1';
-import {drawBtcBook,createBookGeometryCache} from './orderbook-btc-display.mjs?v=20261204-perf1';
-import {BinanceDepthFeed} from './orderbook-core.mjs?v=20261204-native4';
+import {drawBtcBook,createBookGeometryCache} from './orderbook-btc-display.mjs?v=20261204-ob-fix1';
+import {BinanceDepthFeed} from './orderbook-core.mjs?v=20261204-ob-fix1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 
 export function mountOrderBook({chart,price,host,actions,symbolControl}){
@@ -20,7 +20,7 @@ export function mountOrderBook({chart,price,host,actions,symbolControl}){
   const persist=()=>{try{localStorage.setItem(key,JSON.stringify(options));}catch{}};
   const displayState=()=>{
     button.setAttribute('aria-pressed',String(options.enabled));button.dataset.state=options.enabled?state:'off';
-    button.textContent=!options.enabled?'Order Book: TẮT':state==='live'?`Order Book: LIVE · ${book?.transport??''}`:state==='offline'?'Order Book: MẤT KẾT NỐI':'Order Book: ĐANG NẠP';
+    button.textContent=!options.enabled?'Order Book: TẮT':state==='live'?`Order Book: LIVE · ${book?.transport==='WS20'?'20 mức':book?.transport??''}`:state==='offline'?'Order Book: MẤT KẾT NỐI':'Order Book: ĐANG NẠP';
     host.dataset.orderbookState=options.enabled?state:'off';host.dataset.orderbookSymbol=symbolControl.value;host.dataset.orderbookPaintHz='4';
   };
   const geometryCache=createBookGeometryCache();
@@ -38,7 +38,7 @@ export function mountOrderBook({chart,price,host,actions,symbolControl}){
   price.attachPrimitive(primitive);
   const paintGate=createRedrawGate(()=>{if(!document.hidden&&!drawing)drawing=requestAnimationFrame(()=>{drawing=0;primitive.redraw();});},{interval:250});
   const redraw=()=>paintGate.request();
-  const feed=new BinanceDepthFeed({onState:(next,error)=>{state=next;button.title=error?`Order Book Binance: ${error}`:'Lệnh chờ Binance Futures: Bid xanh / Ask đỏ cam';displayState();redraw();},onBook:next=>{book=next;host.dataset.orderbookUpdatedAt=next?String(Date.now()):'';host.dataset.orderbookTransport=next?.transport??'';displayState();redraw();}});
+  const feed=new BinanceDepthFeed({onState:(next,error)=>{state=next;button.title=error?`Order Book Binance: ${error}`:'Lệnh chờ Binance Futures: Bid xanh / Ask đỏ cam';displayState();redraw();},onBook:next=>{book=next;if(next?.coverage===20)button.title='Order Book dự phòng · 20 mức Bid/Ask gần nhất · đang chờ đồng bộ sổ lệnh đầy đủ';host.dataset.orderbookUpdatedAt=next?String(Date.now()):'';host.dataset.orderbookTransport=next?.transport??'';displayState();redraw();}});
   const restart=()=>{book=null;if(options.enabled&&!document.hidden){feed.start(symbolControl.value);}else{feed.stop();state=document.hidden?'offline':'connecting';displayState();redraw();}};
   button.addEventListener('click',()=>{options.enabled=!options.enabled;persist();restart();});
   for(const input of [stepInput,widthInput,valueInput,zoomInput,enhanceInput])input.addEventListener('change',()=>{options.step=Number(stepInput.value);options.width=Number(widthInput.value);options.values=valueInput.checked;options.zoom=zoomInput.value;options.enhance=enhanceInput.checked;persist();redraw();});
