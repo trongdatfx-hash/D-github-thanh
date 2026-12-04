@@ -29,8 +29,9 @@ export function mountOrderBook({chart,price,host,actions,symbolControl}){
     const {width,height}=scope.mediaSize;
     if(!options.enabled||state!=='live'||!book||width<100||height<40)return;
     const a=price.coordinateToPrice(0),b=price.coordinateToPrice(height);
-    if(!Number.isFinite(a)||!Number.isFinite(b))return;
-    const low=Math.min(a,b),high=Math.max(a,b),priceToY=p=>price.priceToCoordinate(p);
+    const scaleReady=Number.isFinite(a)&&Number.isFinite(b);
+    if(!scaleReady&&options.zoom!=='auto')return;
+    const low=scaleReady?Math.min(a,b):-Infinity,high=scaleReady?Math.max(a,b):Infinity,priceToY=p=>price.priceToCoordinate(p);
     const geometry=geometryCache(book,{low,high,height,priceToY,step:options.step,zoom:options.zoom});
     const g=drawBtcBook({...scope,book,options,priceToY,low,high,geometry});
     if(g){host.dataset.orderbookRows=String(g.count);host.dataset.orderbookStep=String(g.step);host.dataset.orderbookMagnified=String(g.magnified);host.dataset.orderbookScale=options.enhance?'sqrt':'linear';host.dataset.orderbookBandLow=String(g.low);host.dataset.orderbookBandHigh=String(g.high);}

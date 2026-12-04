@@ -30,3 +30,10 @@ test('full sequenced book takes over and closes fallback socket',async()=>{
  f.start('BTCUSDT');const partial=FakeSocket.instances.find(s=>s.url.includes('@depth20@')),full=FakeSocket.instances.find(s=>s.url.includes('@depth@'));
  await full.onopen();full.emit(evt());assert.equal(books.at(-1).transport,'WS');assert(partial.closed);f.stop();
 });
+
+test('independent OB scale does not need candles to be loaded',()=>{
+ const book=partialDepthBook(evt(),'BTCUSDT',now);
+ const g=btcBookGeometry(book,{low:-Infinity,high:Infinity,height:400,priceToY:()=>null,zoom:'auto'});
+ assert(g?.magnified);assert(g.rows.length>0);
+ assert(g.rows.every(r=>Number.isFinite(g.yFor(r.price))));
+});
