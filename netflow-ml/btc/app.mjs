@@ -1,3 +1,4 @@
+import {btcPaneRatios,btcSpectrumScale} from './btc-display-profile.mjs?v=20261204-btc-scale1';
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261204-native4';
 import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261204-native4';
 let wlrBandShapeControl;
@@ -5,7 +6,7 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261204-na
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261204-native4';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui.mjs?v=20261204-setup-quota1';
+import {mountGex} from './gex-ui.mjs?v=20261204-btc-scale1';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261204-native4';
 let compositeClusterRows=[];
@@ -47,7 +48,6 @@ import {oiCandleBars,OI_GROUP_LABELS} from './oi-candle-bars.mjs?v=20261204-nati
 import {oiSpectrum} from './oi-spectrum.mjs?v=20261204-native4';
 import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261204-native4';
 import {h1StripCell} from './h1-h4-strip.mjs?v=20261204-native4';
-import {createStrengthBoxLayer} from './strength-box-ui.mjs?v=20261204-native4';
 import {chartFresh} from './chart-live.mjs?v=20261204-native4';
 import {chartHistoryFallback} from './chart-history-fallback.mjs?v=20261204-native4';
 import {causalChannelAba} from './aba-causal-channels.mjs?v=20261204-native4';
@@ -64,7 +64,7 @@ import {oiWidthByBar} from './oi-width.mjs?v=20261204-native4';
 import {loadForexCalendar,selectCalendarEvents,calendarEventState,actualVsForecast,CALENDAR_TIME_ZONE} from './forex-calendar-native.mjs?v=20261204-native4';
 const $=id=>document.getElementById(id),fmt=x=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:2}):'—',fmtK=x=>Number.isFinite(x)?`${(x/1000).toLocaleString('en-US',{maximumFractionDigits:2})}K`:'—';
 const L=window.LightweightCharts;
-let chart,price,series={},marks,cache=null,chartLiveResponse=false,rows={},volumeStrengthRows=[],spyVolumeDeltaRows=[],maps={},priceBandMap=new Map(),cvdProfile={bins:[],maxAbs:0,binStep:.5,range:12},cvdAnchorTime=null,cvdSourceLabel='C→S',dayBoundaries=[],dayFrame=0,geometryFrame=0,geometryState={pivots:[],events:[],lines:[],summary:{}},causalChannelState={trends:[],total:0},geometryStatePoints=[],geometryStatePointsKey='',breakoutState=null,controller,generation=0,loading=false,lastSuccess=null,serverOffsetMs=0;
+let chart,price,series={},marks,cache=null,chartLiveResponse=false,rows={},volumeStrengthRows=[],spyVolumeDeltaRows=[],maps={},priceBandMap=new Map(),cvdProfile={bins:[],maxAbs:0,binStep:25,range:2500},cvdAnchorTime=null,cvdSourceLabel='C→S',dayBoundaries=[],dayFrame=0,geometryFrame=0,geometryState={pivots:[],events:[],lines:[],summary:{}},causalChannelState={trends:[],total:0},geometryStatePoints=[],geometryStatePointsKey='',breakoutState=null,controller,generation=0,loading=false,lastSuccess=null,serverOffsetMs=0;
 const colors={BTCUSDT:'#5ba8ff',BTCUSDT:'#c194ff',COMPOSITE:'#38dfba'};
 let displayVolumeStrengthRows=[];
 let h1ScoreLineState={points:[],preview:[],timeline:[],previewMeta:null};
@@ -111,10 +111,10 @@ const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol')
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='BTCUSDT'&&$('interval').value==='15m';
 const oi8PivotLines={low:[],high:[]};
 const strengthOi8Enabled=()=>$('strength-oi8-toggle')?.checked&&$('symbol').value==='BTCUSDT'&&$('interval').value==='15m';
-const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','oi8-phase-reset-toggle','oi8-pivot-toggle','strength-oi8-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','aba-band-colors','pivot-zones','phase-width','candle-agreement-color','candle-h1-box-color','cvd-spectrum-toggle','h1-oi-markers-toggle','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','causal-trend-channel','geometry-pivots','geometry-score','calendar-impact','calendar-currency','strength-box-toggle','strength-box-trigger','strength-box-back','strength-box-early','strength-box-shape','strength-box-composite','strength-box-composite-threshold'];
+const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','oi8-phase-reset-toggle','oi8-pivot-toggle','strength-oi8-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','aba-band-colors','pivot-zones','phase-width','candle-agreement-color','candle-h1-box-color','cvd-spectrum-toggle','h1-oi-markers-toggle','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','causal-trend-channel','geometry-pivots','geometry-score','calendar-impact','calendar-currency'];
 let statsMap=new Map(),candleColorMap=new Map(),candleClusterMap=new Map(),pivotZoneState={ready:false,reason:'history',support:null,resistance:null},pivotZoneKey='',inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
-let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null,strengthBoxLayer=null;
+let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null;
 const sourceName=key=>({BTCUSDT:'BTC',BTCUSDT:'BTC',COMPOSITE:'Composite'}[key]);
 const signed=x=>Number.isFinite(x)?`${x>0?'+':''}${fmt(x)}`:'—';
 const signLabel=x=>x>0?'+':x<0?'−':'0';
@@ -209,7 +209,7 @@ function setLive(){
  source.hidden=live||!cache;const last=(rows[$('symbol').value]??[]).findLast(r=>r.end<(cache?.serverTime??0));
  const missing=['BTCUSDT','BTCUSDT'].filter(symbol=>!(rows[symbol]?.length));
  source.textContent=live?'':(cache?.historical?'LỊCH SỬ ĐÃ LƯU':'DỮ LIỆU CŨ')+' · DELAYED'+(missing.length?' · thiếu '+missing.join('/'):'')+' · nến đóng cuối '+(last?new Date(last.end+1).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—')+' (giờ VN). Đang thử kết nối lại Binance; dự báo phân vị tạm dừng.';
- scheduleAbaBandColors();strengthBoxLayer?.update();
+ scheduleAbaBandColors();
 }
 function syncChartFrameButtons(){for(const id of ['chart-frame-m15','chart-frame-h1']){const button=$(id);if(!button)continue;const active=$('interval').value===button.dataset.interval;button.setAttribute('aria-pressed',String(active));button.style.background=active?'#1d4e67':'';button.style.color=active?'#e5f4ff':'';button.style.borderColor=active?'#55b8e5':'';}}
 function setupChartActions(){
@@ -303,7 +303,7 @@ function saveChartSetup(){
     const visible=chart.timeScale().getVisibleRange(),timeRange=visible&&Number.isFinite(Number(visible.from))&&Number.isFinite(Number(visible.to))?{from:Number(visible.from),to:Number(visible.to)}:null;
     const logicalRange=chart.timeScale().getVisibleLogicalRange(),priceRanges=capturePriceRanges();
     if(daoV2Stats&&!daoV2Stats.saveSetup())throw Error('Không lưu được setup TK V₂; kiểm tra phí hoặc quyền lưu trữ');
-    writeSetupJSON(SETUP_STORAGE_KEY,{...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})});
+    writeSetupJSON(SETUP_STORAGE_KEY,{...readChartSetup(),version:1,btcDisplayVersion:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})});
     const verified=readChartSetup()?.paneHeightRatios;
     if(!verified||verified.length!==paneHeightRatios.length||verified.some((ratio,index)=>ratio!==paneHeightRatios[index]))throw Error('Chưa xác nhận được tỷ lệ pane đã lưu; hãy thử lại');
     button.textContent='✓ Đã lưu '+paneHeightRatios.map(ratio=>Math.round(ratio*100)).join('/')+'%';
@@ -314,7 +314,7 @@ function saveChartSetup(){
 }
 
 function restoreSavedPaneLayout(){
-  const ratios=readChartSetup()?.paneHeightRatios;
+  const ratios=btcPaneRatios(readChartSetup());
   if(!ratios)return;
   // Auto fullscreen and the chart's ResizeObserver settle after init.
   // Reapply once at that size, without locking subsequent user drags.
@@ -364,7 +364,7 @@ function ensureStudiesWorker(){
       h1CacheArchive=null;const r=data.result;geometryState=r.geometry;causalChannelState=r.channels;breakoutState=r.breakout;geometryStatePoints=r.points;pivotZoneState=r.pivot;h1CandleMap=new Map((r.h1CandleColors??[]).map(state=>[state.t,state]));h1H4CandleMap=new Map((r.h1H4CandleColors??[]).map(state=>[state.t,state]));
       $('chart').dataset.h1ColorCache='fresh';studyResultKey=data.key;
       $('chart').dataset.studyStatus='ready';$('chart').dataset.studyComputeMs=String(Math.round(data.computeMs));
-      updateH1TrendAgeReadout();updatePivotZones();scheduleGeometryOverlay();scheduleAbaBandColors();strengthBoxLayer?.update();if($('candle-h1-box-color')?.checked||usesH1WlrStyle()||$('h1-score-line-toggle')?.checked)render(false);
+      updateH1TrendAgeReadout();updatePivotZones();scheduleGeometryOverlay();scheduleAbaBandColors();if($('candle-h1-box-color')?.checked||usesH1WlrStyle()||$('h1-score-line-toggle')?.checked)render(false);
     };
     studiesWorker.onerror=()=>{$('chart').dataset.studyStatus='error';studyKey='';studiesWorker?.terminate();studiesWorker=null;h1HistoryKnown=false;h1HistoryRevision=null;};
   }
@@ -494,7 +494,7 @@ function init(){
   $('chart').dataset.compositeStrengthVersion=COMPOSITE_STRENGTH_VERSION;
   $('chart').dataset.commonVolumeInput='true-taker-quote-delta-70-30';
   // Restore the saved proportional split once; later resizes follow the chart's stretch factors.
-  if(!restorePaneHeightRatios(chart,readChartSetup()?.paneHeightRatios))restorePaneHeightRatios(chart,[.67,.26,.07]);
+  restorePaneHeightRatios(chart,btcPaneRatios(readChartSetup()));
   marks=L.createSeriesMarkers(price,[]);
   chart.subscribeCrosshairMove(p=>{if(!p.sourceEvent)return;inspectedTime=p.time?p.time*1000:null;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);});
   $('chart').addEventListener('pointerleave',()=>{inspectedTime=null;showTooltip(rows[$('symbol').value]?.at(-1)?.t);});
@@ -869,9 +869,11 @@ function render(fit=false){
   const compositeCvd=$('symbol').value==='BTCUSDT',cvdBars=compositeCvd?projectNetFlowToPrice(p,rows.COMPOSITE??[]):p;
   cvdSourceLabel=compositeCvd?'C→S':'Q';$('cvd-spectrum').dataset.source=compositeCvd?'COMPOSITE→BTC':'BTCUSDT';
   // Keep paired OI data available to the chart's contextual readings.
-  const oiProfile=compositeCvd?oiSpectrum(p,oiWidths,STEPS[$('interval').value],cache?.serverTime??0):{ready:false,bins:[],max:0};
-  cvdProfile=continuousCvdSpectrum(cvdBars);cvdAnchorTime=cvdBars.at(-1)?.t??p.at(-1)?.t??null;
-  spectrumComparison=buildSpectrumComparison(p,compositeCvd?spyCandleVolumeFlow(p):cvdBars,oiProfile,cache?.serverTime??0,{flowSource:compositeCvd?'spy-candle-volume':'taker'});
+  const spectrumScale=btcSpectrumScale(p,{now:cache?.serverTime??Date.now(),step:STEPS[$('interval').value]});
+  $('chart').dataset.btcSpectrumBinStep=String(spectrumScale.binStep);$('chart').dataset.btcSpectrumRange=String(spectrumScale.range);
+  const oiProfile=compositeCvd?oiSpectrum(p,oiWidths,STEPS[$('interval').value],cache?.serverTime??0,spectrumScale):{ready:false,bins:[],max:0};
+  cvdProfile=continuousCvdSpectrum(cvdBars,spectrumScale);cvdAnchorTime=cvdBars.at(-1)?.t??p.at(-1)?.t??null;
+  spectrumComparison=buildSpectrumComparison(p,compositeCvd?spyCandleVolumeFlow(p):cvdBars,oiProfile,cache?.serverTime??0,{...spectrumScale,flowSource:compositeCvd?'spy-candle-volume':'taker'});
   const spectrumNode=$('cvd-spectrum');spectrumNode.dataset.renderer='chart-primitive';
   const spectrumDescription=`Phổ CVD nhiều ngày${compositeCvd?` và CVD ngày · ${spectrumComparison.day??'—'} NY · ${spectrumComparison.count} nến`:''}.`;
   if(spectrumNode.getAttribute('aria-label')!==spectrumDescription)spectrumNode.setAttribute('aria-label',spectrumDescription);
@@ -1112,7 +1114,7 @@ function showTooltip(t){
 }
 function toggle(){
   setOptions(series.nfSmooth,{visible:!!nfSmoothEnabled()});updateNfSmoothReadout(inspectedTime);
-  strengthBoxLayer?.update();
+  
   scheduleAbaBandColors();
   for(const key of ['h1ScoreLine','h1ScorePreview'])setOptions(series[key],{visible:!!$('h1-score-line-toggle')?.checked&&$('symbol').value==='BTCUSDT'&&$('interval').value==='15m'});
   updateH1ScoreLineReadout(inspectedTime);
@@ -1228,10 +1230,8 @@ if(init()){
   actions.prepend($('fullscreen'),$('live-indicator'),$('spyusdt-session-change'),$('chart-frame-switch'));
   if(shareButton)actions.append(shareButton);
   const chartCard=document.querySelector('.chart-card');
-  const indicatorTools=document.createElement('section');indicatorTools.id='chart-indicator-tools';indicatorTools.className='chart-options chart-indicator-tools';indicatorTools.setAttribute('aria-label','Điều khiển hộp sức mạnh và phân vị');($('chart-settings-panel')??chartCard.parentElement).append(indicatorTools);
   const chartNotes=document.createElement('details');chartNotes.id='chart-notes';const notesSummary=document.createElement('summary');notesSummary.textContent='Giải thích và trạng thái chỉ báo';chartNotes.append(notesSummary);chartCard.after(chartNotes);
   for(const node of chartCard.querySelectorAll('#tooltip,.hint'))chartNotes.append(node);
-  strengthBoxLayer=createStrengthBoxLayer({chart,host:$('chart'),actions:indicatorTools,getContext:()=>({rows:rows[$('symbol').value]??[],symbol:$('symbol').value,interval:$('interval').value,step:STEPS[$('interval').value],now:cache?.serverTime??0,price,composite:maps.COMPOSITE??new Map(),compositeRevision:studyResultKey,volume:volumeStrengthMap,channels:studyResultKey===studyKey&&$('causal-trend-channel').checked?(causalChannelState.trends??[]).filter(c=>!c.provisional):[]}),onChange:()=>{}});
   const h1OiMarkerLabel=document.createElement('label'),h1OiMarkerToggle=document.createElement('input');
   h1OiMarkerToggle.id='h1-oi-markers-toggle';h1OiMarkerToggle.type='checkbox';h1OiMarkerToggle.checked=true;
   h1OiMarkerLabel.title='BTC M15 · H1 đã khóa. Vẽ từ 4/5 điểm: 2 điểm khi |ΔOI| vượt P75 của 36 hộp trước, 1 điểm khi OI ròng chiếm ít nhất 60% tổng dao động, 1 điểm khi điểm nền H1 (không OI) có độ lớn ≥2 và cùng màu hộp, thêm 1 điểm nếu ≥3/4 M15 có ΔOI cùng dấu. ▲ OI tăng, ▼ OI giảm. Tam giác đặc khi Taker NF BTC cùng màu hộp.';

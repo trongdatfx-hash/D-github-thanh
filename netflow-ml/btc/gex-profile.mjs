@@ -71,6 +71,7 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
   }
   if(!visible.size&&!Number.isFinite(profile.zeroGamma)&&!(lineProfile&&profile.potential?.points.length))return;
   ctx.save();ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
+  const viewPeak=profile.relativeToViewport?Math.max(1e-30,...[...visible.values()].map(b=>Math.abs(b.force))):10;
   const ys=[...visible.values()].map(b=>b.y),top=ys.length?Math.max(0,Math.min(...ys)-10):0,bottom=ys.length?Math.min(height,Math.max(...ys)+10):height;
   if(ys.length||(lineProfile&&profile.potential?.points.length)){
     ctx.fillStyle='rgba(5,14,27,.22)';ctx.fillRect(x-half-3,top,half*2+6,bottom-top);
@@ -85,7 +86,7 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
     if(lineProfile&&profile.potential){ctx.fillStyle='#e2e8f0';ctx.fillText('U · thế năng',x,titleY+font*2+8);}
   }
   for(const b of visible.values()){
-    const strength=Math.min(1,Math.abs(b.force)/10),length=Math.max(1.5,strength*half);
+    const strength=Math.min(1,Math.abs(b.force)/viewPeak),length=Math.max(1.5,strength*half);
     const call=b.sign>=0;
     const neighbour=Number.isFinite(gap)?priceToY(b.value+gap):null;
     const h=Number.isFinite(neighbour)?Math.max(1.5,Math.min(mobile?5:7,Math.abs(neighbour-b.y)*.7)):3;

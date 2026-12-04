@@ -1,5 +1,5 @@
 import {gexPotentialCurve} from './gex-potential.mjs?v=20261204-native4';
-import {gexPotentialSegments} from './gex-profile.mjs?v=20261204-native4';
+import {gexPotentialSegments} from './gex-profile.mjs?v=20261204-btc-scale1';
 // Relative visualization of signed Net Delta, not gamma, force or a price forecast.
 // U_delta(p) = -sum(netDelta_i * exp(-0.5 * ((p-strike_i)/sigma)^2)).
 export function dexPotentialCurve(rows,spot,options){
@@ -10,9 +10,9 @@ const curves=new WeakMap();
 export function dexPotentialFor(snapshot){
   if(!Array.isArray(snapshot?.rows))return null;
   const cached=curves.get(snapshot.rows);
-  if(cached?.spot===snapshot.spot)return cached.curve;
-  const curve=dexPotentialCurve(snapshot.rows,snapshot.spot);
-  curves.set(snapshot.rows,{spot:snapshot.spot,curve});return curve;
+  if(cached?.spot===snapshot.spot&&cached?.rangePct===(snapshot.potentialRangePct??7))return cached.curve;
+  const curve=dexPotentialCurve(snapshot.rows,snapshot.spot,{rangePct:snapshot.potentialRangePct??7});
+  curves.set(snapshot.rows,{spot:snapshot.spot,rangePct:snapshot.potentialRangePct??7,curve});return curve;
 }
 export function drawDexPotential({context:ctx,snapshot,layout,priceToY}){
   const curve=dexPotentialFor(snapshot);

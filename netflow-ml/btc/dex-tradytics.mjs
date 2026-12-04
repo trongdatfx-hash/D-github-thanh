@@ -1,5 +1,5 @@
 import {fetchPublishedExposure} from './exposure-published.mjs?v=20261204-native4';
-import {drawDexPotential} from './dex-potential.mjs?v=20261204-native4';
+import {drawDexPotential} from './dex-potential.mjs?v=20261204-btc-scale1';
 import {targetReference} from './gex-tradytics.mjs?v=20261204-native4';
 import {gexMapping} from './gex-calibration.mjs?v=20261204-native4';
 export const DEX_CACHE_KEY='netflow-ml-btc:dex:tradytics:5dte:v1';
@@ -45,15 +45,16 @@ export function exposureLayouts(width,anchor,both=false){
   const layout=x=>({x,half,mobile,rowPixels:mobile?3:2,font:mobile?10:12});
   return {gex:layout(start+half),dex:layout(start+half*3+gap)};
 }
-export function drawDex({context:ctx,mediaSize:{width,height},snapshot,range=3,layout,priceToY,lineProfile=false}){
+export function drawDex({context:ctx,mediaSize:{width,height},snapshot,range=3,layout,priceToY,lineProfile=false,normalizeVisible=false}){
   if(!snapshot?.mapping||!layout||width<40||height<=0)return;
-  const {x,half,font,rowPixels}=layout,rows=selectDexRows(snapshot,range),peak=Math.max(0,...rows.map(r=>Math.abs(r.net))),visible=new Map();
+  const {x,half,font,rowPixels}=layout,rows=selectDexRows(snapshot,range),visible=new Map();
   for(const r of rows){
     const y=priceToY(r.strike*snapshot.mapping.ratio+snapshot.mapping.offset);
     if(!Number.isFinite(y)||y<0||y>height||!r.net)continue;
     const key=Math.floor(y/rowPixels)+':'+Math.sign(r.net),old=visible.get(key);
     if(!old||Math.abs(r.net)>Math.abs(old.net))visible.set(key,{...r,y});
   }
+  const peak=Math.max(1e-30,...(normalizeVisible?[...visible.values()]:rows).map(r=>Math.abs(r.net)));
   ctx.save();ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
   const ys=[...visible.values()].map(r=>r.y),top=ys.length?Math.max(0,Math.min(...ys)-10):font*3+10,bottom=ys.length?Math.min(height,Math.max(...ys)+10):height;
   ctx.fillStyle='rgba(5,14,27,.22)';ctx.fillRect(x-half-3,top,half*2+6,Math.max(0,bottom-top));
