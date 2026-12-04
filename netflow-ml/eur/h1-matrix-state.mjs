@@ -72,14 +72,14 @@ export function cvdConfirmationText(confirmation){
   return ({confirmed:'XN',forming:'CHỜ XN',mixed:'HỖN HỢP',WAIT:'CHỜ XN'}[confirmation.state]??'CHỜ XN')+(confirmation.state==='confirmed'&&confirmation.count?` ${confirmation.support}/${confirmation.count} · ${Math.round(confirmation.share*100)}%`:'');
 }
 export function mountMatrixSettings(host,storage,onChange){
-  let options;try{options=matrixOptions(JSON.parse(storage?.getItem('dvp:h1-matrix-options:v1')??'{}'));}catch{options=matrixOptions();}
+  let options;try{options=matrixOptions(JSON.parse(storage?.getItem('dvp-native-eurusdt:h1-matrix-options:v1')??'{}'));}catch{options=matrixOptions();}
   if(!host)return ()=>options;
   const panel=document.createElement('details');panel.className='h1-matrix-settings';const heading=document.createElement('summary');heading.textContent='Ma trận H1';panel.append(heading);
   const selects={};
   for(const [key,label,values] of [['window','Dữ liệu ma trận',[6,8,9,10]],['size','Hộp mỗi nhóm',[2,3,4]],['groups','Nhóm đọc kết quả',[1,2,3]]]){
     const field=document.createElement('label');field.textContent=label+' ';const select=document.createElement('select');select.setAttribute('aria-label',label);
     for(const v of values){const option=document.createElement('option');option.value=v;option.textContent=String(v);select.append(option);}select.value=String(options[key]);
-    selects[key]=select;select.onchange=()=>{options=matrixOptions({...options,[key]:Number(select.value)});for(const [k,s] of Object.entries(selects))s.value=String(options[k]);try{storage?.setItem('dvp:h1-matrix-options:v1',JSON.stringify(options));}catch{}onChange?.();};field.append(select);panel.append(field);
+    selects[key]=select;select.onchange=()=>{options=matrixOptions({...options,[key]:Number(select.value)});for(const [k,s] of Object.entries(selects))s.value=String(options[k]);try{storage?.setItem('dvp-native-eurusdt:h1-matrix-options:v1',JSON.stringify(options));}catch{}onChange?.();};field.append(select);panel.append(field);
   }
   host.append(panel);return ()=>options;
 }

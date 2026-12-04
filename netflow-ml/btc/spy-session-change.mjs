@@ -1,4 +1,4 @@
-import {ny,postEnd,tradingDay} from './rth-structure.mjs?v=20261204-native3';
+import {ny,postEnd,tradingDay} from './rth-structure.mjs?v=20261204-native4';
 
 export function spyUsdtSessionChange(rows,{step=900000,threshold=0.95,now=Date.now()}={}){
  if(!Array.isArray(rows)||!Number.isFinite(step)||step<=0||!Number.isFinite(threshold)||threshold<0||!Number.isFinite(now))return null;

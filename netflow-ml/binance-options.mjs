@@ -50,7 +50,7 @@ export function buildOptionsExposure({info,marks,openInterest,spot,now,group='5d
 export function validOptionsSnapshot(s,now=Date.now(),group=s?.group,underlying=s?.symbol){
   return Boolean(s?.version===1&&s.source==='BINANCE_OPTIONS'&&s.symbol===underlying&&['BTCUSDT','XAUUSDT','EURUSDT'].includes(underlying)&&s.group===group&&Number.isFinite(s.spot)&&s.spot>0&&Number.isFinite(s.snapshotAt)&&s.snapshotAt<=now+60000&&now<s.validUntil&&s.validUntil<=s.snapshotAt+15*60000&&Number.isFinite(s.oiOldestAt)&&now-s.oiOldestAt<=15*60000&&Array.isArray(s.rows)&&s.rows.length&&s.rows.every(r=>r.strike>0&&['strike','call','put','net','callDex','putDex','netDex'].every(k=>Number.isFinite(r[k]))&&r.call>=0&&r.put<=0&&Math.abs(r.net-r.call-r.put)<Math.max(1,Math.abs(r.net))*1e-9&&Math.abs(r.netDex-r.callDex-r.putDex)<Math.max(1,Math.abs(r.netDex))*1e-9));
 }
-export async function fetchOptionsExposure({group='5dte',underlying='BTCUSDT',fetcher=fetch}={}){
+export async function fetchOptionsRest({group='5dte',underlying='BTCUSDT',fetcher=fetch}={}){
   async function get(path){
     const r=await fetcher(OPTIONS_BASE+path,{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!r.ok)throw Error('Binance Options HTTP '+r.status);
@@ -64,4 +64,11 @@ export async function fetchOptionsExposure({group='5dte',underlying='BTCUSDT',fe
     while(next<expirations.length){const date=expirations[next++],rows=await get('/eapi/v1/openInterest?underlyingAsset='+underlying.replace('USDT','')+'&expiration='+date);if(!Array.isArray(rows))throw Error('OI response không hợp lệ');interest.push(...rows);}
   }));
   return buildOptionsExposure({info,marks,openInterest:interest,spot:index.indexPrice,now,group,underlying});
+}
+
+export async function fetchOptionsExposure(options={}){
+ if((options.underlying??'BTCUSDT')==='EURUSDT')throw Error('Binance chưa niêm yết quyền chọn EURUSDT; chưa có GEX/DEX');
+ if(options.fetcher)return fetchOptionsRest(options);
+ try{const {fetchOptionsStream}=await import('./binance-options-stream.mjs?v=20261204-native4');return await fetchOptionsStream(options);}
+ catch(streamError){try{return await fetchOptionsRest(options);}catch(restError){throw Error(streamError.message+' · REST: '+restError.message);}}
 }

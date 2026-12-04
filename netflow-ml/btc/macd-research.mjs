@@ -1,4 +1,4 @@
-export const MACD_SPEC=Object.freeze({fast:12,slow:26,signal:9,commonWeights:[.35,.15,.15,.05],pairWeights:[.15,.15],combinedWeights:[.075,.075,.075,.075],normalization:'tanh on both indicator pairs; MACD line/histogram first divide by causal SMA14 true range; raw state retained, only log price z-normalized',source:'BTCUSDT close, original-volume BTC V and Composite Strength from BTC+BTC taker NetFlow'});
+export const MACD_SPEC=Object.freeze({fast:12,slow:26,signal:9,commonWeights:[.35,.15,.15,.05],pairWeights:[.15,.15],combinedWeights:[.075,.075,.075,.075],normalization:'tanh on both indicator pairs; MACD line/histogram first divide by causal SMA14 true range; raw state retained, only log price z-normalized',source:'BTCUSDT close, original-volume BTC V and Composite Strength from BTC taker NetFlow'});
 export const MACD_MODELS=['FLAT','PRIOR','PRICE8','PRICE16','PAIR8','PAIR16','MACD8','MACD16','COMBINED8','COMBINED16','ORIGINAL8','ORIGINAL16'];
 export function ema(values,period){
  let seed=[],value=null;const alpha=2/(period+1);

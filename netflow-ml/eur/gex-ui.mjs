@@ -1,8 +1,8 @@
-import {fetchOptionsExposure,validOptionsSnapshot} from './binance-options.mjs?v=20261204-native3';
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
-import {drawGex} from './gex-profile.mjs?v=20261204-native3';
-import {gexPotentialCurve} from './gex-potential.mjs?v=20261204-native3';
-import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20261204-native3';
+import {fetchOptionsExposure,validOptionsSnapshot} from './binance-options.mjs?v=20261204-native4';
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
+import {drawGex} from './gex-profile.mjs?v=20261204-native4';
+import {gexPotentialCurve} from './gex-potential.mjs?v=20261204-native4';
+import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20261204-native4';
 
 export function mountGex({chart,price,context}){
  const MARKET=context().symbol,SHORT=MARKET.replace('USDT',''),KEY='netflow-ml:'+MARKET+':options:v1',PREF='netflow-ml:'+MARKET+':exposure-display:v1';
@@ -36,7 +36,7 @@ export function mountGex({chart,price,context}){
  const clock=t=>new Date(t).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
  function update({refresh=true}={}){
    const valid=validOptionsSnapshot(snapshot,Date.now(),group.value,MARKET),age=snapshot?Math.max(0,Math.floor((Date.now()-snapshot.snapshotAt)/60000)):null;
-   status.textContent=(valid?'Cập nhật '+clock(snapshot.snapshotAt)+' (VN) · '+age+' phút · OI từ '+clock(snapshot.oiOldestAt)+' · '+snapshot.activeContracts+'/'+snapshot.contracts+' hợp đồng · '+snapshot.expirations.length+' ngày đáo hạn.':snapshot?'Snapshot cũ/hết hạn; tạm ẩn phổ.':'Chưa có dữ liệu quyền chọn '+SHORT+'.')+(busy?' Đang tải…':error?' '+error:'');
+   status.textContent=(valid?'Cập nhật '+clock(snapshot.snapshotAt)+' (VN) · '+age+' phút · OI từ '+clock(snapshot.oiOldestAt)+' · '+snapshot.activeContracts+'/'+snapshot.contracts+' hợp đồng · '+snapshot.expirations.length+' ngày đáo hạn · '+(snapshot.transport??'REST')+'.':snapshot?'Snapshot cũ/hết hạn; tạm ẩn phổ.':'Chưa có dữ liệu quyền chọn '+SHORT+'.')+(busy?' Đang tải…':error?' '+error:'');
    panel.querySelector('summary').textContent='GEX / DEX '+SHORT+' · '+(group.value==='eow'?'EOW':'5DTE')+' · '+(valid?'Binance':'chờ dữ liệu');
    primitive.redraw();if(refresh&&!document.hidden&&context().symbol===MARKET&&Date.now()>=nextAt&&!busy)void refreshData();
  }

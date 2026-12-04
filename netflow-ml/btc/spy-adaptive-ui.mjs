@@ -1,7 +1,7 @@
-import {adaptiveBodyStrength,validateAdaptiveModel,STEP} from './spy-adaptive-core.mjs?v=20261204-native3';
-import {SPY_ADAPTIVE_MODEL} from './spy-adaptive-model.mjs?v=20261204-native3';
-import {createClosedWedgeCache} from './spy-adaptive-wedge.mjs?v=20261204-native3';
-import {SPY_ADAPTIVE_WEDGE_CONFIG} from './spy-adaptive-wedge-config.mjs?v=20261204-native3';
+import {adaptiveBodyStrength,validateAdaptiveModel,STEP} from './spy-adaptive-core.mjs?v=20261204-native4';
+import {SPY_ADAPTIVE_MODEL} from './spy-adaptive-model.mjs?v=20261204-native4';
+import {createClosedWedgeCache} from './spy-adaptive-wedge.mjs?v=20261204-native4';
+import {SPY_ADAPTIVE_WEDGE_CONFIG} from './spy-adaptive-wedge-config.mjs?v=20261204-native4';
 
 export function mountSpyAdaptive({chart,L,controls,actions,writeSeries,requestRender}){
  const label=document.createElement('label'),input=document.createElement('input');

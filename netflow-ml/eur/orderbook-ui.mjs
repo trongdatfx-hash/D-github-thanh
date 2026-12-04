@@ -1,9 +1,9 @@
-import {BinanceDepthFeed,autoBookStep,groupBook} from './orderbook-core.mjs?v=20261204-native3';
-import {mountMomentumReadout} from './orderbook-momentum-ui.mjs?v=20261204-native3';
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
+import {BinanceDepthFeed,autoBookStep,groupBook} from './orderbook-core.mjs?v=20261204-native4';
+import {mountMomentumReadout} from './orderbook-momentum-ui.mjs?v=20261204-native4';
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 
 export function mountOrderBook({chart,price,host,actions,symbolControl}){
-  const key='dvp:orderbook:v1';let options={enabled:true,step:0,width:.18,values:true,momentum:true,momentumHorizon:300};
+  const key='dvp-native-eurusdt:orderbook:v1';let options={enabled:true,step:0,width:.18,values:true,momentum:true,momentumHorizon:300};
   try{const saved=JSON.parse(localStorage.getItem(key));if(saved&&typeof saved==='object')options={...options,...saved};}catch{}
   options.enabled=options.enabled!==false;options.step=[0,.01,.05,.1,.25,.5,1,2,5].includes(options.step)?options.step:0;options.width=[.1,.18,.25].includes(options.width)?options.width:.18;
   let book=null,state='connecting',drawing=0;

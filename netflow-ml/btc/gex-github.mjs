@@ -1,5 +1,5 @@
-import {parseGex} from './gex-profile.mjs?v=20261204-native3';
-import {gexMapping} from './gex-calibration.mjs?v=20261204-native3';
+import {parseGex} from './gex-profile.mjs?v=20261204-native4';
+import {gexMapping} from './gex-calibration.mjs?v=20261204-native4';
 export const GEX_SHARED_PATH='netflow-ml/btc/data/gex-shared.json';
 const API='https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/'+GEX_SHARED_PATH;
 export function encodeGexJson(value){

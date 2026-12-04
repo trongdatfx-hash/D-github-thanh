@@ -1,4 +1,4 @@
-import {WLR_BAND_MODES} from './wlr-band-shape.mjs?v=20261204-native3';
+import {WLR_BAND_MODES} from './wlr-band-shape.mjs?v=20261204-native4';
 const KEY='netflow-ml-eur:wlr-band-shape:v1';
 export function mountWlrBandShape({document,storage,onChange}){
   const label=document.createElement('label'),select=document.createElement('select');

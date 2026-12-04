@@ -1,5 +1,5 @@
-import {spyBodyDivergences} from './spy-body-divergence.mjs?v=20261204-native3';
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
+import {spyBodyDivergences} from './spy-body-divergence.mjs?v=20261204-native4';
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 
 export function mountSpyBodyDivergence({chart,L,price,writeSeries,controls,actions,host,requestRender}){
   const input=document.createElement('input'),label=document.createElement('label'),button=document.createElement('button');

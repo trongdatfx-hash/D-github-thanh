@@ -1,4 +1,4 @@
-import {loadPersistentHistory} from './history-store.mjs?v=20261204-native3';
+import {loadPersistentHistory} from './history-store.mjs?v=20261204-native4';
 
 // A historical view never counts as a successful live response.
 export async function chartHistoryFallback({interval,days,now=Date.now(),signal}){

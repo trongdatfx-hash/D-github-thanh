@@ -93,7 +93,7 @@ export class LargeTakerBook{
   }
 }
 export class LargeTakerLoader{
-  constructor({get,onData=()=>{},storage=null,now=()=>Date.now()}={}){this.get=get;this.onData=onData;this.storage=storage;this.now=now;this.book=new LargeTakerBook();this.percentile=.90;this.active=false;this.loading=false;this.error=null;this.updatedAt=null;this.timer=null;this.key='dvp:large-taker:EURUSDT:tiers:v2';try{this.book.restore(JSON.parse(storage?.getItem(this.key)??'null'),now());}catch{}}
+  constructor({get,onData=()=>{},storage=null,now=()=>Date.now()}={}){this.get=get;this.onData=onData;this.storage=storage;this.now=now;this.book=new LargeTakerBook();this.percentile=.90;this.active=false;this.loading=false;this.error=null;this.updatedAt=null;this.timer=null;this.key='dvp-native-eurusdt:large-taker:EURUSDT:tiers:v2';try{this.book.restore(JSON.parse(storage?.getItem(this.key)??'null'),now());}catch{}}
   setPercentile(value){this.percentile=tier(value);this.onData();}
   start(){if(this.active)return;this.active=true;void this.poll();this.timer=setInterval(()=>{if(typeof document==='undefined'||!document.hidden)void this.poll();},15000);}
   stop(){this.active=false;clearInterval(this.timer);this.timer=null;}

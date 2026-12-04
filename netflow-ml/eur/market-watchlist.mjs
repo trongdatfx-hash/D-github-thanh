@@ -1,4 +1,4 @@
-import {createVolatilityQuotes} from './volatility-quotes-ui.mjs?v=20261204-native3';
+import {createVolatilityQuotes} from './volatility-quotes-ui.mjs?v=20261204-native4';
 const panel=document.getElementById('market-watchlist');
 const host=panel?.querySelector('[data-market-watchlist-widget]');
 let loaded=false;

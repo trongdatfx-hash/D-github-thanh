@@ -1,4 +1,4 @@
-import {normalizedTakerVolumeDelta,calculateDeltaVolumeStrength} from './engine.mjs?v=20261204-native3';
+import {normalizedTakerVolumeDelta,calculateDeltaVolumeStrength} from './engine.mjs?v=20261204-native4';
 
 // EUR quote taker delta gated by the direction of the same candle body.
 export function confirmedDeltaStrength(bars,step){

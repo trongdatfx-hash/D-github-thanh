@@ -1,4 +1,4 @@
-import {weightedPriceBands} from './engine.mjs?v=20261204-native3';
+import {weightedPriceBands} from './engine.mjs?v=20261204-native4';
 
 // Fixed causal gates, evaluated only at a closed candle. WLR excludes that
 // candle; no final H1 score, future pivot or full-phase extreme is consulted.

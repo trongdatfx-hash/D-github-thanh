@@ -1,5 +1,5 @@
-import {H1ScoreLedger,h1ScoreBars,lockedH1Blocks,scoreableH1Blocks,scoreTitle,SCORE_STEP} from './h1-box-score.mjs?v=20261204-native3';
-import {h1StripCell} from './h1-h4-strip.mjs?v=20261204-native3';
+import {H1ScoreLedger,h1ScoreBars,lockedH1Blocks,scoreableH1Blocks,scoreTitle,SCORE_STEP} from './h1-box-score.mjs?v=20261204-native4';
+import {h1StripCell} from './h1-h4-strip.mjs?v=20261204-native4';
 
 export function mountH1ScoreHistogram({chart,host,getState,storage=null}){
   const ledger=new H1ScoreLedger(storage),nodes=new Map();let frame=0,lineCache=null;

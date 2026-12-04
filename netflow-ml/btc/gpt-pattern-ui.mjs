@@ -1,4 +1,4 @@
-import {CHAT_MEMORY_KEY,updateMemory,exportChatSample} from './chat-pattern-export.mjs?v=20261204-native3';
+import {CHAT_MEMORY_KEY,updateMemory,exportChatSample} from './chat-pattern-export.mjs?v=20261204-native4';
 export function mountGptPattern({chart,getState}){
   const host=document.getElementById('chart'),card=document.querySelector('.chart-card');if(!host||document.getElementById('gpt-pattern-button'))return;
   const style=document.createElement('style');style.textContent=`

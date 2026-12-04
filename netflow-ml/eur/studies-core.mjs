@@ -1,13 +1,13 @@
-import {continuousH4Age} from './h4-trend-age.mjs?v=20261204-native3';
-import {aggregateHourlyRows} from './h1-h4-strip.mjs?v=20261204-native3';
-import {trendSessionAt,trendSessionRows} from './trend-session.mjs?v=20261204-native3';
-import {analyze,composite,calculateVolumeStrength,STEPS,sessionAt} from './engine.mjs?v=20261204-native3';
-import {analyzePivotDivergences} from './pivot-divergence.mjs?v=20261204-native3';
-import {stopLossZones} from './stop-loss-zones.mjs?v=20261204-native3';
-import {causalTrendChannels} from './causal-trend-channel.mjs?v=20261204-native3';
-import {channelStrengthBoxes} from './channel-strength-boxes.mjs?v=20261204-native3';
-import {buildWeeklyDailyPackets,h1CandleColorStates} from './weekly-trend-map.mjs?v=20261204-native3';
-import {chartFeatureRows} from './analogs-features.mjs?v=20261204-native3';
+import {continuousH4Age} from './h4-trend-age.mjs?v=20261204-native4';
+import {aggregateHourlyRows} from './h1-h4-strip.mjs?v=20261204-native4';
+import {trendSessionAt,trendSessionRows} from './trend-session.mjs?v=20261204-native4';
+import {analyze,composite,calculateVolumeStrength,STEPS,sessionAt} from './engine.mjs?v=20261204-native4';
+import {analyzePivotDivergences} from './pivot-divergence.mjs?v=20261204-native4';
+import {stopLossZones} from './stop-loss-zones.mjs?v=20261204-native4';
+import {causalTrendChannels} from './causal-trend-channel.mjs?v=20261204-native4';
+import {channelStrengthBoxes} from './channel-strength-boxes.mjs?v=20261204-native4';
+import {buildWeeklyDailyPackets,h1CandleColorStates} from './weekly-trend-map.mjs?v=20261204-native4';
+import {chartFeatureRows} from './analogs-features.mjs?v=20261204-native4';
 
 const H1_MS=STEPS['1h'];
 function aggregateHourlySignals(rows=[],hourlyRows=[]){

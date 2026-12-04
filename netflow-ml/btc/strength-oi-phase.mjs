@@ -1,5 +1,5 @@
-import {normCDF} from './engine.mjs?v=20261204-native3';
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
+import {normCDF} from './engine.mjs?v=20261204-native4';
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 
 const STEP = 900000;
 const sign = value => Number.isFinite(value) ? Math.sign(value) : null;

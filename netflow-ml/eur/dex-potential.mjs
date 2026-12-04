@@ -1,5 +1,5 @@
-import {gexPotentialCurve} from './gex-potential.mjs?v=20261204-native3';
-import {gexPotentialSegments} from './gex-profile.mjs?v=20261204-native3';
+import {gexPotentialCurve} from './gex-potential.mjs?v=20261204-native4';
+import {gexPotentialSegments} from './gex-profile.mjs?v=20261204-native4';
 // Relative visualization of signed Net Delta, not gamma, force or a price forecast.
 // U_delta(p) = -sum(netDelta_i * exp(-0.5 * ((p-strike_i)/sigma)^2)).
 export function dexPotentialCurve(rows,spot,options){

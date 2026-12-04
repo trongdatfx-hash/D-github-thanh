@@ -1,6 +1,6 @@
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
-import {stopBreakEvent,stopZoneId,latestStopBreaks} from './sl-breaks.mjs?v=20261204-native3';
-export function mountStopBreaks({chart,price,host,workerFactory=()=>new Worker(new URL('./sl-break-worker.mjs?v=20261204-native3',import.meta.url),{type:'module'})}){
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
+import {stopBreakEvent,stopZoneId,latestStopBreaks} from './sl-breaks.mjs?v=20261204-native4';
+export function mountStopBreaks({chart,price,host,workerFactory=()=>new Worker(new URL('./sl-break-worker.mjs?v=20261204-native4',import.meta.url),{type:'module'})}){
   let contextKey='',state=null,visible=false,history=[],observed=[],armed={},worker=null,busy=false,pending=null,requested='',completed='',generation=0;
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize:{width,height}})=>{
     if(!visible)return;
@@ -54,7 +54,7 @@ export function mountStopBreaks({chart,price,host,workerFactory=()=>new Worker(n
         // For a level first observed during a live candle, use subsequent quotes
         // only; an earlier wick in that candle must not create a retroactive hit.
         const event=old?stopBreakEvent(old,latest,{closeOnly:old.knownAt>latest.t,provisional:latest.t+900000>context.now}):null;
-        if(event){globalThis.dispatchEvent(new CustomEvent('dvp:sl-break',{detail:{...event,observed:true}}));observed=latestStopBreaks([...observed,{...event,observed:true}],context.now);delete armed[kind];}
+        if(event){globalThis.dispatchEvent(new CustomEvent('dvp-native-eurusdt:sl-break',{detail:{...event,observed:true}}));observed=latestStopBreaks([...observed,{...event,observed:true}],context.now);delete armed[kind];}
         const zone=context.selected[kind],inside=zone&&(kind==='support'?latest.c>=zone.level:latest.c<=zone.level);
         if(inside){const id=stopZoneId({...zone,kind});if(!observed.some(e=>e.zoneId===id))armed[kind]={...zone,kind,knownAt:old&&stopZoneId(old)===id&&old.level===zone.level?old.knownAt:context.now};}
       }

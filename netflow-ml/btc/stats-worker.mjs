@@ -1,5 +1,5 @@
-import {strengthStatistics} from './strength-stats.mjs?v=20261204-native3';
-import {flowAlignment} from './engine.mjs?v=20261204-native3';
+import {strengthStatistics} from './strength-stats.mjs?v=20261204-native4';
+import {flowAlignment} from './engine.mjs?v=20261204-native4';
 self.onmessage=({data})=>{try{
   const alignment=flowAlignment(data.rows.BTCUSDT??[],data.rows.BTCUSDT??[],{step:data.step});
   const stats=strengthStatistics({...data.rows,alignment},data.symbol,data.source,data.step);

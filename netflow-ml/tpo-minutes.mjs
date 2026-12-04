@@ -1,4 +1,4 @@
-import {parseTpoMinutes} from './tpo-profile.mjs?v=20261204-native3';
+import {parseTpoMinutes} from './tpo-profile.mjs?v=20261204-native4';
 // At most three session-sized requests; separate cache from indicator history.
 export class TpoMinuteLoader{
   constructor(get){this.get=get;this.entries=new Map();this.pending=null;this.controller=null;this.generation=0;}

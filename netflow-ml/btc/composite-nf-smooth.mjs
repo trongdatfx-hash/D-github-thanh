@@ -1,5 +1,5 @@
 // Display experiment: actual BTC quote taker flow; no price/H1/OI gates.
-import {normCDF} from './engine.mjs?v=20261204-native3';
+import {normCDF} from './engine.mjs?v=20261204-native4';
 export const NF_SMOOTH_VERSION='spy-nf-self-ewma-v2';
 const M=900000,finite=Number.isFinite;
 export function compositeNfSmooth(spy,{step=M,now=Date.now(),normLen=20,strLen=4,lookback=500}={}){

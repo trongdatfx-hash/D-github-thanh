@@ -1,6 +1,6 @@
-import {pattern,closedBars,settle,similar,dayNY,STEP} from './gpt-pattern-core.mjs?v=20261204-native3';
-import {chatFlowContext} from './chat-flow-context.mjs?v=20261204-native3';
-export const CHAT_MEMORY_KEY='dvp:chat-pattern-memory:v1';
+import {pattern,closedBars,settle,similar,dayNY,STEP} from './gpt-pattern-core.mjs?v=20261204-native4';
+import {chatFlowContext} from './chat-flow-context.mjs?v=20261204-native4';
+export const CHAT_MEMORY_KEY='dvp-native-btcusdt:chat-pattern-memory:v1';
 export function updateMemory(saved,bars,symbol,now=Date.now()){
   const memory=saved?.version===1&&Array.isArray(saved.samples)?saved:{version:1,samples:[]};
   return {version:1,samples:memory.samples.filter(s=>s?.version&&Number.isFinite(s.learnedAt)&&now-s.learnedAt<90*86400000).slice(-270).map(s=>s.symbol===symbol?settle(s,bars,now):s)};

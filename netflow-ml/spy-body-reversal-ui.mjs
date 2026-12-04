@@ -1,4 +1,4 @@
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 
 const PALETTE={lower:'#76d7ff',upper:'#ffd166',outline:'#07111f',tag:'#091a2b'};
 const colorOf=point=>point.direction>0?PALETTE.lower:PALETTE.upper;
