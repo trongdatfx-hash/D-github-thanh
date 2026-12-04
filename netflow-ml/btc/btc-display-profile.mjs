@@ -1,12 +1,4 @@
 // BTC display units only. Trading signals and raw OI/Greeks are unchanged.
-export const BTC_PANE_RATIOS=Object.freeze([.62,.26,.12]);
-export function btcPaneRatios(setup){
- const r=setup?.paneHeightRatios;
- if(!Array.isArray(r)||r.length!==3||r.some(v=>!Number.isFinite(v)||v<=0))return [...BTC_PANE_RATIOS];
- const sum=r.reduce((a,b)=>a+b,0),normalized=r.map(v=>v/sum);
- const oldDefault=[.67,.26,.07].every((v,i)=>Math.abs(v-normalized[i])<.012);
- return !setup?.btcDisplayVersion&&oldDefault?[...BTC_PANE_RATIOS]:normalized;
-}
 function niceStep(value){
  const power=10**Math.floor(Math.log10(value)),fraction=value/power;
  return [1,2,2.5,5,10].find(n=>n>=fraction)*power;

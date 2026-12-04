@@ -1,4 +1,4 @@
-import {btcPaneRatios,btcSpectrumScale} from './btc-display-profile.mjs?v=20261204-btc-scale1';
+import {btcSpectrumScale} from './btc-display-profile.mjs?v=20261204-btc-scale2';
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261204-native4';
 import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261204-native4';
 let wlrBandShapeControl;
@@ -303,7 +303,7 @@ function saveChartSetup(){
     const visible=chart.timeScale().getVisibleRange(),timeRange=visible&&Number.isFinite(Number(visible.from))&&Number.isFinite(Number(visible.to))?{from:Number(visible.from),to:Number(visible.to)}:null;
     const logicalRange=chart.timeScale().getVisibleLogicalRange(),priceRanges=capturePriceRanges();
     if(daoV2Stats&&!daoV2Stats.saveSetup())throw Error('Không lưu được setup TK V₂; kiểm tra phí hoặc quyền lưu trữ');
-    writeSetupJSON(SETUP_STORAGE_KEY,{...readChartSetup(),version:1,btcDisplayVersion:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})});
+    writeSetupJSON(SETUP_STORAGE_KEY,{...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})});
     const verified=readChartSetup()?.paneHeightRatios;
     if(!verified||verified.length!==paneHeightRatios.length||verified.some((ratio,index)=>ratio!==paneHeightRatios[index]))throw Error('Chưa xác nhận được tỷ lệ pane đã lưu; hãy thử lại');
     button.textContent='✓ Đã lưu '+paneHeightRatios.map(ratio=>Math.round(ratio*100)).join('/')+'%';
@@ -314,7 +314,7 @@ function saveChartSetup(){
 }
 
 function restoreSavedPaneLayout(){
-  const ratios=btcPaneRatios(readChartSetup());
+  const ratios=readChartSetup()?.paneHeightRatios;
   if(!ratios)return;
   // Auto fullscreen and the chart's ResizeObserver settle after init.
   // Reapply once at that size, without locking subsequent user drags.
@@ -494,7 +494,7 @@ function init(){
   $('chart').dataset.compositeStrengthVersion=COMPOSITE_STRENGTH_VERSION;
   $('chart').dataset.commonVolumeInput='true-taker-quote-delta-70-30';
   // Restore the saved proportional split once; later resizes follow the chart's stretch factors.
-  restorePaneHeightRatios(chart,btcPaneRatios(readChartSetup()));
+  if(!restorePaneHeightRatios(chart,readChartSetup()?.paneHeightRatios))restorePaneHeightRatios(chart,[.67,.26,.07]);
   marks=L.createSeriesMarkers(price,[]);
   chart.subscribeCrosshairMove(p=>{if(!p.sourceEvent)return;inspectedTime=p.time?p.time*1000:null;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);});
   $('chart').addEventListener('pointerleave',()=>{inspectedTime=null;showTooltip(rows[$('symbol').value]?.at(-1)?.t);});

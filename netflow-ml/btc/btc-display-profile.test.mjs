@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {btcPaneRatios,btcSpectrumScale} from './btc-display-profile.mjs';
+import {btcSpectrumScale} from './btc-display-profile.mjs';
 import {continuousCvdSpectrum} from './engine.mjs';
 import {oiSpectrum} from './oi-spectrum.mjs';
 import {buildSpectrumComparison} from './paired-spectrum.mjs';
@@ -9,11 +9,6 @@ import {dexPotentialFor} from './dex-potential.mjs';
 const step=900000,start=Date.parse('2026-12-04T05:00:00Z');
 function bars(mult=1){return Array.from({length:20},(_,i)=>({t:start+i*step,end:start+(i+1)*step-1,o:(50000+i*20)*mult,h:(50100+i*20)*mult,l:(49900+i*20)*mult,c:(50020+i*20)*mult,net:(i+1)*1000,v:100}));}
 const now=start+20*step;
-test('migrates old defaults while respecting saved custom pane sizes',()=>{
- assert.deepEqual(btcPaneRatios(null),[.62,.26,.12]);assert.deepEqual(btcPaneRatios({paneHeightRatios:[.67,.26,.07]}),[.62,.26,.12]);
- assert.deepEqual(btcPaneRatios({paneHeightRatios:[.5,.3,.2]}),[.5,.3,.2]);
- const r=btcPaneRatios({btcDisplayVersion:1,paneHeightRatios:[.67,.26,.07]});assert(Math.abs(r[0]-.67)<1e-10);
-});
 test('BTC scale follows price and volatility, independent of dollars quoted',()=>{
  const a=btcSpectrumScale(bars(),{now,step}),b=btcSpectrumScale(bars(2),{now,step});
  assert(a.range>=1000&&a.range<10000);assert(a.binStep>=25&&a.range/a.binStep<=64);assert.equal(b.range,a.range*2);assert.equal(b.binStep,a.binStep*2);
