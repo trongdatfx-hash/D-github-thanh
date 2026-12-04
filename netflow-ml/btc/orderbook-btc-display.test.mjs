@@ -24,6 +24,6 @@ test('renderer marks separate scale and never changes source quantities',()=>{
  const before=JSON.stringify([...book.bids]),texts=[],rects=[];
  const ctx=new Proxy({fillText:s=>texts.push(s),fillRect:(...a)=>rects.push(a)}, {get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>(o[k]=v,true)});
  const g=drawBtcBook({context:ctx,mediaSize:{width:800,height:400},book,options:{step:0,width:.25,zoom:'auto',enhance:true,values:true},...cfg});
- assert(g.count>=20);assert(texts.some(s=>s.includes('GIÁ RIÊNG')));assert(texts.some(s=>s.includes('BTC')));assert(rects.every(r=>r.every(Number.isFinite)));
+ assert(g.count>=20);assert.equal(g.top,32);assert(rects.filter(r=>r[2]>1).every(r=>r[0]+r[2]<=210));assert(texts.some(s=>s.includes('GIÁ RIÊNG')));assert(texts.some(s=>s.includes('BTC')));assert(rects.every(r=>r.every(Number.isFinite)));
  assert.equal(JSON.stringify([...book.bids]),before);
 });

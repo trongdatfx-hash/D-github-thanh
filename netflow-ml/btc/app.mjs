@@ -13,7 +13,7 @@ let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261204-native4';
 let oiBottomLayer;
 import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios,writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
-import {mountOrderBook} from './orderbook-ui.mjs?v=20261204-btc-ob1';
+import {mountOrderBook} from './orderbook-ui.mjs?v=20261204-btc-ob2';
 import {mountTpo} from './tpo-ui.mjs?v=20261204-native4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261204-native4';
 import {mountStopBreaks} from './sl-breaks-ui.mjs?v=20261204-native4';

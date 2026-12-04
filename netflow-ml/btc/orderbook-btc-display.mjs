@@ -10,7 +10,7 @@ export function btcBookGeometry(book,{low,high,height,priceToY,step=0,zoom='auto
  const nativeTop=priceToY(topPrice),nativeBottom=priceToY(bottomPrice);
  if(!Number.isFinite(nativeTop)||!Number.isFinite(nativeBottom))return null;
  const nativeHeight=Math.abs(nativeTop-nativeBottom),target=Math.min(220,height*.5),magnified=zoom==='auto'&&nativeHeight<Math.min(100,target*.65)&&target>50;
- const center=priceToY((min+max)/2),top=magnified?Math.max(32,Math.min(height-target-8,center-target/2)):Math.min(nativeTop,nativeBottom);
+ const top=magnified?32:Math.min(nativeTop,nativeBottom);
  const plotHeight=magnified?target:nativeHeight;
  const yFor=p=>magnified?top+(topPrice-p)/(topPrice-bottomPrice)*plotHeight:priceToY(p);
  const rowHeight=Math.max(3,Math.min(12,plotHeight/(Math.max(1,(topPrice-bottomPrice)/step))*.86));
@@ -22,7 +22,7 @@ export function bookBarRatio(quantity,maximum,enhance=true){
 export function drawBtcBook({context:ctx,mediaSize:{width,height},book,options,priceToY,low,high}){
  const g=btcBookGeometry(book,{low,high,height,priceToY,step:options.step,zoom:options.zoom});
  if(!g)return null;
- const right=width-2,maxWidth=Math.min(width<650?120:260,width*options.width),maximum=Math.max(...g.rows.map(r=>r.quantity));
+ const maxWidth=Math.min(width<650?120:260,width*options.width),right=g.magnified?maxWidth+8:width-2,maximum=Math.max(...g.rows.map(r=>r.quantity));
  ctx.save();ctx.beginPath();ctx.rect(right-maxWidth-3,0,maxWidth+3,height);ctx.clip();
  if(g.magnified){ctx.fillStyle='rgba(7,19,32,.88)';ctx.fillRect(right-maxWidth-3,g.top-28,maxWidth+3,g.bottom-g.top+48);}
  const biggest=new Set(['bid','ask'].flatMap(side=>g.rows.filter(r=>r.side===side).sort((a,b)=>b.quantity-a.quantity).slice(0,3))),occupied=[],counts=new Map();
