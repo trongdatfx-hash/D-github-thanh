@@ -5,7 +5,7 @@ import {oiWidthByBar} from '../oi-width.mjs';
 import {oiCandleBars} from '../oi-candle-bars.mjs';
 import {oiSpectrum} from '../oi-spectrum.mjs';
 const step=900000,now=Date.parse('2026-11-04T18:00:00Z');
-const sample=(ago,oi=100)=>({timestamp:now-ago*step,sumOpenInterest:oi,symbol:'XAUUSDT'});
+const sample=(ago,oi=100)=>({timestamp:now-ago*step,sumOpenInterest:oi,symbol:'SPYUSDT'});
 test('retains multi-day history, replaces corrections and rejects invalid periods',()=>{
   const old=sample(300),recent=sample(1);
   const merged=mergeOiHistory('15m',[[old,recent],[{...recent,sumOpenInterest:120},sample(-1),sample(9000),{...recent,symbol:'QQQUSDT'},{...sample(2),sumOpenInterest:0},{...sample(3),timestamp:now-100}]],now);

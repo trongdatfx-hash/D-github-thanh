@@ -1,5 +1,5 @@
-import {oiDeltaGates} from './oi-delta-gate.mjs?v=20261104-ml-oi1';
-import {oiSpectrumDay} from './oi-spectrum.mjs?v=20261104-ml-oi1';
+import {oiDeltaGates} from './oi-delta-gate.mjs?v=20261104-oi-p62-1';
+import {oiSpectrumDay} from './oi-spectrum.mjs?v=20261104-oi-smooth1';
 
 export const OI_GROUP_LABELS={
   'up-oi-increase':'TĂNG · MUA CHỦ ĐỘNG · OI TĂNG',

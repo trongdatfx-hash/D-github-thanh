@@ -1,12 +1,12 @@
-import {BOX_DEFAULTS,strengthBoxes,strengthBoxLabel,summarizeStrengthBox} from './strength-box-core.mjs?v=20261026-channel-box1';
-import {encodeStrengthBox,earlyBoxRuleScore} from './strength-box-encoding.mjs?v=20261026-early-box1';
+import {BOX_DEFAULTS,strengthBoxes,strengthBoxLabel,summarizeStrengthBox} from './strength-box-core.mjs?v=20261029-price-delta1';
+import {encodeStrengthBox,earlyBoxRuleScore} from './strength-box-encoding.mjs?v=20261029-price-delta1';
 function prefixR2(prices){const n=prices.length,xm=(n-1)/2,ym=prices.reduce((a,b)=>a+b,0)/n;let xx=0,xy=0,yy=0;for(let i=0;i<n;i++){xx+=(i-xm)**2;xy+=(i-xm)*(prices[i]-ym);yy+=(prices[i]-ym)**2;}return xx>0&&yy>0?Math.max(0,Math.min(1,xy*xy/(xx*yy))):0;}
 
 // Display annotations of the channels currently drawn, not forecast snapshots.
 // Closed-channel display qualification can be retrospective, just like its rails.
 export function channelStrengthBoxes(rows,{channels=[],earlyChannels=[],showEarly=true,back=8,now=Infinity,step=900000,compositeRows=new Map(),volumeRows=new Map(),compositeMode='annotate',compositeThreshold=.15}={}){
  if(!Number.isInteger(back)||back<0||back>60)throw Error('Invalid channel box back bars');
- const closed=rows.filter(r=>r.end<now),raw=strengthBoxes(closed,{now,step}),byTime=new Map(),trs=[];let previous=null,rma=null;
+ const closed=rows.filter(r=>r.end<now),raw=strengthBoxes(closed,{now,step,compositeRows,compositeMode,compositeThreshold}),byTime=new Map(),trs=[];let previous=null,rma=null;
  for(let i=0;i<closed.length;i++){
   const r=closed[i],tr=Math.max(r.h-r.l,previous?Math.abs(r.h-previous.c):0,previous?Math.abs(r.l-previous.c):0);
   if(previous&&r.t-previous.t!==step){trs.length=0;rma=null;}
@@ -54,5 +54,6 @@ export function channelStrengthBoxes(rows,{channels=[],earlyChannels=[],showEarl
    snapshots.set(row.t,snapshot);
   }
  }
- return {version:'causal-channel-strength-box-v2',boxes,latest:boxes.at(-1)??null,snapshots,settings:{...BOX_DEFAULTS,back,showEarly,trigger:'causal-channel',compositeMode,compositeThreshold}};
+ const weekendBoxes=raw.boxes.filter(box=>box.phase==='WEEKEND'),weekendSnapshots=new Map([...raw.snapshots].filter(([,box])=>box.phase==='WEEKEND'));
+ return {version:'causal-channel-strength-box-v2',boxes,latest:boxes.at(-1)??null,snapshots,weekendBoxes,weekendSnapshots,settings:{...BOX_DEFAULTS,back,showEarly,trigger:'causal-channel',compositeMode,compositeThreshold}};
 }

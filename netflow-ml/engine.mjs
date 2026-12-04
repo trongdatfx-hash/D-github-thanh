@@ -1,8 +1,5 @@
-export const COMPOSITE_STRENGTH_VERSION='dcommon-taker-70-30-v1';
+export const COMPOSITE_STRENGTH_VERSION='spy-price-confirmed-taker-v1';
 export function requireCompositeStrengthVersion(value){if(value?.strengthVersion!==COMPOSITE_STRENGTH_VERSION)throw Error('Composite Strength version mismatch; rebuild features and profiles');return value;}
-export const DATA_SYMBOL='XAUUSDT';
-// SPYUSDT/QQQUSDT are compatibility slots used by the copied chart modules.
-// Both slots are populated only from DATA_SYMBOL; no SPY or QQQ market request is made.
 export const SYMBOLS=['SPYUSDT','QQQUSDT'];
 export const STEPS={'5m':300000,'15m':900000,'30m':1800000,'1h':3600000};
 const clock=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -12,10 +9,9 @@ export function sessionAt(t){
   return {day:`${p.year}-${p.month}-${p.day}`,session:['Sat','Sun'].includes(p.weekday)?'WEEKEND':m<240||m>=1200?'NIGHT':m<570?'PRE':m<960?'RTH':'POST'};
 }
 export function validateSymbol(info,symbol){
-  const sourceSymbol=SYMBOLS.includes(symbol)?DATA_SYMBOL:symbol;
-  const s=info?.symbols?.find(x=>x.symbol===sourceSymbol);
-  if(!SYMBOLS.includes(symbol)||!s||s.status!=='TRADING'||s.quoteAsset!=='USDT'||!['PERPETUAL','TRADIFI_PERPETUAL'].includes(s.contractType))throw Error(`${DATA_SYMBOL}: API chưa xác nhận hợp đồng USDT perpetual đang TRADING`);
-  return {...s,chartAlias:symbol,sourceSymbol:DATA_SYMBOL};
+  const s=info?.symbols?.find(x=>x.symbol===symbol);
+  if(!SYMBOLS.includes(symbol)||!s||s.status!=='TRADING'||s.quoteAsset!=='USDT'||!['PERPETUAL','TRADIFI_PERPETUAL'].includes(s.contractType))throw Error(`${symbol}: API chưa xác nhận hợp đồng USDT perpetual đang TRADING`);
+  return s;
 }
 export function parseKlines(rows,now,step,{includeOpen=false}={}){
   if(!Array.isArray(rows)||!Number.isFinite(now)||!Object.values(STEPS).includes(step))throw Error('Kline/thời gian không hợp lệ');
@@ -32,16 +28,11 @@ export function parseKlines(rows,now,step,{includeOpen=false}={}){
 export function composite(a,b,step=null){
   // Keep additive quote flows intact; only the Strength impulse changes.
   step??=[...a,...b].map(r=>r.end-r.t+1).find(x=>Object.values(STEPS).includes(x))??STEPS['15m'];
-  const sameXauSource=a.length===b.length&&a.length>0&&a.every((x,i)=>{const y=b[i];return y&&x.t===y.t&&x.o===y.o&&x.h===y.h&&x.l===y.l&&x.c===y.c&&x.q===y.q&&x.buy===y.buy;});
-  if(sameXauSource){
-    const delta=normalizedTakerVolumeDelta(a,step);
-    return a.map((x,i)=>({t:x.t,end:x.end,day:x.day,session:x.session,q:x.q,buy:x.buy,sell:x.sell,net:x.net,nf:x.nf,strengthImpulse:Math.tanh(delta[i].value),strengthVersion:COMPOSITE_STRENGTH_VERSION,sourceSymbol:DATA_SYMBOL}));
-  }
-  const spyDelta=normalizedTakerVolumeDelta(a,step),qqqDelta=normalizedTakerVolumeDelta(b,step),deltaMap=new Map(qqqDelta.map(r=>[r.t,r.value])),spyMap=new Map(spyDelta.map(r=>[r.t,r.value])),other=new Map(b.map(x=>[x.t,x]));
+  const spyDelta=normalizedTakerVolumeDelta(a,step),spyMap=new Map(spyDelta.map(r=>[r.t,r.value])),other=new Map(b.map(x=>[x.t,x]));
   return a.flatMap(x=>{
     const y=other.get(x.t);if(!y)return [];
     const q=x.q+y.q,buy=x.buy+y.buy,sell=x.sell+y.sell,net=x.net+y.net;
-    const strengthImpulse=commonTakerDeltaValue(spyMap.get(x.t),deltaMap.get(x.t));
+    const impulse=spyMap.get(x.t),strengthImpulse=(x.c-x.o)*(2*x.buy-x.q)>0?impulse:0;
     return [{t:x.t,end:x.end,day:x.day,session:x.session,q,buy,sell,net,nf:q>0?100*net/q:null,strengthImpulse,strengthVersion:COMPOSITE_STRENGTH_VERSION}];
   });
 }
@@ -192,14 +183,14 @@ export function volumeDeltaStrengthColor(deltaValue,strengthValue){
   return deltaSign>0?`rgba(26,224,163,${alpha})`:`rgba(255,77,112,${alpha})`;
 }
 export function volumeDeltaStrengthValue(deltaValue){
-  return Number.isFinite(deltaValue)?Math.max(-1,Math.min(1,deltaValue/2)):0;
+  return Number.isFinite(deltaValue)?deltaValue:0;
 }
 export function symmetricPriceRange(range,{floor=1}={}){
   if(!Number.isFinite(range?.minValue)||!Number.isFinite(range?.maxValue)||!Number.isFinite(floor)||floor<=0)throw Error('Miền giá đối xứng không hợp lệ');
   const bound=Math.max(floor,Math.abs(range.minValue),Math.abs(range.maxValue));
   return {minValue:-bound,maxValue:bound};
 }
-export function calculateVolumeStrength(bars,step,{normLen=20,strLen=8,halfLife=2,lookback=500}={}){
+export function calculateVolumeStrength(bars,step,{normLen=20,strLen=8,halfLife=2,lookback=500,alphaForBar=null}={}){
   if(!Array.isArray(bars)||!Object.values(STEPS).includes(step)||![normLen,strLen,lookback].every(x=>Number.isInteger(x)&&x>0)||!Number.isFinite(halfLife)||halfLife<0)throw Error('Tham số Volume Strength không hợp lệ');
   const deltas=directionalVolumeDelta(bars,step,{normLen});let impulses=[],magnitudes=[],ew=null,previous=null;
   const alpha=halfLife>0?1-2**(-1/Math.max(1,halfLife)):1;
@@ -208,7 +199,9 @@ export function calculateVolumeStrength(bars,step,{normLen=20,strLen=8,halfLife=
     impulses.push(delta.value);if(impulses.length>strLen)impulses.shift();
     if(impulses.length<strLen)return null;
     const r=impulses.reduce((s,x)=>s+x,0);
-    ew=ew===null?r:ew+alpha*(r-ew);
+    const adaptive=typeof alphaForBar==='function'?alphaForBar({t:delta.t,r,previous:ew}):alpha;
+    const smoothing=Number.isFinite(adaptive)?Math.max(.01,Math.min(1,adaptive)):alpha;
+    ew=ew===null?r:ew+smoothing*(r-ew);
     const rs=halfLife>0?ew:r;
     magnitudes.push(Math.abs(rs));if(magnitudes.length>lookback)magnitudes.shift();
     if(magnitudes.length<lookback)return null;
@@ -232,17 +225,19 @@ export function weightedPriceBands(bars,step,{window=50,mult=2}={}){
   let history=[],prev=null;
   return bars.map(b=>{
     if(prev!==null&&b.t-prev!==step)history=[];prev=b.t;
-    let mid=null,upper=null,lower=null,sigma=null;
+    let mid=null,upper=null,lower=null,sigma=null,slope=null;
     if(history.length>=window){
       const sample=history.slice(-window),y=sample.map(x=>x.c),weights=sample.map((x,i)=>i+1),sw=window*(window+1)/2;
       let sx=0,sy=0,sxx=0,sxy=0;
       for(let i=0;i<window;i++){const w=weights[i];sx+=w*i;sy+=w*y[i];sxx+=w*i*i;sxy+=w*i*y[i];}
-      const den=sw*sxx-sx*sx,slope=(sw*sxy-sx*sy)/den,intercept=(sy-slope*sx)/sw;
+      const den=sw*sxx-sx*sx;
+      slope=(sw*sxy-sx*sy)/den;
+      const intercept=(sy-slope*sx)/sw;
       let sse=0;for(let i=0;i<window;i++){const e=y[i]-intercept-slope*i;sse+=weights[i]*e*e;}
       sigma=Math.sqrt(sse/sw);mid=intercept+slope*window;upper=mid+mult*sigma;lower=mid-mult*sigma;
     }
     history.push({t:b.t,c:b.c});if(history.length>window)history.shift();
-    return {t:b.t,mid,upper,lower,sigma};
+    return {t:b.t,mid,upper,lower,sigma,slope};
   });
 }
 // Causal WLR-8 trend quality for price-line thickness. The current candle is

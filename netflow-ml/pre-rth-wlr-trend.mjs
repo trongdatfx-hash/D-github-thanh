@@ -293,3 +293,5 @@ export function historicalTrendAgeStates({priceRows=[],strengthRows=[],volumeRow
   }
   return result;
 }
+
+

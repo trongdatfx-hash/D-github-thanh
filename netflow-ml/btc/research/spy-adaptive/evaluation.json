@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-29",
+  "modelTraining": {
+    "seed": 1729,
+    "trainSamples": 5548,
+    "validationSamples": 1147,
+    "selectedEpoch": 100,
+    "horizonBars": 4,
+    "labelAtrThreshold": 0.5,
+    "method": "soft-label expert distillation; tanh MLP 21-16-9",
+    "inputs": "SPY OHLCV, taker quote flow, QQQ quote flow; OI excluded (no aligned archive)",
+    "liveValidated": false,
+    "profitabilityValidated": false
+  },
+  "trainThrough": "2026-08-31T23:59:59.999Z",
+  "selectionThrough": "2026-09-30T23:59:59.999Z",
+  "archiveThrough": "2026-11-12T23:59:59.999Z",
+  "limitations": [
+    "Closed M15 only; no intrabar replay",
+    "No OI historical features",
+    "No fees, execution, or P&L simulation",
+    "Adaptive is an experiment, not a validated trading replacement",
+    "Direction accuracy excludes neutral labels and neutral outputs; assess coverage too"
+  ],
+  "periods": [
+    {
+      "period": "2026-10",
+      "fixed": {
+        "samples": 1020,
+        "directionSamples": 695,
+        "directionAccuracy": 0.4330935251798561,
+        "directionCoverage": 0.6813725490196079,
+        "mse": 1.018248271034453,
+        "flips": 103,
+        "quickReturnFlipsWithin4Bars": 34
+      },
+      "rule": {
+        "samples": 1020,
+        "directionSamples": 612,
+        "directionAccuracy": 0.4411764705882353,
+        "directionCoverage": 0.6,
+        "mse": 0.9535199272040055,
+        "flips": 68,
+        "quickReturnFlipsWithin4Bars": 7
+      },
+      "neural": {
+        "samples": 1020,
+        "directionSamples": 641,
+        "directionAccuracy": 0.42745709828393136,
+        "directionCoverage": 0.6284313725490196,
+        "mse": 0.9523304637053347,
+        "flips": 88,
+        "quickReturnFlipsWithin4Bars": 20
+      }
+    },
+    {
+      "period": "2026-11 (through 12 Nov)",
+      "fixed": {
+        "samples": 312,
+        "directionSamples": 199,
+        "directionAccuracy": 0.5778894472361809,
+        "directionCoverage": 0.6378205128205128,
+        "mse": 0.8573397548401395,
+        "flips": 20,
+        "quickReturnFlipsWithin4Bars": 4
+      },
+      "rule": {
+        "samples": 312,
+        "directionSamples": 176,
+        "directionAccuracy": 0.5795454545454546,
+        "directionCoverage": 0.5641025641025641,
+        "mse": 0.8271309795327719,
+        "flips": 16,
+        "quickReturnFlipsWithin4Bars": 2
+      },
+      "neural": {
+        "samples": 312,
+        "directionSamples": 185,
+        "directionAccuracy": 0.6054054054054054,
+        "directionCoverage": 0.592948717948718,
+        "mse": 0.7931572428681049,
+        "flips": 18,
+        "quickReturnFlipsWithin4Bars": 3
+      }
+    },
+    {
+      "period": "holdout",
+      "fixed": {
+        "samples": 1332,
+        "directionSamples": 894,
+        "directionAccuracy": 0.465324384787472,
+        "directionCoverage": 0.6711711711711712,
+        "mse": 0.9805579879619093,
+        "flips": 123,
+        "quickReturnFlipsWithin4Bars": 38
+      },
+      "rule": {
+        "samples": 1332,
+        "directionSamples": 788,
+        "directionAccuracy": 0.4720812182741117,
+        "directionCoverage": 0.5915915915915916,
+        "mse": 0.9239153088305629,
+        "flips": 84,
+        "quickReturnFlipsWithin4Bars": 9
+      },
+      "neural": {
+        "samples": 1332,
+        "directionSamples": 826,
+        "directionAccuracy": 0.46731234866828086,
+        "directionCoverage": 0.6201201201201201,
+        "mse": 0.9150466462119295,
+        "flips": 106,
+        "quickReturnFlipsWithin4Bars": 23
+      }
+    }
+  ]
+}

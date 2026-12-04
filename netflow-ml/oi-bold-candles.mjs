@@ -2,17 +2,18 @@
 // A primitive follows chart zoom, pane resizing and price-axis dragging.
 export function oiBodyWidth(spacing){
   if(!Number.isFinite(spacing)||spacing<2)return 0;
-  return Math.min(spacing*.94,Math.max(1,spacing*.65)*1.5);
+  const emphasis=Math.max(0,Math.min(1,(spacing-3)/3));
+  return spacing*(.72+.18*emphasis);
 }
 export function oiBodyContrast(color,kind){
   if(kind==='up-oi-increase')return {body:'#1243be',border:null};
-  if(kind==='down-oi-increase')return {body:'#5b21b6',border:null};
-  if(kind==='up-oi-decrease')return {body:'#1351ee',border:'#fff3bf'};
-  if(kind==='down-oi-decrease')return {body:'#8b5cf6',border:'#fff3bf'};
+  if(kind==='down-oi-increase')return {body:'#9333ea',border:null};
+  if(kind==='up-oi-decrease')return {body:'#1351ee',border:'#5eeaff'};
+  if(kind==='down-oi-decrease')return {body:'#a855f7',border:'#ffb020'};
   const hex=/^#([0-9a-f]{6})$/i.exec(color??'');
   const [r,g,b]=hex?[0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16)):[0,0,0];
   // Follow the existing candle's UP/DOWN/WAIT tone, including H1/H4 colors.
-  const body=g>r&&g>b?'#1351ee':r>g&&r>b?'#8b5cf6':'#788391';
+  const body=g>r&&g>b?'#1351ee':r>g&&r>b?'#a855f7':'#788391';
   return {body,border:'#fff3bf'};
 }
 export class OiBoldCandles {
@@ -37,9 +38,9 @@ export class OiBoldCandles {
         const left=Math.round((x-width/2)*rx),right=Math.round((x+width/2)*rx),top=Math.round(Math.min(open,close)*ry),bottom=Math.round(Math.max(open,close)*ry);
         const palette=oiBodyContrast(row.color,row.oiKind),w=Math.max(1,right-left),h=Math.max(1,bottom-top);
         context.fillStyle=palette.body;context.fillRect(left,top,w,h);
-        // Draw inside the body bounds so neither OHLC height nor spacing changes.
+        // Draw inside the body bounds to preserve the original OHLC height.
         if(palette.border&&w>=3*rx&&h>=3*ry){
-          const edge=Math.max(1,Math.min(rx,ry));context.strokeStyle=palette.border;context.lineWidth=edge;
+          const edge=Math.max(1,Math.min(2*rx,2*ry,w/3,h/3));context.strokeStyle=palette.border;context.lineWidth=edge;
           context.strokeRect(left+edge/2,top+edge/2,w-edge,h-edge);
         }
       }

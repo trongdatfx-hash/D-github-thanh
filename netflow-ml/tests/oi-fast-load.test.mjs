@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OiFastLoader} from '../oi-fast-load.mjs';
 import {OiHistory} from '../oi-history.mjs';
-const now=Date.parse('2026-11-04T15:00:00Z'),sample={symbol:'XAUUSDT',timestamp:now,sumOpenInterest:100};
+const now=Date.parse('2026-11-04T15:00:00Z'),sample={symbol:'SPYUSDT',timestamp:now,sumOpenInterest:100};
 const memory=()=>new OiHistory({read:async()=>[],write:async(_,data)=>data});
 test('tail begins without waiting for disk and becomes visible before full history',async()=>{
   let restore,full;const events=[],calls=[],history=new OiHistory({read:()=>new Promise(resolve=>{restore=resolve;}),write:async(_,data)=>data});
