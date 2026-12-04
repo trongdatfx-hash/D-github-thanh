@@ -1,3 +1,6 @@
+import {LatestWorker,createMemo} from './render-budget.mjs?v=20261204-perf1';
+const renderMemo=createMemo(12);
+const closedKeyMemo=new WeakMap();
 import {btcSpectrumScale} from './btc-display-profile.mjs?v=20261204-btc-scale2';
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261204-native4';
 import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261204-native4';
@@ -13,7 +16,7 @@ let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261204-native4';
 let oiBottomLayer;
 import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios,writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
-import {mountOrderBook} from './orderbook-ui.mjs?v=20261204-btc-ob2';
+import {mountOrderBook} from './orderbook-ui.mjs?v=20261204-perf1';
 import {mountTpo} from './tpo-ui.mjs?v=20261204-native4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261204-native4';
 import {mountStopBreaks} from './sl-breaks-ui.mjs?v=20261204-native4';
@@ -43,7 +46,7 @@ import {OiFastLoader} from './oi-fast-load.mjs?v=20261204-native4';
 import {spyCandleVolumeFlow,buildSpectrumComparison,drawPairedSpectrum,spectrumPriceGroup,confirmSpectrumGroup} from './paired-spectrum.mjs?v=20261204-native4';
 import {OiHistory} from './oi-history.mjs?v=20261204-native4';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
-import {OiBoldCandles} from './oi-bold-candles.mjs?v=20261204-native4';
+import {OiBoldCandles} from './oi-bold-candles.mjs?v=20261204-perf1';
 import {oiCandleBars,OI_GROUP_LABELS} from './oi-candle-bars.mjs?v=20261204-native4';
 import {oiSpectrum} from './oi-spectrum.mjs?v=20261204-native4';
 import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261204-native4';
@@ -334,7 +337,9 @@ function resetStudies(){
 function colorStorage(){try{return globalThis.localStorage;}catch{return null;}}
 function recordH1ColorPaint(){if(h1CandleMap.size||h1H4CandleMap.size)requestAnimationFrame(()=>{$('chart').dataset.firstH1ColorPaintMs??=String(Math.round(performance.now()));});}
 function h1BodyColorSourceKey(data){
+  if(data&&closedKeyMemo.has(data))return closedKeyMemo.get(data);
   const key=closedColorSourceKey(data);
+  if(data)closedKeyMemo.set(data,key?`body-v1|${key}`:key);
   return key?`body-v1|${key}`:key;
 }
 function restoreH1Colors(data){
@@ -347,7 +352,7 @@ function restoreH1Colors(data){
 }
 function ensureStudiesWorker(){
   if(!studiesWorker){
-    studiesWorker=new Worker(new URL('./studies-worker.mjs?v=20261204-native4',import.meta.url),{type:'module'});
+    studiesWorker=new LatestWorker(new Worker(new URL('./studies-worker.mjs?v=20261204-native4',import.meta.url),{type:'module'}));
     studiesWorker.onmessage=({data})=>{
       if(data.type==='history-ready'){
         h1HistoryKnown=true;h1HistoryRevision=archiveColorRevision(data.archive);
@@ -370,7 +375,7 @@ function ensureStudiesWorker(){
   }
 }
 function requestStudies(){
-  if(!cache)return;
+  if(document.hidden||!cache)return;
   const symbol=$('symbol').value,interval=$('interval').value,p=rows[symbol]??[],closed=p.filter(r=>r.end<cache.serverTime);
   if(!closed.length)return;
   const options={minScore:Number($('geometry-score').value)};
@@ -384,15 +389,16 @@ function requestStudies(){
   studiesWorker.postMessage({key,sourceKey,rows,volumeRows:volumeStrengthRows,symbol,interval,options,now:cache.serverTime,raw:cache,useH1Smooth,geometryOiSamples:oiStamp==='15m'?oiAppliedSamples:[]});
 }
 function requestStats(){
-  if(!cache)return;
+  if(document.hidden||!cache)return;
   const context=[$('symbol').value,$('signal').value,$('interval').value].join('|');
   if(statsData===cache&&statsContext===context)return;
   statsData=cache;statsContext=context;
   if(!statsWorker){
-    statsWorker=new Worker(new URL('./stats-worker.mjs?v=20261204-native4',import.meta.url),{type:'module'});
+    statsWorker=new LatestWorker(new Worker(new URL('./stats-worker.mjs?v=20261204-perf1',import.meta.url),{type:'module'}));
     statsWorker.onmessage=({data})=>{if(data.id!==statsRequest||data.error)return;statsMap=data.stats;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);};
     statsWorker.onerror=()=>{statsWorker?.terminate();statsWorker=null;statsData=null;};
   }
+  $('chart').dataset.statsQueueBound='1 active + 1 latest';
   statsWorker.postMessage({id:++statsRequest,rows,symbol:$('symbol').value,source:$('signal').value,step:STEPS[$('interval').value]});
 }
 
@@ -496,7 +502,7 @@ function init(){
   // Restore the saved proportional split once; later resizes follow the chart's stretch factors.
   if(!restorePaneHeightRatios(chart,readChartSetup()?.paneHeightRatios))restorePaneHeightRatios(chart,[.67,.26,.07]);
   marks=L.createSeriesMarkers(price,[]);
-  chart.subscribeCrosshairMove(p=>{if(!p.sourceEvent)return;inspectedTime=p.time?p.time*1000:null;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);});
+  chart.subscribeCrosshairMove(p=>{if(!p.sourceEvent)return;const nextTime=p.time?p.time*1000:null;if(nextTime===inspectedTime)return;inspectedTime=nextTime;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);});
   $('chart').addEventListener('pointerleave',()=>{inspectedTime=null;showTooltip(rows[$('symbol').value]?.at(-1)?.t);});
   chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{scheduleCvdSpectrum();scheduleDaySeparators();scheduleGeometryOverlay();scheduleH1H4Strip();});
   window.addEventListener('resize',()=>{applyResponsiveChartOptions();scheduleCvdSpectrum();scheduleDaySeparators();scheduleGeometryOverlay();scheduleH1H4Strip();scheduleH1Status();requestAnimationFrame(positionFixedPaneReadouts);requestAnimationFrame(updateCandleCountdown);});
@@ -854,6 +860,7 @@ function drawGeometryOverlay(){
   context.restore();
 }
 function render(fit=false){
+  if(document.hidden&&!fit)return;
   const renderStarted=performance.now();
   const p=rows[$('symbol').value]??[];
   tpoLayer?.update();
@@ -889,12 +896,11 @@ function render(fit=false){
   priceBandMap=new Map(priceBands.map(x=>[x.t,x]));
   const h1ScoreRecords=h1Wlr?(h1ScoreLayer?.getLineScores()??[]):[];
   $('chart').dataset.candleH1BoxColor=h1BoxColor?'active':'off';$('chart').dataset.candleH1BoxPreviewBars=String([...h1CandleMap.values()].filter(x=>x.preview).length);$('chart').dataset.candleH1BoxStates=String(h1CandleMap.size);
-  const bodyVolumeBars=(cache?.BTCUSDT??[]).map(bar=>({...bar,v:Math.abs(bar.c-bar.o)}));
   const bodyVolumeStep=STEPS[$('interval').value];
-  // Fixed half-life 2 bars for the line, candle signs, OI phases and TK V2.
-  // H1 display/score updates cannot change this source or its EWMA speed.
-  const bodyVolumeRows=bodyVolumeBars.length
-    ?analyze(bodyVolumeBars,bodyVolumeStep,{strength:calculateVolumeStrength(bodyVolumeBars,bodyVolumeStep,{halfLife:2})}):[];
+  const bodyVolumeRows=renderMemo('body-volume',[cache?.BTCUSDT,bodyVolumeStep],()=>{
+    const bars=(cache?.BTCUSDT??[]).map(bar=>({...bar,v:Math.abs(bar.c-bar.o)}));
+    return bars.length?analyze(bars,bodyVolumeStep,{strength:calculateVolumeStrength(bars,bodyVolumeStep,{halfLife:2})}):[];
+  });
   const bodyVolumeByTime=new Map(bodyVolumeRows.map(row=>[row.t,row]));
   const gexSignalNow=Date.now()+serverOffsetMs;
   const gexClosedBody=$('symbol').value==='BTCUSDT'&&$('interval').value==='15m'?bodyVolumeRows.filter(r=>r.t+bodyVolumeStep<=gexSignalNow).at(-1):null;
@@ -966,7 +972,7 @@ function render(fit=false){
   }
   setOptions(series.strengthOi8,{visible:oi8On});
   const nfOn=nfSmoothEnabled(),nfWindow=Number($('nf-smooth-window')?.value??4);
-  nfSmoothRows=nfOn?compositeNfSmooth(cache?.BTCUSDT??[],{now:cache?.serverTime??Date.now(),strLen:nfWindow}):[];
+  nfSmoothRows=renderMemo('nf-closed',[nfOn,nfWindow,h1BodyColorSourceKey(cache),cache?.BTCUSDT?.at(-1)?.t],()=>nfOn?compositeNfSmooth(cache?.BTCUSDT??[],{now:cache?.serverTime??Date.now(),strLen:nfWindow}):[]);
   nfSmoothMap=new Map(nfSmoothRows.map(x=>[x.t,x]));
   writeSeries('nfSmooth',series.nfSmooth,nfSmoothRows.map(x=>Number.isFinite(x.value)?{time:x.t/1000,value:x.value}:{time:x.t/1000}),seriesContext+'|c-nf-'+nfWindow);
   $('chart').dataset.nfSmoothSource='SPY_TAKER_QUOTE';$('chart').dataset.nfSmoothWindow=String(nfWindow);$('chart').dataset.nfSmoothMode=nfOn?'closed-bars-self-adaptive':'off';
@@ -1142,7 +1148,7 @@ function showStartupPreview(data){
 function acceptChartData(data,fit,live){
  const step=STEPS[data.interval];
  if(oiStamp!==data.interval)void refreshOiWidths(data.interval);
- rows={BTCUSDT:analyze(data.BTCUSDT,step),BTCUSDT:analyze(data.BTCUSDT,step),COMPOSITE:analyze(composite(data.BTCUSDT,data.BTCUSDT,step),step)};
+ rows={BTCUSDT:analyze(data.BTCUSDT,step),COMPOSITE:analyze(composite(data.BTCUSDT,data.BTCUSDT,step),step)};
  volumeStrengthRows=analyze(data.BTCUSDT,step,{strength:calculateVolumeStrength(data.BTCUSDT,step)});
  spyVolumeDeltaRows=directionalVolumeDelta(rows.BTCUSDT,step);
   volumeStrengthMap=new Map(volumeStrengthRows.map(r=>[r.t,r]));
@@ -1321,7 +1327,7 @@ if(init()){
   setInterval(()=>{if(!document.hidden)void refreshOiWidths($('interval').value);},15000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){void refreshOiWidths($('interval').value);void currentOiLoader.start();}});
   setInterval(()=>{if(!document.hidden)refreshCalendar();},CALENDAR_REFRESH_MS);
-  setInterval(updateCandleCountdown,250);
+  setInterval(()=>{if(!document.hidden)updateCandleCountdown();},1000);
 }
 
 

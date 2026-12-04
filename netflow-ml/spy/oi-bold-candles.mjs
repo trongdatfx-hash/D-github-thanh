@@ -32,7 +32,7 @@ export class OiBoldCandles {
     if(!width)return;
     target.useBitmapCoordinateSpace(({context,horizontalPixelRatio:rx,verticalPixelRatio:ry,bitmapSize})=>{
       context.save();
-      for(const row of this.data){
+      for(const row of visibleCandleRows(this.data,ts.getVisibleRange())){
         const x=ts.timeToCoordinate(row.time),open=this.series.priceToCoordinate(row.open),close=this.series.priceToCoordinate(row.close);
         if(x===null||open===null||close===null||x*rx<0||x*rx>bitmapSize.width)continue;
         const left=Math.round((x-width/2)*rx),right=Math.round((x+width/2)*rx),top=Math.round(Math.min(open,close)*ry),bottom=Math.round(Math.max(open,close)*ry);
@@ -47,4 +47,10 @@ export class OiBoldCandles {
       context.restore();
     });
   }
+}
+
+export function visibleCandleRows(data,range){
+ if(!range||!Number.isFinite(Number(range.from))||!Number.isFinite(Number(range.to)))return data;
+ const bound=(t,upper)=>{let lo=0,hi=data.length;while(lo<hi){const m=(lo+hi)>>>1;if(data[m].time<t||(upper&&data[m].time===t))lo=m+1;else hi=m;}return lo;};
+ return data.slice(bound(Number(range.from),false),bound(Number(range.to),true));
 }

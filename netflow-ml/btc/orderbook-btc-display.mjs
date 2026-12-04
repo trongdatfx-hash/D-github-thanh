@@ -19,8 +19,8 @@ export function btcBookGeometry(book,{low,high,height,priceToY,step=0,zoom='auto
 export function bookBarRatio(quantity,maximum,enhance=true){
  const r=Math.max(0,Math.min(1,quantity/maximum));return enhance?Math.sqrt(r):r;
 }
-export function drawBtcBook({context:ctx,mediaSize:{width,height},book,options,priceToY,low,high}){
- const g=btcBookGeometry(book,{low,high,height,priceToY,step:options.step,zoom:options.zoom});
+export function drawBtcBook({context:ctx,mediaSize:{width,height},book,options,priceToY,low,high,geometry=null}){
+ const g=geometry??btcBookGeometry(book,{low,high,height,priceToY,step:options.step,zoom:options.zoom});
  if(!g)return null;
  const maxWidth=Math.min(width<650?120:260,width*options.width),right=g.magnified?maxWidth+8:width-2,maximum=Math.max(...g.rows.map(r=>r.quantity));
  ctx.save();ctx.beginPath();ctx.rect(right-maxWidth-3,0,maxWidth+3,height);ctx.clip();
@@ -49,4 +49,13 @@ export function drawBtcBook({context:ctx,mediaSize:{width,height},book,options,p
   ctx.font='600 10px system-ui';ctx.textAlign='right';ctx.fillStyle='#c5d9ef';ctx.fillText('OB √',right-3,Math.max(12,g.top-5));
  }
  ctx.restore();return {...g,count};
+}
+
+export function createBookGeometryCache(){
+ let last=null,result=null;
+ return (book,options)=>{
+  const key=[book,book?.id,options.low,options.high,options.height,options.step,options.zoom];
+  if(last&&key.every((v,i)=>Object.is(v,last[i])))return result;
+  last=key;result=btcBookGeometry(book,options);return result;
+ };
 }

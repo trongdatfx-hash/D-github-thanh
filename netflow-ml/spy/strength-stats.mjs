@@ -27,27 +27,30 @@ export function strengthState(bars,alignment,source){
     flowDirection:flowSign(signal.nf),pairSigns,alignment};
 }
 
-function add(pools,key,entryTime,exitTime,value,mfe=null,mae=null){
-  const pool=pools.get(key)??{n:0,positive:0,flat:0,sum:0,lastExit:-Infinity,values:[],excursions:[]};
+function add(pools,key,entryTime,exitTime,value,mfe=null,mae=null,tradeCost=0){
+  const pool=pools.get(key)??{n:0,positive:0,flat:0,sum:0,lastExit:-Infinity,values:[],excursions:[],netSorted:[],mfeSorted:[],maeSorted:[],netSum:0,netWins:0,netPositive:0,netNegative:0};
   // Each cohort contains disjoint outcome windows (shared endpoints excluded).
   if(entryTime<=pool.lastExit)return;
   pool.n++;pool.positive+=value>1e-10?1:0;pool.flat+=Math.abs(value)<=1e-10?1:0;pool.sum+=value;pool.values.push(value);
   if(Number.isFinite(mfe)&&Number.isFinite(mae))pool.excursions.push({mfe,mae});
+  const net=value-tradeCost;pool.netSum+=net;pool.netWins+=net>1e-10?1:0;pool.netPositive+=Math.max(0,net);pool.netNegative+=Math.min(0,net);
+  insertSorted(pool.netSorted,net);
+  if(Number.isFinite(mfe)&&Number.isFinite(mae)){insertSorted(pool.mfeSorted,mfe);insertSorted(pool.maeSorted,mae);}
   pool.lastExit=exitTime;pools.set(key,pool);
 }
 function median(values){
   if(!values.length)return null;const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);
   return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
 }
+function insertSorted(values,value){let lo=0,hi=values.length;while(lo<hi){const m=(lo+hi)>>>1;if(values[m]<value)lo=m+1;else hi=m;}values.splice(lo,0,value);}
+function sortedMedian(values){if(!values?.length)return null;const m=Math.floor(values.length/2);return values.length%2?values[m]:(values[m-1]+values[m])/2;}
 function summary(pool,minSamples,tradeCost){
-  const n=pool?.n??0,ready=n>=minSamples;
-  const net=(pool?.values??[]).map(value=>value-tradeCost),wins=net.filter(value=>value>1e-10).length;
-  const grossProfit=net.reduce((sum,value)=>sum+Math.max(0,value),0),grossLoss=-net.reduce((sum,value)=>sum+Math.min(0,value),0);
-  const excursionN=pool?.excursions?.length??0,excursionReady=excursionN>=minSamples;
-  return {n,ready,flat:pool?.flat??0,rate:ready?100*pool.positive/n:null,mean:ready?pool.sum/n:null,
-    tradeCost,winRate:ready?100*wins/n:null,expectancy:ready?net.reduce((a,b)=>a+b,0)/n:null,
-    medianReturn:ready?median(net):null,profitFactor:ready?(grossLoss>1e-12?grossProfit/grossLoss:grossProfit>1e-12?Infinity:null):null,
-    excursionN,excursionReady,medianMfe:excursionReady?median(pool.excursions.map(x=>x.mfe)):null,medianMae:excursionReady?median(pool.excursions.map(x=>x.mae)):null};
+ const n=pool?.n??0,ready=n>=minSamples,excursionN=pool?.excursions.length??0,excursionReady=excursionN>=minSamples;
+ const grossProfit=pool?.netPositive??0,grossLoss=-(pool?.netNegative??0);
+ return {n,ready,flat:pool?.flat??0,rate:ready?100*pool.positive/n:null,mean:ready?pool.sum/n:null,
+ tradeCost,winRate:ready?100*pool.netWins/n:null,expectancy:ready?pool.netSum/n:null,
+ medianReturn:ready?sortedMedian(pool.netSorted):null,profitFactor:ready?(grossLoss>1e-12?grossProfit/grossLoss:grossProfit>1e-12?Infinity:null):null,
+ excursionN,excursionReady,medianMfe:excursionReady?sortedMedian(pool.mfeSorted):null,medianMae:excursionReady?sortedMedian(pool.maeSorted):null};
 }
 
 export function strengthStatistics(rows,priceSymbol,source,step,{minSamples=MIN_SAMPLES,memory=[],tradeCost=0}={}){
@@ -59,7 +62,7 @@ export function strengthStatistics(rows,priceSymbol,source,step,{minSamples=MIN_
   const pools=HORIZONS.map(()=>({group:new Map(),detail:new Map(),baseline:new Map()})),result=new Map(),generated=[];
   const firstTime=price[0]?.t??Infinity,oldMemory=memory.filter(x=>HORIZONS.includes(x?.h)&&Number.isFinite(x.entryTime)&&Number.isFinite(x.exitTime)&&Number.isFinite(x.availableAt)&&Number.isFinite(x.value)&&typeof x.groupKey==='string'&&typeof x.detailKey==='string'&&typeof x.baselineKey==='string'&&x.entryTime<firstTime).sort((a,b)=>a.availableAt-b.availableAt);
   const remembered=HORIZONS.map(h=>oldMemory.filter(x=>x.h===h)),memoryCursor=HORIZONS.map(()=>0);
-  const addRecord=(pool,record)=>{add(pool.group,record.groupKey,record.entryTime,record.exitTime,record.value,record.mfe,record.mae);add(pool.detail,record.detailKey,record.entryTime,record.exitTime,record.value,record.mfe,record.mae);add(pool.baseline,record.baselineKey,record.entryTime,record.exitTime,record.value,record.mfe,record.mae);};
+  const addRecord=(pool,record)=>{add(pool.group,record.groupKey,record.entryTime,record.exitTime,record.value,record.mfe,record.mae,tradeCost);add(pool.detail,record.detailKey,record.entryTime,record.exitTime,record.value,record.mfe,record.mae,tradeCost);add(pool.baseline,record.baselineKey,record.entryTime,record.exitTime,record.value,record.mfe,record.mae,tradeCost);};
   for(let i=0;i<price.length;i++){
     const stats={};
     for(let k=0;k<HORIZONS.length;k++){
