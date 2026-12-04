@@ -11,7 +11,8 @@ const DEX_LINE_KEY='netflow:dex:line:v1';
 export function mountGex({chart,price,context}){
   const label=document.createElement('label');
   label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">Phổ GEX';
-  document.getElementById('cvd-spectrum-toggle').closest('label').after(label);
+  const anchor=document.getElementById('alignment')?.closest('label');
+  if(anchor)anchor.after(label);else document.querySelector('.toggles').append(label);
   const toggle=label.querySelector('input'),settings=document.createElement('details');settings.id='gex-settings';
   settings.innerHTML='<summary>GEX 5DTE</summary><div class="gex-panel"><label class="gex-switch"><input id="gex-panel-toggle" type="checkbox">Hiện phổ GEX</label><label class="gex-switch"><input id="gex-line-toggle" type="checkbox">Thế năng tổng hợp GEX</label><label class="gex-switch"><input id="gex-dots-toggle" type="checkbox">Chấm động trên line GEX</label><small id="gex-dynamic-status" role="status"></small><small>Trắng: giá hiện tại. Vàng rỗng: vùng GEX dương gần giá, trong phạm vi 1%. Vàng đặc: tiến gần qua 3 M5 đóng, SPY V và C Taker NF M15 cùng hướng; GEX không quá 60 phút. Cỡ chấm = độ mạnh tương đối, không phải xác suất.</small><small>Đường U tổng hợp Net GEX của mọi strike: xanh = Net GEX dương, đỏ = âm, xám = gần 0 (1% biên độ cực đại). Màu theo Net GEX đã làm trơn, không phải Call/Put. U là thế năng tương đối; không dùng điểm U=0 thay cho Zero Gamma.</small></div>';
   const dexControl=document.createElement('label');dexControl.className='gex-switch';

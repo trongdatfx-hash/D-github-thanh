@@ -23,7 +23,7 @@ test('Automatic 5DTE UI removes manual import/source switch and saves visibility
  globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
  let fetches=0,primitive,redraws=0;
  globalThis.fetch=async()=>{fetches++;throw Error('offline');};
- const mount=()=>{nodes.set('cvd-spectrum-toggle',new Element());return mountGex({chart:{timeScale:()=>({timeToCoordinate:()=>100})},price:{attachPrimitive:p=>{primitive=p;p.attached({requestUpdate:()=>redraws++});},priceToCoordinate:v=>v},context:()=>({symbol:'SPYUSDT',anchor:t})});};
+ const mount=()=>{nodes.set('alignment',new Element());return mountGex({chart:{timeScale:()=>({timeToCoordinate:()=>100})},price:{attachPrimitive:p=>{primitive=p;p.attached({requestUpdate:()=>redraws++});},priceToCoordinate:v=>v},context:()=>({symbol:'SPYUSDT',anchor:t})});};
  try{
   let layer=mount();
   assert.equal(nodes.get('gex-last-updated').textContent,'Cập nhật GEX gần nhất: 06:05:18 28/11/2026 (giờ Việt Nam)');

@@ -46,7 +46,7 @@ export function computeStudies({rows,volumeRows,symbol,interval,options,now,tren
     h1H4CandleColors=h1CandleColors;
   }
   if(typeof onH1Ready==='function')onH1Ready(h1CandleColors,h1H4CandleColors);
-  const geometry=analyzePivotDivergences({...input,h1CandleColors},options),channels=causalTrendChannels(closedPrice,{volumeRows:input.volume,maxHistory:12});
+  const geometry=options?.geometry===false?{pivots:[],events:[],lines:[],summary:{}}:analyzePivotDivergences({...input,h1CandleColors},options),channels=options?.channels===false?{trends:[],total:0}:causalTrendChannels(closedPrice,{volumeRows:input.volume,maxHistory:12});
   const breakout=null,points=[],backtest=null;
   const model=interval==='15m'&&trend?trend:{rows,volume:volumeRows},modelPrice=(model.rows[symbol]??p).filter(r=>(r.end??r.t)<now),modelTimes=new Set(modelPrice.map(r=>r.t));
   const pivot=stopLossZones({price:modelPrice,oiSamples:geometryOiSamples,h1CandleColors,volume:model.volume.filter(r=>modelTimes.has(r.t))},STEPS[interval]);
