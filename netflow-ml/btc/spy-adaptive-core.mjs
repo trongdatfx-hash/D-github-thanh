@@ -1,5 +1,5 @@
-import {analyze,calculateVolumeStrength,sessionAt} from './engine.mjs?v=20261118-wlr-band-slope';
-import {buildWedgeContexts,closedWedgeStates,adjustParametersForWedge} from './spy-adaptive-wedge.mjs?v=20261129-wedge-nn1';
+import {analyze,calculateVolumeStrength,sessionAt} from './engine.mjs?v=20261204-native3';
+import {buildWedgeContexts,closedWedgeStates,adjustParametersForWedge} from './spy-adaptive-wedge.mjs?v=20261204-native3';
 
 export const ADAPTIVE_VERSION='spy-body-adaptive-mlp-v1';
 export const STEP=900000,BASE_ALPHA=1-2**(-.5);

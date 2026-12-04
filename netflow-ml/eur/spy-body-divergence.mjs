@@ -1,4 +1,4 @@
-import {priorBandAtr} from './wlr-band-shape.mjs?v=20261129-band-shape1';
+import {priorBandAtr} from './wlr-band-shape.mjs?v=20261204-native3';
 export const SPY_BODY_DIVERGENCE_DEFAULTS=Object.freeze({left:3,right:2,minGap:4,maxGap:64,minPriceATR:.15,minStrength:.08});
 const finite=Number.isFinite;
 

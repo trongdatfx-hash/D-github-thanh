@@ -1,5 +1,5 @@
-import {normCDF,sessionAt} from './engine.mjs?v=20261118-wlr-band-slope';
-import {h1VolumeAlphaSchedule} from './spy-volume-h1.mjs?v=20261105-spyv-h1-1';
+import {normCDF,sessionAt} from './engine.mjs?v=20261204-native3';
+import {h1VolumeAlphaSchedule} from './spy-volume-h1.mjs?v=20261204-native3';
 
 const STEP=900000,BASE_ALPHA=1-2**(-.5);
 const sum=a=>a.reduce((s,x)=>s+x,0);

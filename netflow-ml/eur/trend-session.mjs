@@ -1,5 +1,5 @@
-import {europeOpen} from './market-clock.mjs?v=20261029-price-delta1';
-import {ny,tradingDay,closeMinute} from './rth-structure.mjs?v=20261029-price-delta1';
+import {europeOpen} from './market-clock.mjs?v=20261204-native3';
+import {ny,tradingDay,closeMinute} from './rth-structure.mjs?v=20261204-native3';
 
 export function trendSessionAt(t){
  const p=ny(t),active=tradingDay(p.day)&&t>=europeOpen(p.day)&&p.minute<closeMinute(p.day);

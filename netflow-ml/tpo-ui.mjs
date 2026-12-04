@@ -1,7 +1,7 @@
-import {tpoWindows,buildTpo} from './tpo-profile.mjs?v=20261123-tpo-trades4';
-import {TpoMinuteLoader} from './tpo-minutes.mjs?v=20261123-tpo-trades4';
-import {TpoTradeLoader} from './tpo-trades.mjs?v=20261123-tpo-trades4';
-import {tpoRenderMode,compactTpoRows} from './tpo-layout.mjs?v=20261123-tpo-trades4';
+import {tpoWindows,buildTpo} from './tpo-profile.mjs?v=20261204-native3';
+import {TpoMinuteLoader} from './tpo-minutes.mjs?v=20261204-native3';
+import {TpoTradeLoader} from './tpo-trades.mjs?v=20261204-native3';
+import {tpoRenderMode,compactTpoRows} from './tpo-layout.mjs?v=20261204-native3';
 export function mountTpo({chart,price,controls,host,get,context}){
   const box=document.createElement('span');box.className='tpo-controls';
   box.innerHTML='<label><input id="tpo-toggle" type="checkbox" checked>TPO</label><label>Mốc <select id="tpo-anchor"><option value="DAY" selected>Ngày · từ 00h NY</option><option value="BOTH">PRE + RTH</option><option value="PRE">PRE</option><option value="RTH">RTH</option></select></label><label>Bước giá <select id="tpo-row-size"><option value="0.1">0.1</option><option value="0.2">0.2</option><option value="0.5" selected>0.5</option><option value="1">1</option><option value="2">2</option></select></label><label>Kiểu TPO <select id="tpo-layout"><option value="STACKED">Gộp phổ</option><option value="EXPANDED">Trải thời gian</option></select></label><label>Nguồn TPO <select id="tpo-source"><option value="TRADES" selected>Khớp lệnh · thử</option><option value="AUTO">Ưu tiên M1</option><option value="M15">M15</option></select></label><small id="tpo-status" role="status">Chờ nến M15</small>';

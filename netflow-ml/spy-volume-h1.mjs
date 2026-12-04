@@ -1,5 +1,5 @@
 // Display experiment: H1 changes the EWMA speed before Gaussian normalization.
-import {calculateVolumeStrength,analyze} from './engine.mjs?v=20261105-spyv-h1-1';
+import {calculateVolumeStrength,analyze} from './engine.mjs?v=20261204-native3';
 const HOUR=3600000;
 export function h1VolumeAlphaSchedule(bars,states,{step=900000,now=Date.now()}={}){
   const blocks=new Map();

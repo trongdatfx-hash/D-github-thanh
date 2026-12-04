@@ -1,5 +1,5 @@
-import {reversalTrendReadings} from './spy-body-reversal-trend.mjs?v=20261120-v2-hold2';
-import {sessionAt} from './engine.mjs?v=20261118-wlr-band-slope';
+import {reversalTrendReadings} from './spy-body-reversal-trend.mjs?v=20261204-native3';
+import {sessionAt} from './engine.mjs?v=20261204-native3';
 
 const STEP=900000,EPS=1e-9;
 const validBar=b=>b.sourceComplete!==false&&[b.t,b.o,b.h,b.l,b.c].every(Number.isFinite)&&b.l>0&&b.l<=Math.min(b.o,b.c)&&b.h>=Math.max(b.o,b.c);

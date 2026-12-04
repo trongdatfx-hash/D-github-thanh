@@ -1,10 +1,10 @@
-import {GEX_AUTO_KEY,GEX_AUTO_SLOT_KEY,browserRefreshDue,claimBrowserSlot} from './gex-auto-refresh.mjs?v=20261202-auto2';
-import {GEX_API_USAGE_KEY,recordApiResponse,apiUsageText} from './gex-api-usage.mjs?v=20261202-auto2';
-import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261202-auto2';
-import {gexScheduleState} from './gex-schedule-status.mjs?v=20261202-auto2';
-import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261203-gex-sync1';
-import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261203-gex-sync1';
-import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261203-gex-sync1';
+import {GEX_AUTO_KEY,GEX_AUTO_SLOT_KEY,browserRefreshDue,claimBrowserSlot} from './gex-auto-refresh.mjs?v=20261204-native3';
+import {GEX_API_USAGE_KEY,recordApiResponse,apiUsageText} from './gex-api-usage.mjs?v=20261204-native3';
+import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261204-native3';
+import {gexScheduleState} from './gex-schedule-status.mjs?v=20261204-native3';
+import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261204-native3';
+import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261204-native3';
+import {TRADYTICS_CACHE_KEY,TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261204-native3';
 export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({}),getM5=null}){
   let snapshot=null,message='',rangePct=3,group='5dte',sourceLabel='Bản lưu trên thiết bị';
   let displayCache=null,displaySource=null,displayRange=null;

@@ -1,4 +1,4 @@
-import {expectedGexSlot} from './gex-schedule-status.mjs?v=20261202-auto2';
+import {expectedGexSlot} from './gex-schedule-status.mjs?v=20261204-native3';
 export const GEX_AUTO_KEY='netflow-ml-eur:gex:auto-refresh:enabled';
 export const GEX_AUTO_SLOT_KEY='netflow-ml-eur:gex:auto-refresh:slot:v1';
 export function browserRefreshDue({now=Date.now(),collection=null,lastSlot=null,usage=[],hidden=false,enabled=true,ready=false}={}){

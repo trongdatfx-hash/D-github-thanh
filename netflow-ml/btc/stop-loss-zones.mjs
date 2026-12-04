@@ -1,5 +1,5 @@
-import {causalAtr,confirmedPricePivots} from './pivot-divergence.mjs?v=20261120-clean1';
-import {strengthOi8} from './strength-oi8.mjs?v=20261111-oi8';
+import {causalAtr,confirmedPricePivots} from './pivot-divergence.mjs?v=20261204-native3';
+import {strengthOi8} from './strength-oi8.mjs?v=20261204-native3';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const quantile=(a,p)=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.floor((s.length-1)*p)]:0;};
 // Scores rank observed support. They are not probabilities of stop survival.

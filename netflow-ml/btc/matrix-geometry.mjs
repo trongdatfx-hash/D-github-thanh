@@ -1,10 +1,10 @@
-import {strengthOi8} from './strength-oi8.mjs?v=20261111-oi8';
-import {oi8PivotLevels} from './oi8-pivot-levels.mjs?v=20261114-trend-oi8';
-import {analyzeGeometry,causalAtr,classifyBreakoutRetest} from './geometry.mjs?v=20261108-price-break-only1';
-import {weightedPriceBands,directionalVolumeDelta} from './engine.mjs?v=20261105-spyv-h1-1';
-import {lockedH1Blocks,scoreH1Box,h1ScoreBars} from './h1-box-score.mjs?v=20261107-outside-fast1';
-import {buildH1Matrix,matrixOptions} from './h1-matrix-state.mjs?v=20261107-matrix-2m15-1';
-import {oiCandleBars} from './oi-candle-bars.mjs?v=20261104-oi-p62-1';
+import {strengthOi8} from './strength-oi8.mjs?v=20261204-native3';
+import {oi8PivotLevels} from './oi8-pivot-levels.mjs?v=20261204-native3';
+import {analyzeGeometry,causalAtr,classifyBreakoutRetest} from './geometry.mjs?v=20261204-native3';
+import {weightedPriceBands,directionalVolumeDelta} from './engine.mjs?v=20261204-native3';
+import {lockedH1Blocks,scoreH1Box,h1ScoreBars} from './h1-box-score.mjs?v=20261204-native3';
+import {buildH1Matrix,matrixOptions} from './h1-matrix-state.mjs?v=20261204-native3';
+import {oiCandleBars} from './oi-candle-bars.mjs?v=20261204-native3';
 
 export const MATRIX_GEOMETRY_VERSION='matrix-lines-oi8-v2';
 const M15=900000,H1=3600000,finite=Number.isFinite;

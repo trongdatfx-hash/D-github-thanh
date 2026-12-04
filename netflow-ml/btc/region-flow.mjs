@@ -1,4 +1,4 @@
-import {oiDeltaGates} from './oi-delta-gate.mjs?v=20261104-oi-p62-1';
+import {oiDeltaGates} from './oi-delta-gate.mjs?v=20261204-native3';
 
 // Each column uses only its own candle and preceding observations. Price bins
 // estimate where flow occurred; they are not positions' entry prices.

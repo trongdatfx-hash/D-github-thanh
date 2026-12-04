@@ -1,4 +1,4 @@
-import {oiSpectrumDay} from './oi-spectrum.mjs?v=20261104-oi-stale-fast2';
+import {oiSpectrumDay} from './oi-spectrum.mjs?v=20261204-native3';
 
 export function spyCandleVolumeFlow(bars){
   return bars.filter(b=>[b.o,b.c,b.v].every(Number.isFinite)&&b.v>=0).map(b=>({...b,net:Math.sign(b.c-b.o)*b.v}));

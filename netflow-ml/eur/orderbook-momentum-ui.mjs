@@ -1,4 +1,4 @@
-import {OrderBookMomentum,BinanceAggTradeFeed,MOMENTUM_LABELS} from './orderbook-momentum.mjs?v=20261125-ob-persist1';
+import {OrderBookMomentum,BinanceAggTradeFeed,MOMENTUM_LABELS} from './orderbook-momentum.mjs?v=20261204-native3';
 
 const pct=x=>`${x>0?'+':''}${(x*100).toFixed(0)}%`;
 export function mountMomentumReadout({chart,host,symbolControl,horizon=300}){

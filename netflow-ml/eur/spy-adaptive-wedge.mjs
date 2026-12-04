@@ -1,4 +1,4 @@
-import {detectPriceWedges} from './price-wedge.mjs?v=20261129-wedge-nn1';
+import {detectPriceWedges} from './price-wedge.mjs?v=20261204-native3';
 const STEP=900000;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export const WEDGE_ADAPTIVE_DEFAULTS=Object.freeze({insideSlow:.30,thresholdBoost:.04,breakoutBoost:.60,breakoutBars:4,minFlow:.05});

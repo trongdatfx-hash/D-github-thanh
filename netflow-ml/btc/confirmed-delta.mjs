@@ -1,4 +1,4 @@
-import {normalizedTakerVolumeDelta,calculateDeltaVolumeStrength} from './engine.mjs?v=20261029-price-delta1';
+import {normalizedTakerVolumeDelta,calculateDeltaVolumeStrength} from './engine.mjs?v=20261204-native3';
 
 // BTC quote taker delta gated by the direction of the same candle body.
 export function confirmedDeltaStrength(bars,step){

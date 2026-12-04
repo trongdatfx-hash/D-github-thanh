@@ -1,4 +1,4 @@
-import {volatilityQuoteState} from './volatility-quotes.mjs?v=20261106-session-open1';
+import {volatilityQuoteState} from './volatility-quotes.mjs?v=20261204-native3';
 export function createVolatilityQuotes(panel){
  if(!panel)return;
  const section=document.createElement('section');section.className='volatility-quotes';section.setAttribute('aria-label','VIX và VIX9D · Yahoo Finance · báo giá trễ');

@@ -1,5 +1,5 @@
-import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {gexMapping,projectGexStrike} from './gex-calibration.mjs?v=20261126-gex3';
+import {isGexRth} from './gex-sl-refresh.mjs?v=20261204-native3';
+import {gexMapping,projectGexStrike} from './gex-calibration.mjs?v=20261204-native3';
 // Observe live M5 closes only; mounting a chart never replays historical crossings.
 export function createGexMarketSignals(){
  let revision=null,lastCloseTime=0,previous=null,driftSent=false;

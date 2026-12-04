@@ -1,4 +1,4 @@
-import {CHART_SETUP_KEY,readChartSetup} from './chart-setup-state.mjs?v=20261122-setup1';
+import {CHART_SETUP_KEY,readChartSetup} from './chart-setup-state.mjs?v=20261204-native3';
 
 export const OI_BOTTOM_CONTROL='oi-bottom-toggle';
 // Signed OI changes accumulate within each contiguous XAU V body-color run.

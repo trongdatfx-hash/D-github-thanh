@@ -1,4 +1,4 @@
-import {fetchPublishedExposure} from './exposure-published.mjs?v=20261203-gex-sync1';
+import {fetchPublishedExposure} from './exposure-published.mjs?v=20261204-native3';
 export const GEX_COLLECTION_CACHE_KEY='netflow-ml-btc:gex:collection-status:v1';
 const outcomes=new Set(['updated','unchanged','waiting','error','skipped']);
 const modes=new Set(['schedule','condition','manual']);

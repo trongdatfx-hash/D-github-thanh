@@ -1,6 +1,6 @@
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
-import {stopBreakEvent,stopZoneId,latestStopBreaks} from './sl-breaks.mjs?v=20261129-sl-break1';
-export function mountStopBreaks({chart,price,host,workerFactory=()=>new Worker(new URL('./sl-break-worker.mjs?v=20261129-sl-break1',import.meta.url),{type:'module'})}){
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
+import {stopBreakEvent,stopZoneId,latestStopBreaks} from './sl-breaks.mjs?v=20261204-native3';
+export function mountStopBreaks({chart,price,host,workerFactory=()=>new Worker(new URL('./sl-break-worker.mjs?v=20261204-native3',import.meta.url),{type:'module'})}){
   let contextKey='',state=null,visible=false,history=[],observed=[],armed={},worker=null,busy=false,pending=null,requested='',completed='',generation=0;
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize:{width,height}})=>{
     if(!visible)return;

@@ -1,5 +1,5 @@
-import {analyzeTrendSource,computeStudies} from './studies-core.mjs?v=20261120-clean2';
-import {loadPersistentHistory} from './history-store.mjs?v=20261029-price-delta1';
+import {analyzeTrendSource,computeStudies} from './studies-core.mjs?v=20261204-native3';
+import {loadPersistentHistory} from './history-store.mjs?v=20261204-native3';
 let serial=0,trend=null,trendKey='',historyPending=null;
 function historyTask(){
   if(!historyPending)historyPending=loadPersistentHistory({days:365}).finally(()=>{historyPending=null;});

@@ -1,5 +1,5 @@
-import {analyze,composite,calculateStrength,normalizedTakerVolumeDelta,commonTakerDeltaValue,calculateDeltaVolumeStrength,COMPOSITE_STRENGTH_VERSION} from './engine.mjs?v=20261029-price-delta1';
-export {normalizedTakerVolumeDelta,commonTakerDeltaValue,calculateDeltaVolumeStrength} from './engine.mjs?v=20261029-price-delta1';
+import {analyze,composite,calculateStrength,normalizedTakerVolumeDelta,commonTakerDeltaValue,calculateDeltaVolumeStrength,COMPOSITE_STRENGTH_VERSION} from './engine.mjs?v=20261204-native3';
+export {normalizedTakerVolumeDelta,commonTakerDeltaValue,calculateDeltaVolumeStrength} from './engine.mjs?v=20261204-native3';
 
 // Compatibility facade for callers that formerly requested D common. It now
 // returns the same price-confirmed XAU taker Strength used by Composite.

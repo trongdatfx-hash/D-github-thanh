@@ -1,5 +1,5 @@
-import {detectPriceWedges} from './price-wedge.mjs?v=20261129-wedge1';
-import {CHART_SETUP_KEY,readChartSetup} from './chart-setup-state.mjs?v=20261129-pane-setup1';
+import {detectPriceWedges} from './price-wedge.mjs?v=20261204-native3';
+import {CHART_SETUP_KEY,readChartSetup} from './chart-setup-state.mjs?v=20261204-native3';
 
 export const PRICE_WEDGE_CONTROL='price-wedge-toggle';
 const kindLabel=kind=>kind==='rising'?'NÊM TĂNG':kind==='falling'?'NÊM GIẢM':'NÊM HỘI TỤ';

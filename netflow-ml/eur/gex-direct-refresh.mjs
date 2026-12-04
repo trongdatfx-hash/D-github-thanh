@@ -1,5 +1,5 @@
-import {buildTradyticsSnapshot,calibrateTradyticsSnapshot,shouldReplaceTradytics} from './gex-tradytics.mjs?v=20261130-gex-eow1';
-import {buildDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261201-dex1';
+import {buildTradyticsSnapshot,calibrateTradyticsSnapshot,shouldReplaceTradytics} from './gex-tradytics.mjs?v=20261204-native3';
+import {buildDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261204-native3';
 export async function loadPublicTradyticsKey(fetcher=fetch){
   const filename='tradytics-public-config.json';
   const urls=[

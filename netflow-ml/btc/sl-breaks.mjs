@@ -1,5 +1,5 @@
-import {h1AccumulatedStops} from './stop-loss-h1.mjs?v=20261114-slh1b';
-import {stopLossZones} from './stop-loss-zones.mjs?v=20261120-clean1';
+import {h1AccumulatedStops} from './stop-loss-h1.mjs?v=20261204-native3';
+import {stopLossZones} from './stop-loss-zones.mjs?v=20261204-native3';
 const finite=Number.isFinite;
 export const stopZoneId=z=>z&&[z.kind,z.source??'pivot',z.start,z.low,z.high].join('|');
 export function stopBreakEvent(zone,bar,{closeOnly=false,provisional=false}={}){

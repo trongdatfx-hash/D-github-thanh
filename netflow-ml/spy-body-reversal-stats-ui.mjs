@@ -1,7 +1,7 @@
-import {readChartSetup,normalizeReversalSetup,saveReversalSetup} from './chart-setup-state.mjs?v=20261122-setup1';
-import {backtestReversalTrades} from './spy-body-reversal-trades.mjs?v=20261120-v2-hold3';
+import {readChartSetup,normalizeReversalSetup,saveReversalSetup} from './chart-setup-state.mjs?v=20261204-native3';
+import {backtestReversalTrades} from './spy-body-reversal-trades.mjs?v=20261204-native3';
 
-import {reversalTradeDisplay,reversalExitLabel} from './spy-body-reversal-display.mjs?v=20261120-tk-display1';
+import {reversalTradeDisplay,reversalExitLabel} from './spy-body-reversal-display.mjs?v=20261204-native3';
 
 const STEP=900000;
 const number=(v,n=2)=>v===null||v===undefined?'—':v===Infinity?'∞':Number.isFinite(v)?v.toLocaleString('vi-VN',{minimumFractionDigits:n,maximumFractionDigits:n}):'—';

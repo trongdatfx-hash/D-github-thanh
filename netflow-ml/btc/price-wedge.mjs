@@ -1,4 +1,4 @@
-import {causalAtr,confirmedPricePivots} from './geometry.mjs?v=20261129-wedge1';
+import {causalAtr,confirmedPricePivots} from './geometry.mjs?v=20261204-native3';
 
 export const PRICE_WEDGE_DEFAULTS=Object.freeze({minBars:16,windows:[16,24,32,48,64,80],minCompression:.20,maxCompression:.80,minInside:.90,touchAtr:.35,breakAtr:.25,keep:40});
 const finite=Number.isFinite;

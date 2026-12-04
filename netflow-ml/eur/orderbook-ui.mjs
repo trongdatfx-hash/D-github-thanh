@@ -1,6 +1,6 @@
-import {BinanceDepthFeed,autoBookStep,groupBook} from './orderbook-core.mjs?v=20261125-ob-persist1';
-import {mountMomentumReadout} from './orderbook-momentum-ui.mjs?v=20261125-ob-persist1';
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
+import {BinanceDepthFeed,autoBookStep,groupBook} from './orderbook-core.mjs?v=20261204-native3';
+import {mountMomentumReadout} from './orderbook-momentum-ui.mjs?v=20261204-native3';
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
 
 export function mountOrderBook({chart,price,host,actions,symbolControl}){
   const key='dvp:orderbook:v1';let options={enabled:true,step:0,width:.18,values:true,momentum:true,momentumHorizon:300};

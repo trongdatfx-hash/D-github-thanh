@@ -1,4 +1,4 @@
-import {HOUR,SCORE_STEP} from './h1-box-score.mjs?v=20261107-outside-fast1';
+import {HOUR,SCORE_STEP} from './h1-box-score.mjs?v=20261204-native3';
 
 const LOOKBACK=36;
 const BASE_PARTS=['position','slope','randomWalk','deltaNF'];

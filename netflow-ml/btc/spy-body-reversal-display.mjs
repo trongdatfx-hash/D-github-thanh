@@ -1,4 +1,4 @@
-import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native3';
 
 export const reversalExitLabel=t=>t.reason==='SPY_FLIP'?'Đổi dấu BTC V':t.deferredTpTime!=null?'Trend yếu sau mốc V₂':'Mốc V₂ đủ 4 M15';
 const side=p=>p.direction>0?'BUY':'SELL';
