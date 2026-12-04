@@ -18,7 +18,7 @@ export function saveReversalSetup(value,storage=browserSetupStorage()){
   if(!record(value)||!Number.isFinite(value.roundTripBps)||value.roundTripBps<0||value.roundTripBps>10000)throw Error('Phí phải từ 0 đến 10.000 bps; setup hợp lệ trước đó vẫn được giữ');
   const saved=readChartSetup(storage)??{version:1,controls:{}};
   const next={...saved,tkV2:normalizeReversalSetup(value),tkV2SavedAt:Date.now()};
-  storage.setItem(CHART_SETUP_KEY,JSON.stringify(next));return next.tkV2;
+  writeSetupJSON(CHART_SETUP_KEY,next,storage);return next.tkV2;
 }
 export function restoreSetupControls(saved,ids,lookup){
   if(!record(saved))return;
@@ -51,4 +51,34 @@ export function restorePaneHeightRatios(chart,ratios){
   if(!normalized)return false;
   panes.forEach((pane,index)=>pane.setStretchFactor(normalized[index]));
   return true;
+}
+
+const reloadableCacheKey=key=>/^netflow(?:[-:][a-z0-9-]+)*:(?:binance-history|single-market-history|h1-h4-colors):/i.test(key);
+const quotaError=error=>error?.name==='QuotaExceededError'||error?.name==='NS_ERROR_DOM_QUOTA_REACHED'||error?.code===22||error?.code===1014;
+// Preferences take priority over downloaded OHLC/color caches. Never clear setups,
+// locked H1 ledgers, option snapshots, chat samples or unrelated site storage.
+export function writeSetupJSON(key,value,storage=browserSetupStorage()){
+  if(!storage)throw Error('Trình duyệt đang chặn bộ nhớ lưu setup');
+  const text=JSON.stringify(value);
+  function write(){
+    storage.setItem(key,text);
+    if(storage.getItem(key)!==text)throw Error('Trình duyệt chưa xác nhận dữ liệu setup đã lưu');
+  }
+  try{write();return {cacheEntriesRemoved:0};}
+  catch(error){
+    if(!quotaError(error))throw error;
+    const candidates=[];
+    for(let i=0;i<storage.length;i++){
+      const cacheKey=storage.key(i);
+      if(cacheKey!==key&&reloadableCacheKey(cacheKey))candidates.push({key:cacheKey,size:(storage.getItem(cacheKey)??'').length});
+    }
+    candidates.sort((a,b)=>b.size-a.size);
+    let removed=0;
+    for(const cache of candidates){
+      storage.removeItem(cache.key);removed++;
+      try{write();return {cacheEntriesRemoved:removed};}
+      catch(next){if(!quotaError(next))throw next;}
+    }
+    throw Error('Bộ nhớ trang vẫn đầy; chưa lưu được setup. Các thiết lập cũ vẫn được giữ.');
+  }
 }

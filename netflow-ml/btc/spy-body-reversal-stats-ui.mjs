@@ -1,4 +1,4 @@
-import {readChartSetup,normalizeReversalSetup,saveReversalSetup} from './chart-setup-state.mjs?v=20261204-native4';
+import {readChartSetup,normalizeReversalSetup,saveReversalSetup} from './chart-setup-state.mjs?v=20261204-setup-quota1';
 import {backtestReversalTrades} from './spy-body-reversal-trades.mjs?v=20261204-native4';
 
 import {reversalTradeDisplay,reversalExitLabel} from './spy-body-reversal-display.mjs?v=20261204-native4';

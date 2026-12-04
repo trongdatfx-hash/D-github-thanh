@@ -1,3 +1,4 @@
+import {writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
 import {fetchOptionsExposure,validOptionsSnapshot} from './binance-options.mjs?v=20261204-native4';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 import {drawGex} from './gex-profile.mjs?v=20261204-native4';
@@ -18,7 +19,7 @@ export function mountGex({chart,price,context}){
  function restore(){try{const p=JSON.parse(localStorage.getItem(PREF)||'null');if(p){group.value=p.group==='eow'?'eow':'5dte';toggle.checked=p.enabled!==false;dex.checked=p.dexEnabled!==false;gLine.checked=p.lineEnabled!==false;dLine.checked=p.dexLineEnabled!==false;}}catch{}}
  function read(){snapshot=null;try{const s=JSON.parse(localStorage.getItem(KEY+':'+group.value)||'null');if(validOptionsSnapshot(s,Date.now(),group.value,MARKET))snapshot=s;}catch{}}
  restore();read();
- function saveSetup(){const p={source:'BINANCE_OPTIONS',group:group.value,enabled:toggle.checked,dexEnabled:dex.checked,lineEnabled:gLine.checked,dexLineEnabled:dLine.checked,dotsEnabled:false};localStorage.setItem(PREF,JSON.stringify(p));return p;}
+ function saveSetup(){const p={source:'BINANCE_OPTIONS',group:group.value,enabled:toggle.checked,dexEnabled:dex.checked,lineEnabled:gLine.checked,dexLineEnabled:dLine.checked,dotsEnabled:false};writeSetupJSON(PREF,p);return p;}
  function presentation(s){
   if(derivedFrom===s)return derived;
   const peak=Math.max(1e-30,...s.rows.flatMap(r=>[r.call,-r.put]));

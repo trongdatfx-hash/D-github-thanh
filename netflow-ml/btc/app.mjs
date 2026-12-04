@@ -5,13 +5,13 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261204-na
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261204-native4';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui.mjs?v=20261204-native4';
+import {mountGex} from './gex-ui.mjs?v=20261204-setup-quota1';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261204-native4';
 let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261204-native4';
 let oiBottomLayer;
-import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios} from './chart-setup-state.mjs?v=20261204-native4';
+import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios,writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
 import {mountOrderBook} from './orderbook-ui.mjs?v=20261204-native4';
 import {mountTpo} from './tpo-ui.mjs?v=20261204-native4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261204-native4';
@@ -36,7 +36,7 @@ import {bodyReversalPrimitive} from './spy-body-reversal-ui.mjs?v=20261204-nativ
 const daoV2Cache=bodyReversalCache();
 import {reversalTradePrimitive} from './spy-body-reversal-display.mjs?v=20261204-native4';
 let daoV2Layer,daoV2Stats,daoV2Trades;
-import {mountReversalStats} from './spy-body-reversal-stats-ui.mjs?v=20261204-native4';
+import {mountReversalStats} from './spy-body-reversal-stats-ui.mjs?v=20261204-setup-quota1';
 import {compositeNfSmooth} from './composite-nf-smooth.mjs?v=20261204-native4';
 import {OiFastLoader} from './oi-fast-load.mjs?v=20261204-native4';
 import {spyCandleVolumeFlow,buildSpectrumComparison,drawPairedSpectrum,spectrumPriceGroup,confirmSpectrumGroup} from './paired-spectrum.mjs?v=20261204-native4';
@@ -303,13 +303,14 @@ function saveChartSetup(){
     const visible=chart.timeScale().getVisibleRange(),timeRange=visible&&Number.isFinite(Number(visible.from))&&Number.isFinite(Number(visible.to))?{from:Number(visible.from),to:Number(visible.to)}:null;
     const logicalRange=chart.timeScale().getVisibleLogicalRange(),priceRanges=capturePriceRanges();
     if(daoV2Stats&&!daoV2Stats.saveSetup())throw Error('Không lưu được setup TK V₂; kiểm tra phí hoặc quyền lưu trữ');
-    localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})}));
+    writeSetupJSON(SETUP_STORAGE_KEY,{...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})});
     const verified=readChartSetup()?.paneHeightRatios;
     if(!verified||verified.length!==paneHeightRatios.length||verified.some((ratio,index)=>ratio!==paneHeightRatios[index]))throw Error('Chưa xác nhận được tỷ lệ pane đã lưu; hãy thử lại');
-    button.textContent='✓ '+paneHeightRatios.map(ratio=>Math.round(ratio*100)).join('/')+'%';
+    button.textContent='✓ Đã lưu '+paneHeightRatios.map(ratio=>Math.round(ratio*100)).join('/')+'%';
     button.title='Đã lưu tỷ lệ pane Giá / BTC V / C Taker NF: '+paneHeightRatios.map(ratio=>(ratio*100).toFixed(1)+'%').join(' / ');
-  }catch(error){button.textContent='Không lưu được';button.title=error.message;}
-  clearTimeout(saveSetupTimer);saveSetupTimer=setTimeout(()=>{button.textContent='Lưu setup';button.title='Lưu toàn bộ lựa chọn, tỷ lệ kích thước các pane và vùng thời gian đang xem trên trình duyệt này';},1800);
+  }catch(error){clearTimeout(saveSetupTimer);button.textContent='Không lưu được';button.title=error.message;let note=$('chart-save-status');if(!note){note=document.createElement('span');note.id='chart-save-status';note.setAttribute('role','status');note.style.cssText='color:#ff9ba0;font-size:11px;max-width:320px;white-space:normal';button.after(note);}note.textContent=error.message;return;}
+  if($('chart-save-status'))$('chart-save-status').textContent='';
+  clearTimeout(saveSetupTimer);saveSetupTimer=setTimeout(()=>{button.textContent='Lưu setup';button.title='Lưu toàn bộ lựa chọn, tỷ lệ kích thước các pane và vùng thời gian đang xem trên trình duyệt này';},6000);
 }
 
 function restoreSavedPaneLayout(){
