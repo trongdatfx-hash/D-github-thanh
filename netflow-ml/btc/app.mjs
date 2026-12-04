@@ -6,7 +6,7 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261204-na
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261204-native4';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui.mjs?v=20261204-btc-range5';
+import {mountGex} from './gex-ui.mjs?v=20261204-btc-live1';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261204-native4';
 let compositeClusterRows=[];
