@@ -18,9 +18,9 @@ self.onmessage=async({data})=>{
       history=await historyTask();
     }catch{}
     if(token!==serial)return;
-    const source=history?{...history,BTCUSDT:merge(history.BTCUSDT,data.raw.interval==='15m'?data.raw.BTCUSDT:[]),ETHUSDT:merge(history.ETHUSDT,data.raw.interval==='15m'?data.raw.ETHUSDT:[])}:data.raw.interval==='15m'?data.raw:null;
+    const source=history?{...history,BTCUSDT:merge(history.BTCUSDT,data.raw.interval==='15m'?data.raw.BTCUSDT:[]),BTCUSDT:merge(history.BTCUSDT,data.raw.interval==='15m'?data.raw.BTCUSDT:[])}:data.raw.interval==='15m'?data.raw:null;
     if(source){
-      const stamp=['BTCUSDT','ETHUSDT'].map(s=>{const a=source[s].filter(r=>r.end<data.now);return `${a[0]?.t}:${a.at(-1)?.t}:${a.length}`;}).join('|')+'|'+JSON.stringify(history?.manifest??null)+'|'+(data.sourceKey??'');
+      const stamp=['BTCUSDT','BTCUSDT'].map(s=>{const a=source[s].filter(r=>r.end<data.now);return `${a[0]?.t}:${a.at(-1)?.t}:${a.length}`;}).join('|')+'|'+JSON.stringify(history?.manifest??null)+'|'+(data.sourceKey??'');
       if(stamp!==trendKey){trend=analyzeTrendSource(source,data.now);trendKey=stamp;}
     }else{trend=null;trendKey='';}
     const result=computeStudies({...data,trend,onH1Ready:(h1CandleColors,h1H4CandleColors)=>{if(token===serial)self.postMessage({key:data.key,partial:'h1',result:{h1CandleColors,h1H4CandleColors},archive:history?.manifest??null});}});

@@ -1,5 +1,5 @@
 // Account quota comes from existing exposure responses: never query it separately.
-export const GEX_API_USAGE_KEY='netflow:gex:api-usage:v1';
+export const GEX_API_USAGE_KEY='netflow-ml-xau:gex:api-usage:v1';
 const utcDay=now=>new Date(now).toISOString().slice(0,10);
 export function recordApiResponse(previous,response,now=Date.now()){
   const day=utcDay(now),same=previous?.day===day;

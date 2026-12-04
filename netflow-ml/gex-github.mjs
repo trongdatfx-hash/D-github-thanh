@@ -1,6 +1,6 @@
 import {parseGex} from './gex-profile.mjs?v=20261126-gex3';
 import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
-export const GEX_SHARED_PATH='netflow-stumpy/data/gex-shared.json';
+export const GEX_SHARED_PATH='netflow-ml//data/gex-shared.json';
 const API='https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/'+GEX_SHARED_PATH;
 export function encodeGexJson(value){
   const bytes=new TextEncoder().encode(JSON.stringify(value,null,2)+'\n');let binary='';
@@ -9,7 +9,7 @@ export function encodeGexJson(value){
 }
 function decode(value){return new TextDecoder().decode(Uint8Array.from(atob(value.replace(/\s/g,'')),c=>c.charCodeAt(0)));}
 export function normalizeSharedGex(data){
-  if(data?.version!==1||data.symbol!=='SPYUSDT'||typeof data.text!=='string'||typeof data.revision!=='string'||!data.revision)throw Error('Bản GEX chung không hợp lệ.');
+  if(data?.version!==1||data.symbol!=='XAUUSDT'||typeof data.text!=='string'||typeof data.revision!=='string'||!data.revision)throw Error('Bản GEX chung không hợp lệ.');
   const parsed=parseGex(data.text),stamp=Date.parse(data.publishedAt);
   if(!Number.isFinite(stamp))throw Error('Bản GEX chung thiếu thời điểm lưu.');
   const mapping=gexMapping(data.mapping??{mode:'BASIS',basis:parsed.spread,scale:10});
@@ -18,7 +18,7 @@ export function normalizeSharedGex(data){
 export function sharedGexPayload(state,{label='GEX lưu từ web',now=Date.now(),revision}={}){
   parseGex(state.text);const mapping=gexMapping(state.mapping);
   // Whitelist only data fields. The GitHub credential never enters a snapshot.
-  return {version:1,symbol:'SPYUSDT',revision:revision??now.toString(36)+'-'+Math.random().toString(36).slice(2),publishedAt:new Date(now).toISOString(),sourceLabel:String(label).slice(0,120),text:state.text,mapping,enabled:state.enabled!==false};
+  return {version:1,symbol:'XAUUSDT',revision:revision??now.toString(36)+'-'+Math.random().toString(36).slice(2),publishedAt:new Date(now).toISOString(),sourceLabel:String(label).slice(0,120),text:state.text,mapping,enabled:state.enabled!==false};
 }
 export function shouldLoadSharedGex(current,remote){
   if(!current)return true;

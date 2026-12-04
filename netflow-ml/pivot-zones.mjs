@@ -135,7 +135,7 @@ export function fiveBarVolatility(price,composite,previousRegime=null){
 }
 
 // The pivot anchors stay confirmed, while the display-only flow continues
-// through the latest shared SPY/QQQ candle (including an unfinished candle).
+// through the latest shared XAU/XAU candle (including an unfinished candle).
 // Without a usable pivot pair, keep the display alive on recent candles;
 // this fallback does not create or alter any support/resistance zone.
 export function pivotFlowRealtime(anchor,price,composite,serverTime,previousVolatilityRegime=null){

@@ -4,7 +4,7 @@ export class CvdBadgeBorder {
   Object.assign(this,{confirmMs,minUpdates,minHoldMs,weakHoldMs,staleHoldMs,enter,exit});this.reset();
  }
  reset(key=null){this.key=key;this.state='neutral';this.changedAt=-Infinity;this.lastTime=null;this.lastValid=null;this.pending=null;this.weakSince=null;}
- update({cvd,quote,time,now,fresh=false,key='SPYUSDT:15m'}={}){
+ update({cvd,quote,time,now,fresh=false,key='XAUUSDT:15m'}={}){
   if(key!==this.key)this.reset(key);
   const valid=fresh&&[cvd,quote,time,now].every(Number.isFinite)&&quote>0&&Math.abs(cvd)<=quote+1e-6&&time<=now+2000&&now-time<=10000;
   if(!valid){

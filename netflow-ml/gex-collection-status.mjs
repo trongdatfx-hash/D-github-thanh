@@ -1,5 +1,5 @@
 import {fetchPublishedExposure} from './exposure-published.mjs?v=20261203-gex-sync1';
-export const GEX_COLLECTION_CACHE_KEY='netflow:gex:collection-status:v1';
+export const GEX_COLLECTION_CACHE_KEY='netflow-ml-xau:gex:collection-status:v1';
 const outcomes=new Set(['updated','unchanged','waiting','error','skipped']);
 const modes=new Set(['schedule','condition','manual']);
 const labels={asia:'ASIA',europe:'EUROPE','pre-open':'PRE-OPEN','rth-open':'RTH OPEN','opening-range':'OP. RANGE','charm-kick':'CHARM KICK','late-session':'CUỐI PHIÊN','sl-break':'Phá SL','market-event':'Wall / lệch giá',manual:'Thủ công'};

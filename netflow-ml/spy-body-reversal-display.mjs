@@ -1,6 +1,6 @@
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 
-export const reversalExitLabel=t=>t.reason==='SPY_FLIP'?'Đổi dấu SPY V':t.deferredTpTime!=null?'Trend yếu sau mốc V₂':'Mốc V₂ đủ 4 M15';
+export const reversalExitLabel=t=>t.reason==='SPY_FLIP'?'Đổi dấu XAU V':t.deferredTpTime!=null?'Trend yếu sau mốc V₂':'Mốc V₂ đủ 4 M15';
 const side=p=>p.direction>0?'BUY':'SELL';
 export function reversalTradeDisplay(report){
   if(!report)return {status:'Chờ dữ liệu',position:null,latest:null,events:[]};

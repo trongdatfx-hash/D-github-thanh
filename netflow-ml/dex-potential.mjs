@@ -4,7 +4,7 @@ import {gexPotentialSegments} from './gex-profile.mjs?v=20261201-rth15';
 // U_delta(p) = -sum(netDelta_i * exp(-0.5 * ((p-strike_i)/sigma)^2)).
 export function dexPotentialCurve(rows,spot,options){
   const curve=gexPotentialCurve(rows,spot,options);
-  return curve?{...curve,method:'gaussian-net-dex',sourceUnit:'shares'}:null;
+  return curve?{...curve,method:'gaussian-net-dex',sourceUnit:'USDT'}:null;
 }
 const curves=new WeakMap();
 export function dexPotentialFor(snapshot){

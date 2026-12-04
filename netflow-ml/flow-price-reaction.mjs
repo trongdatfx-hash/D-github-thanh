@@ -1,4 +1,4 @@
-// Experimental SPY-only taker-flow/price response, stabilized within price groups.
+// Experimental XAU-only taker-flow/price response, stabilized within price groups.
 // A group is three 0.5-point price bins, matching spectrumPriceGroup by default.
 const waiting=(reason,extra={})=>({ready:false,state:'WAIT',label:'CHƯA RÕ',reason,...extra});
 export const REACTION_GROUP_DEFAULTS=Object.freeze({binStep:.5,levels:3,marginBins:.5,lookback:120000,confirmMs:9000,confirmUpdates:3,minHoldMs:15000,weakHoldMs:20000,groupConfirmMs:6000,groupConfirmUpdates:3});

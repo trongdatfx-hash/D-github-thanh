@@ -10,19 +10,19 @@ function potentialFor(s){
 }
 
 export const TRADYTICS_DTE=5;
-export const TRADYTICS_CACHE_KEY='netflow:gex:tradytics:5dte:v1';
-export const TRADYTICS_ENABLED_KEY='netflow:gex:tradytics:enabled';
-export const TRADYTICS_GROUP_KEY='netflow:gex:tradytics:group';
+export const TRADYTICS_CACHE_KEY='netflow-ml-xau:gex:tradytics:5dte:v1';
+export const TRADYTICS_ENABLED_KEY='netflow-ml-xau:gex:tradytics:enabled';
+export const TRADYTICS_GROUP_KEY='netflow-ml-xau:gex:tradytics:group';
 export function gexGroup(s){return s?.group==='eow'?'eow':'5dte';}
 export function gexGroupLabel(group){return group==='eow'?'EOW':'5DTE';}
-export function gexCacheKey(group){return group==='eow'?'netflow:gex:tradytics:eow:v1':TRADYTICS_CACHE_KEY;}
+export function gexCacheKey(group){return group==='eow'?'netflow-ml-xau:gex:tradytics:eow:v1':TRADYTICS_CACHE_KEY;}
 export function eowDte(day){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day??''))throw Error('Thiếu ngày phiên nguồn cho EOW.');
   const weekday=new Date(day+'T12:00:00Z').getUTCDay();
   if(weekday<1||weekday>5)throw Error('EOW cần ngày phiên giao dịch từ thứ Hai đến thứ Sáu.');
   return 5-weekday;
 }
-export const TRADYTICS_RANGE_KEY='netflow:gex:tradytics:range';
+export const TRADYTICS_RANGE_KEY='netflow-ml-xau:gex:tradytics:range';
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 export function normalizeExposure(body){
   const d=body?.data,t=Date.parse(d?.time);
@@ -39,9 +39,9 @@ export function normalizeExposure(body){
 }
 export function targetReference(trades,sourceTime){
   const time=Date.parse(sourceTime);
-  if(!Array.isArray(trades)||trades.length>=1000)throw Error('Không xác định được giao dịch SPYUSDT cuối tại mốc SPX.');
+  if(!Array.isArray(trades)||trades.length>=1000)throw Error('Không xác định được giao dịch XAUUSDT cuối tại mốc SPX.');
   const last=trades.filter(r=>finite(r.T)&&r.T<=time&&r.T>=time-60000&&Number(r.p)>0&&Number.isFinite(Number(r.p))).sort((a,b)=>a.T-b.T).at(-1);
-  if(!last)throw Error('Thiếu giá SPYUSDT trong 60 giây trước snapshot; giữ bản cũ.');
+  if(!last)throw Error('Thiếu giá XAUUSDT trong 60 giây trước snapshot; giữ bản cũ.');
   return {price:Number(last.p),time:last.T};
 }
 export function buildTradyticsSnapshot(body,reference=null,now=Date.now(),{dte=null,group=null}={}){
@@ -54,10 +54,10 @@ export function buildTradyticsSnapshot(body,reference=null,now=Date.now(),{dte=n
   const peak=Math.max(...d.rows.map(r=>Math.abs(r.net)));
   const text=(d.levels.flip===null?'':`L:${d.levels.flip},ZG,ZERO GAMMA|`)+ 'P:'+d.rows.map(r=>`${r.strike},${peak?Number((Math.abs(r.net)/peak*10).toPrecision(8)):0},${Math.sign(r.net)}`).join(';');
   const mapping=reference?{mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time}:null;
-  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',...d,dte,...(group?{group}:{}),text,mapping,targetReferenceKind:reference?(reference.kind==='m1-close'?'m1-close':'trade'):null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,collectedAt:new Date(now).toISOString(),revision:(group?group+':':'')+d.snapshotAt+':'+(dte===null?'ALL':'DTE'+dte)+':'+d.rows.length+':'+d.total};
+  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'XAUUSDT',...d,dte,...(group?{group}:{}),text,mapping,targetReferenceKind:reference?(reference.kind==='m1-close'?'m1-close':'trade'):null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,collectedAt:new Date(now).toISOString(),revision:(group?group+':':'')+d.snapshotAt+':'+(dte===null?'ALL':'DTE'+dte)+':'+d.rows.length+':'+d.total};
 }
 export function validateTradyticsSnapshot(s){
-  if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='SPYUSDT')throw Error('Bản GEX tự động không hợp lệ.');
+  if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='XAUUSDT')throw Error('Bản GEX tự động không hợp lệ.');
   const rebuilt=buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},s.mapping?{price:s.mapping.target,time:Date.parse(s.targetReferenceAt),kind:s.targetReferenceKind}:null,Date.parse(s.collectedAt),{dte:s.dte??null,group:s.group??null});
   if(rebuilt.text!==s.text||(s.mapping&&(s.mapping.source!==s.spot||s.mapping.scale!==10||s.mapping.mode!=='PAIR_SHIFT'||s.mapping.referenceTime!==Date.parse(s.snapshotAt))))throw Error('Phổ GEX hoặc hiệu chỉnh sai.');
   return {...s,profile:parseGex(s.text),mapping:s.mapping?gexMapping(s.mapping):null};
@@ -67,13 +67,13 @@ export async function calibrateTradyticsSnapshot(s,fetcher=fetch){
   const time=Date.parse(s.snapshotAt);
   for(const host of ['https://fapi.binance.com','https://fapi1.binance.com']){
     try{
-      const r=await fetcher(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{signal:AbortSignal.timeout(15000),cache:'no-store'});
+      const r=await fetcher(host+'/fapi/v1/klines?symbol=XAUUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{signal:AbortSignal.timeout(15000),cache:'no-store'});
       if(!r.ok)continue;
       const rows=await r.json(),reference={...targetReference(rows.map(r=>({T:r[6],p:r[4]})),s.snapshotAt),kind:'m1-close'};
       return validateTradyticsSnapshot({...s,...buildTradyticsSnapshot({data:{...s,time:s.snapshotAt,greek:'gamma'}},reference,Date.parse(s.collectedAt),{dte:s.dte??null,group:s.group??null})});
     }catch{}
   }
-  throw Error('Chưa lấy được close SPYUSDT trước mốc GEX; giữ phổ trước đó.');
+  throw Error('Chưa lấy được close XAUUSDT trước mốc GEX; giữ phổ trước đó.');
 }
 export function shouldReplaceTradytics(current,next){return !current||gexGroup(current)!==gexGroup(next)||(current.dte??null)!==(next.dte??null)||Date.parse(next.snapshotAt)>Date.parse(current.snapshotAt);}
 export function requireTradyticsScope(s,group='5dte'){
@@ -99,11 +99,11 @@ export function tradyticsStatus(s,now=Date.now()){
   if(!s)return 'Đang chờ snapshot Tradytics 5DTE (đáo hạn trong 0–5 ngày).';
   const stamp=new Date(s.snapshotAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
   const old=now-Date.parse(s.snapshotAt)>4*86400000;
-  if(!s.mapping)return `Tradytics · SPX · phiên ${s.date} · ${s.rows.length} strike · Đang chờ giá SPYUSDT để hiệu chỉnh; chưa vẽ phổ tự động.`;
+  if(!s.mapping)return `Tradytics · SPX · phiên ${s.date} · ${s.rows.length} strike · Đang chờ giá XAUUSDT để hiệu chỉnh; chưa vẽ phổ tự động.`;
   const range=s.displayRangePct??3,shown=(s.profile??selectTradyticsProfile(s,range)).bins.length;
   const scope=s.group==='eow'?`EOW (đến thứ Sáu, 0–${s.dte} ngày)`:s.dte===null||s.dte===undefined?'tất cả kỳ hạn':`${s.dte}DTE (0–${s.dte} ngày)`;
-  const zg=tradyticsZeroGamma(s),zero=zg.source===null?`ZG ${scope}: nguồn không trả về mức flip.`:`ZG ${scope}: SPX ${zg.source.toFixed(2)} → SPYUSDT ${zg.target.toFixed(2)}; không đổi theo % hiển thị.`;
-  return `Tradytics · SPX · phiên ${s.date} · ${shown}/${s.rows.length} strike ${range?'(±'+range+'% quanh giá SPX snapshot)':'(toàn bộ)'} · ${stamp} VN${old?' · DỮ LIỆU CŨ':''}. ${zero} Giá SPYUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao dịch cuối'} trước mốc SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} giây; neo cố định. GEX là ước tính vị thế dealer.`;
+  const zg=tradyticsZeroGamma(s),zero=zg.source===null?`ZG ${scope}: nguồn không trả về mức flip.`:`ZG ${scope}: SPX ${zg.source.toFixed(2)} → XAUUSDT ${zg.target.toFixed(2)}; không đổi theo % hiển thị.`;
+  return `Tradytics · SPX · phiên ${s.date} · ${shown}/${s.rows.length} strike ${range?'(±'+range+'% quanh giá SPX snapshot)':'(toàn bộ)'} · ${stamp} VN${old?' · DỮ LIỆU CŨ':''}. ${zero} Giá XAUUSDT ${s.targetReferenceKind==='m1-close'?'close M1':'giao dịch cuối'} trước mốc SPX ${Math.round((Date.parse(s.snapshotAt)-Date.parse(s.targetReferenceAt))/1000)} giây; neo cố định. GEX là ước tính vị thế dealer.`;
 }
 export async function fetchTradyticsSnapshot(fetcher=fetch,group='5dte'){
   return fetchPublishedExposure(group==='eow'?'gex-tradytics-eow.json':'gex-tradytics.json',s=>requireTradyticsScope(s,group),fetcher);

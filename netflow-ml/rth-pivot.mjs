@@ -6,8 +6,8 @@ export const STRUCTURE_NAMES={UP:'HH + HL · tăng',DOWN:'LH + LL · giảm',EXP
 export const DIVERGENCE_NAMES={bullish:'Phân kỳ tăng',bearish:'Phân kỳ giảm',mixed:'Hai nguồn trái chiều',none:'Không có phân kỳ còn hiệu lực'};
 const direction=(v,threshold)=>v>threshold?1:v< -threshold?-1:0;
 
-// Geometry stays on SPY prices. Chart's existing pivot functions are reused;
-// each indicator is evaluated separately so no QQQ price/Strength is substituted.
+// Geometry stays on XAU prices. Chart's existing pivot functions are reused;
+// each indicator is evaluated separately so no XAU price/Strength is substituted.
 export function pivotState(pivots,events,index,bar,atr){
  const known=pivots.filter(p=>p.confirmedIndex<=index),pair=type=>{
   const same=known.filter(p=>p.type===type),second=same.at(-1);

@@ -15,8 +15,8 @@ export function chartFeatureRows(priceRows,compositeRows,volumeRows,{now=Date.no
   });
 }
 export function prepareRaw(raw,{now=Date.now()}={}){
-  const step=STEPS['15m'],spy=raw.SPYUSDT,qqq=raw.QQQUSDT;
+  const step=STEPS['15m'],spy=raw.XAUUSDT,qqq=raw.XAUUSDT;
   const combined=analyze(composite(spy,qqq),step),volume=analyze(spy,step,{strength:calculateVolumeStrength(spy,step)});
-  return {SPYUSDT:chartFeatureRows(analyze(spy,step),combined,volume,{now}),QQQUSDT:chartFeatureRows(analyze(qqq,step),combined,volume,{now})};
+  return {XAUUSDT:chartFeatureRows(analyze(spy,step),combined,volume,{now}),XAUUSDT:chartFeatureRows(analyze(qqq,step),combined,volume,{now})};
 }
-export function fromKlines(doc,now){return Object.fromEntries(['SPYUSDT','QQQUSDT'].map(symbol=>[symbol,parseKlines(doc[symbol],now,STEPS['15m'])]));}
+export function fromKlines(doc,now){return Object.fromEntries(['XAUUSDT','XAUUSDT'].map(symbol=>[symbol,parseKlines(doc[symbol],now,STEPS['15m'])]));}

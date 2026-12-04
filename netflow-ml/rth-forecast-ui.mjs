@@ -24,7 +24,7 @@ export function createRthForecast({chart,price,host,actions,getContext,paneBound
  function space(){const c=getContext(),last=c.displayRows?.findIndex(r=>r.t===active?.anchorTime),range=chart.timeScale().getVisibleLogicalRange();if(active&&last>=0&&range&&range.to>=last-2&&range.to<last+9)chart.timeScale().setVisibleLogicalRange({...range,to:last+9});}
  function update(){
   canvas.style.display=badge.style.display=toggle.checked?'block':'none';if(!toggle.checked){pending='';++request;active=null;schedule();return;}
-  const c=getContext(),last=c.features?.at(-1);if(c.symbol!=='SPYUSDT'||c.interval!=='15m'){pending='';++request;clear('Chỉ hỗ trợ chart SPY M15');return;}
+  const c=getContext(),last=c.features?.at(-1);if(c.symbol!=='XAUUSDT'||c.interval!=='15m'){pending='';++request;clear('Chỉ hỗ trợ chart XAU M15');return;}
   if(!c.live||!last||last.t!==c.expectedTime){pending='';++request;clear('WAIT · chờ nến đóng mới và dữ liệu chart còn mới');return;}
   const key=last.t+'|'+c.symbol+'|'+c.interval+'|'+mode.value;if(key===pending){schedule();return;}pending=key;clear('Đang tính đường tham chiếu…');const id=++request;
   if(!worker){worker=new Worker(new URL('./rth-forecast-worker.mjs?v=20261029-price-delta1',import.meta.url),{type:'module'});worker.onmessage=({data})=>{

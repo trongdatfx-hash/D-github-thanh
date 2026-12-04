@@ -15,12 +15,12 @@ export function bodyStrengthRows(bars,alphaForBar=null){
 }
 
 // Every window ends at the current candle. No H1 backfill, centered smoothing,
-// SPY-sign-dependent clusters, or future OI samples enter this feature schema.
+// XAU-sign-dependent clusters, or future OI samples enter this feature schema.
 export function buildAdaptiveFeatures(bars,{baseRows=bodyStrengthRows(bars),qqq=[]}={}){
  const base=new Map(baseRows.map(r=>[r.t,r.adjusted])),other=new Map(qqq.map(r=>[r.t,r]));
  let history=[],ranges=[],volumes=[],previous=null;
  return bars.map(b=>{
-  if(![b.t,b.o,b.h,b.l,b.c,b.v,b.q,b.net].every(Number.isFinite)||b.v<0||b.q<0||b.h<b.l)throw Error('Invalid SPY adaptive input');
+  if(![b.t,b.o,b.h,b.l,b.c,b.v,b.q,b.net].every(Number.isFinite)||b.v<0||b.q<0||b.h<b.l)throw Error('Invalid XAU adaptive input');
   if(previous!==null&&b.t-previous!==STEP){history=[];ranges=[];volumes=[];}
   const prev=history.at(-1),tr=Math.max(b.h-b.l,prev?Math.abs(b.h-prev.c):0,prev?Math.abs(b.l-prev.c):0);
   // ATR and volume baseline exclude the current candle, including on live updates.

@@ -1,7 +1,7 @@
 import {CHART_SETUP_KEY,readChartSetup} from './chart-setup-state.mjs?v=20261122-setup1';
 
 export const OI_BOTTOM_CONTROL='oi-bottom-toggle';
-// Signed OI changes accumulate within each contiguous SPY V body-color run.
+// Signed OI changes accumulate within each contiguous XAU V body-color run.
 export function oiBottomBars(bars,oiByTime,step,now,spyVByTime,liveSample=null){
   if(!(step>0)||!Number.isFinite(now)||!oiByTime||!spyVByTime)return [];
   let total=0,phase=0,lastTime=null;
@@ -25,13 +25,13 @@ export function oiBottomBars(bars,oiByTime,step,now,spyVByTime,liveSample=null){
 export function mountOiBottomBars({chart,actions,host,L,writeSeries}){
   const input=document.createElement('input');input.type='checkbox';input.id=OI_BOTTOM_CONTROL;input.hidden=true;input.checked=readChartSetup()?.controls?.[OI_BOTTOM_CONTROL]!==false;
   const button=document.createElement('button');button.id='oi-bottom-mode';button.type='button';const text=document.createElement('span');button.append(input,text);
-  const help='ΔOI tích lũy theo chuỗi màu SPY V thân nến: xanh SPY V dương, đỏ SPY V âm; đổi màu hoặc thiếu dữ liệu thì bắt đầu lại. Cộng ΔOI có dấu: trên 0 tăng tổng OI, dưới 0 giảm tổng OI. Nến đóng dùng lịch sử OI; nến live dùng OI hiện tại trừ OI đầu nến, cập nhật khoảng 3 giây. Thiếu mốc đầu nến hoặc OI quá 15 giây thì để trống; cột live có thể thay đổi đến khi đóng. Hiện hỗ trợ SPYUSDT. Đây là thay đổi vị thế mở, không phải volume khớp hay phân biệt Long/Short.';
+  const help='ΔOI tích lũy theo chuỗi màu XAU V thân nến: xanh XAU V dương, đỏ XAU V âm; đổi màu hoặc thiếu dữ liệu thì bắt đầu lại. Cộng ΔOI có dấu: trên 0 tăng tổng OI, dưới 0 giảm tổng OI. Nến đóng dùng lịch sử OI; nến live dùng OI hiện tại trừ OI đầu nến, cập nhật khoảng 3 giây. Thiếu mốc đầu nến hoặc OI quá 15 giây thì để trống; cột live có thể thay đổi đến khi đóng. Hiện hỗ trợ XAUUSDT. Đây là thay đổi vị thế mở, không phải volume khớp hay phân biệt Long/Short.';
   button.title=help;actions.append(button);
   const series=chart.addSeries(L.HistogramSeries,{priceScaleId:'oi-bottom-overlay',base:0,title:'',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'volume'},autoscaleInfoProvider:original=>{const info=original();if(info)info.priceRange.minValue=Math.min(0,info.priceRange.minValue);if(info)info.priceRange.maxValue=Math.max(0,info.priceRange.maxValue);return info;}},0);
   series.priceScale().applyOptions({autoScale:true,scaleMargins:{top:.86,bottom:0}});
   let context=null;
   function update(next=context){
-    context=next;const enabled=input.checked,available=next?.symbol==='SPYUSDT'&&next?.interval===next?.oiInterval;
+    context=next;const enabled=input.checked,available=next?.symbol==='XAUUSDT'&&next?.interval===next?.oiInterval;
     const data=enabled&&available?oiBottomBars(next.bars,next.oiByTime,next.step,next.now,next.spyVByTime,next.liveSample):[];
     writeSeries('oiBottomBars',series,data,[next?.symbol,next?.interval,next?.oiInterval,enabled].join('|'));
     series.applyOptions({visible:enabled&&available});

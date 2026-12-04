@@ -2,26 +2,27 @@
 export const OPTIONS_BASE='https://eapi.binance.com';
 const DAY=86400000;
 const number=(v,name)=>{if(v===null||v===undefined||v===''||!Number.isFinite(Number(v)))throw Error('Thiếu '+name);return Number(v);};
-export function selectContracts(info,now,group='5dte'){
-  if(!['5dte','eow'].includes(group)||!Number.isFinite(now))throw Error('Nhóm/thời gian không hợp lệ');
+export function selectContracts(info,now,group='5dte',underlying='BTCUSDT'){
+  if(!['BTCUSDT','XAUUSDT','EURUSDT'].includes(underlying)||!['5dte','eow'].includes(group)||!Number.isFinite(now))throw Error('Nhóm/thời gian không hợp lệ');
   let end=now+5*DAY;
   if(group==='eow'){
     const d=new Date(now);end=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+(5-d.getUTCDay()+7)%7,8);
     if(end<=now)end+=7*DAY;
   }
   if(!Array.isArray(info?.optionSymbols))throw Error('Binance chưa trả danh mục quyền chọn');
+  if(group==='eow'){const fridays=info.optionSymbols.filter(c=>c.underlying===underlying&&Number(c.expiryDate)>now&&new Date(Number(c.expiryDate)).getUTCDay()===5).map(c=>Number(c.expiryDate));if(fridays.length)end=Math.min(...fridays);}
   const seen=new Set();
-  const contracts=info.optionSymbols.filter(c=>c.underlying==='BTCUSDT'&&Number(c.expiryDate)>now&&Number(c.expiryDate)<=end&&(!c.status||c.status==='TRADING'));
-  if(!contracts.length)throw Error('Không có quyền chọn BTC trong nhóm đã chọn');
+  const contracts=info.optionSymbols.filter(c=>c.underlying===underlying&&Number(c.expiryDate)>now&&Number(c.expiryDate)<=end&&(!c.status||c.status==='TRADING'));
+  if(!contracts.length)throw Error('Binance không có quyền chọn '+underlying+' trong nhóm đã chọn');
   for(const c of contracts){
-    if(seen.has(c.symbol)||!/^BTC-\d{6}-[\d.]+-[CP]$/.test(c.symbol)||!['CALL','PUT'].includes(c.side)||number(c.strikePrice,'strike')<=0||number(c.unit,'đơn vị hợp đồng')!==1)throw Error('Hợp đồng BTC không hợp lệ hoặc đơn vị chưa hỗ trợ');
+    if(seen.has(c.symbol)||!new RegExp('^'+underlying.replace('USDT','')+'-\\d{6}-[\\d.]+-[CP]$').test(c.symbol)||!['CALL','PUT'].includes(c.side)||number(c.strikePrice,'strike')<=0||number(c.unit,'đơn vị hợp đồng')!==1)throw Error('Hợp đồng '+underlying+' không hợp lệ hoặc đơn vị chưa hỗ trợ');
     seen.add(c.symbol);
   }
   return contracts;
 }
-export function buildOptionsExposure({info,marks,openInterest,spot,now,group='5dte'}){
+export function buildOptionsExposure({info,marks,openInterest,spot,now,group='5dte',underlying='BTCUSDT'}){
   spot=number(spot,'giá BTC');if(spot<=0)throw Error('Giá BTC không hợp lệ');
-  const contracts=selectContracts(info,now,group);
+  const contracts=selectContracts(info,now,group,underlying);
   if(!Array.isArray(marks)||!Array.isArray(openInterest))throw Error('Thiếu Greeks/OI');
   const markMap=new Map(marks.map(r=>[r.symbol,r])),oiMap=new Map();
   for(const r of openInterest){if(oiMap.has(r.symbol))throw Error('Trùng OI');oiMap.set(r.symbol,r);}
@@ -44,23 +45,23 @@ export function buildOptionsExposure({info,marks,openInterest,spot,now,group='5d
   }
   const rows=[...levels.values()].sort((a,b)=>a.strike-b.strike);
   if(!rows.length)throw Error('Nhóm quyền chọn BTC chưa có OI dương');
-  return {version:1,source:'BINANCE_OPTIONS',symbol:'BTCUSDT',group,spot,snapshotAt:now,oiOldestAt:Math.min(...times),oiNewestAt:Math.max(...times),validUntil:Math.min(now+15*60000,...contracts.map(c=>Number(c.expiryDate))),contracts:contracts.length,activeContracts:active,expirations:[...new Set(contracts.map(c=>c.symbol.split('-')[1]))].sort(),gexUnit:'USDT / 1% BTC',dexUnit:'USDT',rows};
+  return {version:1,source:'BINANCE_OPTIONS',symbol:underlying,group,spot,snapshotAt:now,oiOldestAt:Math.min(...times),oiNewestAt:Math.max(...times),validUntil:Math.min(now+15*60000,...contracts.map(c=>Number(c.expiryDate))),contracts:contracts.length,activeContracts:active,expirations:[...new Set(contracts.map(c=>c.symbol.split('-')[1]))].sort(),gexUnit:'USDT / 1% '+underlying.replace('USDT',''),dexUnit:'USDT',rows};
 }
-export function validOptionsSnapshot(s,now=Date.now(),group=s?.group){
-  return Boolean(s?.version===1&&s.source==='BINANCE_OPTIONS'&&s.symbol==='BTCUSDT'&&s.group===group&&Number.isFinite(s.spot)&&s.spot>0&&Number.isFinite(s.snapshotAt)&&s.snapshotAt<=now+60000&&now<s.validUntil&&s.validUntil<=s.snapshotAt+15*60000&&Number.isFinite(s.oiOldestAt)&&now-s.oiOldestAt<=15*60000&&Array.isArray(s.rows)&&s.rows.length&&s.rows.every(r=>r.strike>0&&['strike','call','put','net','callDex','putDex','netDex'].every(k=>Number.isFinite(r[k]))&&r.call>=0&&r.put<=0&&Math.abs(r.net-r.call-r.put)<Math.max(1,Math.abs(r.net))*1e-9&&Math.abs(r.netDex-r.callDex-r.putDex)<Math.max(1,Math.abs(r.netDex))*1e-9));
+export function validOptionsSnapshot(s,now=Date.now(),group=s?.group,underlying=s?.symbol){
+  return Boolean(s?.version===1&&s.source==='BINANCE_OPTIONS'&&s.symbol===underlying&&['BTCUSDT','XAUUSDT','EURUSDT'].includes(underlying)&&s.group===group&&Number.isFinite(s.spot)&&s.spot>0&&Number.isFinite(s.snapshotAt)&&s.snapshotAt<=now+60000&&now<s.validUntil&&s.validUntil<=s.snapshotAt+15*60000&&Number.isFinite(s.oiOldestAt)&&now-s.oiOldestAt<=15*60000&&Array.isArray(s.rows)&&s.rows.length&&s.rows.every(r=>r.strike>0&&['strike','call','put','net','callDex','putDex','netDex'].every(k=>Number.isFinite(r[k]))&&r.call>=0&&r.put<=0&&Math.abs(r.net-r.call-r.put)<Math.max(1,Math.abs(r.net))*1e-9&&Math.abs(r.netDex-r.callDex-r.putDex)<Math.max(1,Math.abs(r.netDex))*1e-9));
 }
-export async function fetchOptionsExposure({group='5dte',fetcher=fetch}={}){
+export async function fetchOptionsExposure({group='5dte',underlying='BTCUSDT',fetcher=fetch}={}){
   async function get(path){
     const r=await fetcher(OPTIONS_BASE+path,{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!r.ok)throw Error('Binance Options HTTP '+r.status);
     const body=await r.json();if(body?.code<0)throw Error('Binance Options: '+body.msg);return body;
   }
-  const [info,marks,clock,index]=await Promise.all([get('/eapi/v1/exchangeInfo'),get('/eapi/v1/mark'),get('/eapi/v1/time'),get('/eapi/v1/index?underlying=BTCUSDT')]);
-  const now=number(clock.serverTime,'giờ Binance'),contracts=selectContracts(info,now,group);
+  const [info,marks,clock,index]=await Promise.all([get('/eapi/v1/exchangeInfo'),get('/eapi/v1/mark'),get('/eapi/v1/time'),get('/eapi/v1/index?underlying='+underlying)]);
+  const now=number(clock.serverTime,'giờ Binance'),contracts=selectContracts(info,now,group,underlying);
   const expirations=[...new Set(contracts.map(c=>c.symbol.split('-')[1]))];
   const interest=[];let next=0;
   await Promise.all(Array.from({length:Math.min(3,expirations.length)},async()=>{
-    while(next<expirations.length){const date=expirations[next++],rows=await get('/eapi/v1/openInterest?underlyingAsset=BTC&expiration='+date);if(!Array.isArray(rows))throw Error('OI response không hợp lệ');interest.push(...rows);}
+    while(next<expirations.length){const date=expirations[next++],rows=await get('/eapi/v1/openInterest?underlyingAsset='+underlying.replace('USDT','')+'&expiration='+date);if(!Array.isArray(rows))throw Error('OI response không hợp lệ');interest.push(...rows);}
   }));
-  return buildOptionsExposure({info,marks,openInterest:interest,spot:index.indexPrice,now,group});
+  return buildOptionsExposure({info,marks,openInterest:interest,spot:index.indexPrice,now,group,underlying});
 }

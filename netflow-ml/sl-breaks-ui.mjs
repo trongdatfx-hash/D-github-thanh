@@ -62,7 +62,7 @@ export function mountStopBreaks({chart,price,host,workerFactory=()=>new Worker(n
     const closed=context.price.findLast(b=>b.t+900000<=context.now),last=closed?.t??0;
     const signature=context.records.map(r=>[r.blockStart,r.score,r.status].join(':')).join(',');
     const replayKey=[key,context.price[0]?.t,last,signature,context.oiSamples.length].join('|');
-    if(context.symbol==='SPYUSDT'&&context.interval==='15m'&&replayKey!==completed&&replayKey!==requested){
+    if(context.symbol==='XAUUSDT'&&context.interval==='15m'&&replayKey!==completed&&replayKey!==requested){
       pending={id:generation,key:replayKey,context:{...context,price:context.price.filter(b=>b.t<=last)}};
       host.dataset.slBreakReplay='loading';send();
     }

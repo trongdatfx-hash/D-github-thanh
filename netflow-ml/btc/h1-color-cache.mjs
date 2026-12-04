@@ -10,7 +10,7 @@ export function closedColorSourceKey(raw){
   let a=2166136261,b=5381;
   const add=value=>{const text=String(value)+'|';for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b,33)^c;}};
   add(raw.interval);add(raw.days);
-  for(const symbol of ['BTCUSDT','ETHUSDT']){
+  for(const symbol of ['BTCUSDT','BTCUSDT']){
     const rows=raw[symbol];if(!Array.isArray(rows)||!rows.length||rows.length>20000)return null;
     add(symbol);let count=0,last=-Infinity;
     for(const row of rows){

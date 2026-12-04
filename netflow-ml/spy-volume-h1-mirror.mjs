@@ -1,4 +1,4 @@
-// Display-only mirror of ORIGINAL SPY V. Closed H1 scores affect smoothing
+// Display-only mirror of ORIGINAL XAU V. Closed H1 scores affect smoothing
 // speed from the next hour. No retained weight mass after a strong H1 expires.
 export function h1ScoreMirror(sourceRows,records,{step=900000,now=Date.now(),halfLife=.65}={}){
   if(!(step>0)||!(halfLife>0)||!Number.isFinite(now))throw Error('Invalid mirror smoothing settings');

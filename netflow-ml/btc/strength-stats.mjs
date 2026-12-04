@@ -1,7 +1,7 @@
 // Descriptive, causal statistics. The score uses fixed rules; no trained model.
 export const HORIZONS=[1,3,6];
 export const MIN_SAMPLES=20;
-const keys=['BTCUSDT','ETHUSDT','COMPOSITE'];
+const keys=['BTCUSDT','BTCUSDT','COMPOSITE'];
 const clamp=x=>Math.max(0,Math.min(1,x));
 const sign=x=>x>0?1:x<0?-1:0;
 const flowSign=x=>x>5?1:x< -5?-1:0;

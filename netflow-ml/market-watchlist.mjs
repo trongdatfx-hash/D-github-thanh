@@ -9,8 +9,8 @@ const config={
   symbolsGroups:[{name:'Xem chỉ số',symbols:[
     {name:'CBOE:VIX1D',displayName:'VIX1D'},
     {name:'FOREXCOM:SPXUSD',displayName:'SP500'},
-    {name:'AMEX:SPY',displayName:'SPY'},
-    {name:'BINANCE:SPYUSDT.P',displayName:'SPYUSDT'},
+    {name:'AMEX:XAU',displayName:'XAU'},
+    {name:'BINANCE:XAUUSDT.P',displayName:'XAUUSDT'},
     {name:'TVC:USOIL',displayName:'USOIL'},
     {name:'BINANCE:BTCUSDT',displayName:'BTCUSDT'},
     {name:'OANDA:XAUUSD',displayName:'XAUUSD'}

@@ -15,8 +15,8 @@ export function chartFeatureRows(priceRows,compositeRows,volumeRows,{now=Date.no
   });
 }
 export function prepareRaw(raw,{now=Date.now()}={}){
-  const step=STEPS['15m'],spy=raw.BTCUSDT,qqq=raw.ETHUSDT;
+  const step=STEPS['15m'],spy=raw.BTCUSDT,qqq=raw.BTCUSDT;
   const combined=analyze(composite(spy,qqq),step),volume=analyze(spy,step,{strength:calculateVolumeStrength(spy,step)});
-  return {BTCUSDT:chartFeatureRows(analyze(spy,step),combined,volume,{now}),ETHUSDT:chartFeatureRows(analyze(qqq,step),combined,volume,{now})};
+  return {BTCUSDT:chartFeatureRows(analyze(spy,step),combined,volume,{now}),BTCUSDT:chartFeatureRows(analyze(qqq,step),combined,volume,{now})};
 }
-export function fromKlines(doc,now){return Object.fromEntries(['BTCUSDT','ETHUSDT'].map(symbol=>[symbol,parseKlines(doc[symbol],now,STEPS['15m'])]));}
+export function fromKlines(doc,now){return Object.fromEntries(['BTCUSDT','BTCUSDT'].map(symbol=>[symbol,parseKlines(doc[symbol],now,STEPS['15m'])]));}

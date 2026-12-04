@@ -14,8 +14,8 @@ export class OiFastLoader {
     const persist=samples=>{void this.history.append(interval,samples,this.now()).then(data=>publish(data,'saved')).catch(()=>{});};
     const fetchOi=async(limit,timeout)=>{
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)]);
-      const samples=await this.get(`/futures/data/openInterestHist?symbol=SPYUSDT&period=${interval}&limit=${limit}`,signal);
-      if(!Array.isArray(samples)||!samples.length||samples.some(row=>row.symbol!=='SPYUSDT'))throw Error('OI response invalid');
+      const samples=await this.get(`/futures/data/openInterestHist?symbol=XAUUSDT&period=${interval}&limit=${limit}`,signal);
+      if(!Array.isArray(samples)||!samples.length||samples.some(row=>row.symbol!=='XAUUSDT'))throw Error('OI response invalid');
       return samples;
     };
     // Disk restoration and network start together. Neither storage nor price

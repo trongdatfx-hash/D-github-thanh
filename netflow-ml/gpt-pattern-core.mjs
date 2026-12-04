@@ -14,7 +14,7 @@ export function closedBars(input,now){
     return {t,o,h,l,c,v,q,buy};
   }).filter(b=>b.t+STEP<=now);
 }
-export function pattern(input,{now=Date.now(),symbol='SPYUSDT'}={}){
+export function pattern(input,{now=Date.now(),symbol='XAUUSDT'}={}){
   const all=closedBars(input,now),last=all.at(-1);
   if(all.length<24)return null;
   // Never draw geometry or forward results through a missing candle.

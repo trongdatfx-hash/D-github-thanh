@@ -58,7 +58,7 @@ export function matrixOi8Reading(bars, points, now, topTrader=new Map(), {window
   return {...reading,topTraderDelta,topTraderContext};
 }
 
-const POSITION_CACHE_KEY='netflow:spyusdt:m15:last-position:v1';
+const POSITION_CACHE_KEY='netflow-ml-xau:spyusdt:m15:last-position:v1';
 const POSITION_LABEL=/^Nghi (?:mở|đóng) (?:Long|Short) (?:[34]\/4|2\/4 · H1)$/u;
 
 export function createM15PositionMemory(storage){

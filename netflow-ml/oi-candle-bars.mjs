@@ -9,7 +9,7 @@ export const OI_GROUP_LABELS={
 };
 
 // Only a clearly dominant rejection wick overrides the OHLC body direction.
-// The actual SPY V histogram is never rewritten to manufacture agreement.
+// The actual XAU V histogram is never rewritten to manufacture agreement.
 export function oiCandleDirection(row, filterPin=true){
   const {o,h,l,c}=row;
   if(![o,h,l,c].every(Number.isFinite)||h<=l||h<Math.max(o,c)||l>Math.min(o,c))return 0;

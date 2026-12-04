@@ -7,7 +7,7 @@ export const DIVERGENCE_NAMES={bullish:'Phân kỳ tăng',bearish:'Phân kỳ gi
 const direction=(v,threshold)=>v>threshold?1:v< -threshold?-1:0;
 
 // Geometry stays on BTC prices. Chart's existing pivot functions are reused;
-// each indicator is evaluated separately so no ETH price/Strength is substituted.
+// each indicator is evaluated separately so no BTC price/Strength is substituted.
 export function pivotState(pivots,events,index,bar,atr){
  const known=pivots.filter(p=>p.confirmedIndex<=index),pair=type=>{
   const same=known.filter(p=>p.type===type),second=same.at(-1);

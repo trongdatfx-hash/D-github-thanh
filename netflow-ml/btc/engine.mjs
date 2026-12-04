@@ -1,12 +1,12 @@
-export const COMPOSITE_STRENGTH_VERSION='spy-price-confirmed-taker-v1';
+export const COMPOSITE_STRENGTH_VERSION='btcusdt-price-confirmed-taker-v1';
 export function requireCompositeStrengthVersion(value){if(value?.strengthVersion!==COMPOSITE_STRENGTH_VERSION)throw Error('Composite Strength version mismatch; rebuild features and profiles');return value;}
-export const SYMBOLS=['BTCUSDT','ETHUSDT'];
+export const SYMBOLS=['BTCUSDT'];
 export const STEPS={'5m':300000,'15m':900000,'30m':1800000,'1h':3600000};
 const clock=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export function sessionAt(t){
   const p=Object.fromEntries(clock.formatToParts(t).map(x=>[x.type,x.value]));
   const m=+p.hour*60+ +p.minute;
-  return {day:`${p.year}-${p.month}-${p.day}`,session:['Sat','Sun'].includes(p.weekday)?'WEEKEND':m<240||m>=1200?'NIGHT':m<570?'PRE':m<960?'RTH':'POST'};
+  return {day:`${p.year}-${p.month}-${p.day}`,session:m<240||m>=1200?'NIGHT':m<570?'PRE':m<960?'RTH':'POST'};
 }
 export function validateSymbol(info,symbol){
   const s=info?.symbols?.find(x=>x.symbol===symbol);
@@ -26,26 +26,19 @@ export function parseKlines(rows,now,step,{includeOpen=false}={}){
   return [...map.values()].sort((a,b)=>a.t-b.t);
 }
 export function composite(a,b,step=null){
-  // Keep additive quote flows intact; only the Strength impulse changes.
-  step??=[...a,...b].map(r=>r.end-r.t+1).find(x=>Object.values(STEPS).includes(x))??STEPS['15m'];
-  const spyDelta=normalizedTakerVolumeDelta(a,step),spyMap=new Map(spyDelta.map(r=>[r.t,r.value])),other=new Map(b.map(x=>[x.t,x]));
-  return a.flatMap(x=>{
-    const y=other.get(x.t);if(!y)return [];
-    const q=x.q+y.q,buy=x.buy+y.buy,sell=x.sell+y.sell,net=x.net+y.net;
-    const impulse=spyMap.get(x.t),strengthImpulse=(x.c-x.o)*(2*x.buy-x.q)>0?impulse:0;
-    return [{t:x.t,end:x.end,day:x.day,session:x.session,q,buy,sell,net,nf:q>0?100*net/q:null,strengthImpulse,strengthVersion:COMPOSITE_STRENGTH_VERSION}];
-  });
+ step??=STEPS['15m'];const deltas=new Map(normalizedTakerVolumeDelta(a,step).map(r=>[r.t,r.value]));
+ return a.map(x=>({t:x.t,end:x.end,day:x.day,session:x.session,q:x.q,buy:x.buy,sell:x.sell,net:x.net,nf:x.nf,strengthImpulse:(x.c-x.o)*(2*x.buy-x.q)>0?deltas.get(x.t):0,strengthVersion:COMPOSITE_STRENGTH_VERSION}));
 }
 function thresholdSign(value,threshold){return value>threshold?1:value< -threshold?-1:0;}
 function detailedFlowState(spy,qqq,threshold){
   const s=thresholdSign(spy,threshold),q=thresholdSign(qqq,threshold);
   if(s>0&&q>0)return 'THUẬN MUA';if(s<0&&q<0)return 'THUẬN BÁN';
-  if(s>0&&q<0)return 'NGHỊCH · BTC mua / ETH bán';if(s<0&&q>0)return 'NGHỊCH · BTC bán / ETH mua';
-  if(s>0)return 'BTC DẪN MUA';if(s<0)return 'BTC DẪN BÁN';if(q>0)return 'ETH DẪN MUA';if(q<0)return 'ETH DẪN BÁN';return 'TRUNG TÍNH';
+  if(s>0&&q<0)return 'NGHỊCH · BTC mua / BTC bán';if(s<0&&q>0)return 'NGHỊCH · BTC bán / BTC mua';
+  if(s>0)return 'BTC DẪN MUA';if(s<0)return 'BTC DẪN BÁN';if(q>0)return 'BTC DẪN MUA';if(q<0)return 'BTC DẪN BÁN';return 'TRUNG TÍNH';
 }
 function causalPercentile(history,value){return history.length<20?.35:history.reduce((n,x)=>n+(x<=value),0)/history.length;}
 export function flowAlignment(spy,qqq,{halfLife=2,step=null,neutralThreshold=5,volumeWindow=100}={}){
-  if(!Number.isFinite(halfLife)||halfLife<=0||!Number.isFinite(neutralThreshold)||neutralThreshold<0||!Number.isInteger(volumeWindow)||volumeWindow<20)throw Error('Tham số BTC/ETH flow không hợp lệ');
+  if(!Number.isFinite(halfLife)||halfLife<=0||!Number.isFinite(neutralThreshold)||neutralThreshold<0||!Number.isInteger(volumeWindow)||volumeWindow<20)throw Error('Tham số BTC/BTC flow không hợp lệ');
   const other=new Map(qqq.map(x=>[x.t,x]));
   const alpha=1-2**(-1/halfLife),spyVolumes=[],qqqVolumes=[];let smoothSpy=null,smoothQqq=null,previous=null;
   return spy.flatMap(a=>{
@@ -54,8 +47,8 @@ export function flowAlignment(spy,qqq,{halfLife=2,step=null,neutralThreshold=5,v
     let state,score;
     if(a.net>0&&b.net>0){state='THUẬN MUA';score=1;}
     else if(a.net<0&&b.net<0){state='THUẬN BÁN';score=-1;}
-    else if(a.net>0&&b.net<0){state='NGHỊCH · BTC mua / ETH bán';score=.45;}
-    else if(a.net<0&&b.net>0){state='NGHỊCH · BTC bán / ETH mua';score=-.45;}
+    else if(a.net>0&&b.net<0){state='NGHỊCH · BTC mua / BTC bán';score=.45;}
+    else if(a.net<0&&b.net>0){state='NGHỊCH · BTC bán / BTC mua';score=-.45;}
     else{state='TRUNG TÍNH';score=0;}
     const intensity=Math.min(1,Math.min(Math.abs(a.nf??0),Math.abs(b.nf??0))/50);
     const valid=Number.isFinite(a.nf)&&Number.isFinite(b.nf);
@@ -284,7 +277,7 @@ export function candleRegimeClusters(bars,volumeRows,step,{enter=.22,oppositeBar
 }
 // Continuous taker CVD grouped by close-price bins. It never resets inside the loaded history.
 // The vertical EMA follows the Pine reference exactly: low-price bins toward high-price bins.
-export function continuousCvdSpectrum(bars,{binStep=.5,range=12,smooth=2}={}){
+export function continuousCvdSpectrum(bars,{binStep=25,range=2500,smooth=2}={}){
   if(!Array.isArray(bars)||!Number.isFinite(binStep)||binStep<=0||!Number.isFinite(range)||range<=0||!Number.isInteger(smooth)||smooth<1)throw Error('Tham số phổ CVD không hợp lệ');
   if(!bars.length)return {bins:[],maxAbs:0,binStep,range};
   const accumulated=new Map;

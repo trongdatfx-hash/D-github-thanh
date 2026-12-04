@@ -2,7 +2,7 @@ import {SYMBOLS,STEPS,validateSymbol,parseKlines} from './engine.mjs?v=20261029-
 export const BASE='https://fapi.binance.com';
 const PAGE_LIMIT=1000,PARALLEL_PAGES=3,INFO_TTL=15*60000;
 let infoCache=null,infoCachedAt=0;
-const HISTORY_KEY='netflow:binance-history:v1',HISTORY_TTL=24*60*60000;
+const HISTORY_KEY='netflow-ml-xau:binance-history:v1',HISTORY_TTL=24*60*60000;
 let historySavedAt=0,historySavedKey='';
 function browserStorage(){try{return globalThis.localStorage;}catch{return null;}}
 function readHistory(storage,interval,days,serverTime){

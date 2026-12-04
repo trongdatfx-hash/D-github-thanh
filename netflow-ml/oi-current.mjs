@@ -6,9 +6,9 @@ export class CurrentOiLoader {
     if(this.now()<this.next)return Promise.resolve();
     this.pending=(async()=>{
       try{
-        const row=await this.get('/fapi/v1/openInterest?symbol=SPYUSDT',AbortSignal.timeout(4000));
+        const row=await this.get('/fapi/v1/openInterest?symbol=XAUUSDT',AbortSignal.timeout(4000));
         const oi=Number(row?.openInterest),time=Number(row?.time),now=this.now();
-        if(row?.symbol!=='SPYUSDT'||!Number.isFinite(oi)||oi<=0||!Number.isSafeInteger(time)||time<=0||time>now+5000||now-time>15000)throw Error('Current OI invalid or stale');
+        if(row?.symbol!=='XAUUSDT'||!Number.isFinite(oi)||oi<=0||!Number.isSafeInteger(time)||time<=0||time>now+5000||now-time>15000)throw Error('Current OI invalid or stale');
         if(this.sample&&time<this.sample.time)throw Error('Current OI out of order');
         this.sample={oi,time};this.error=null;this.failures=0;this.next=now+3000;
       }catch(error){this.error=error;this.failures++;this.next=this.now()+Math.min(60000,3000*2**this.failures);}

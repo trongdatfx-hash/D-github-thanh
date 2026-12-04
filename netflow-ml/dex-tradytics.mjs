@@ -2,7 +2,7 @@ import {fetchPublishedExposure} from './exposure-published.mjs?v=20261203-gex-sy
 import {drawDexPotential} from './dex-potential.mjs?v=20261202-dex-potential1';
 import {targetReference} from './gex-tradytics.mjs?v=20261203-gex-sync1';
 import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
-export const DEX_CACHE_KEY='netflow:dex:tradytics:5dte:v1';
+export const DEX_CACHE_KEY='netflow-ml-xau:dex:tradytics:5dte:v1';
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 export function buildDexSnapshot(body,reference=null,now=Date.now()){
   const d=body?.data,time=Date.parse(d?.time);
@@ -14,10 +14,10 @@ export function buildDexSnapshot(body,reference=null,now=Date.now()){
   const sum=rows.reduce((s,r)=>s+r.net,0),gross=rows.reduce((s,r)=>s+Math.abs(r.net),0);
   if(Math.abs(sum-d.total)>Math.max(.01,gross*1e-4))throw Error('Tổng DEX không khớp các strike.');
   if(reference&&(!finite(reference.price)||reference.price<=0||!finite(reference.time)||reference.time>time||time-reference.time>60000))throw Error('Thiếu giá hiệu chỉnh tại snapshot DEX.');
-  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',greek:'delta',unit:'shares',dte:5,group:'5dte',date:d.date,snapshotAt:new Date(time).toISOString(),collectedAt:new Date(now).toISOString(),spot:d.spot,total:d.total,model:String(d.model??''),rows,mapping:reference?{mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time}:null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,targetReferenceKind:reference?(reference.kind??'trade'):null,revision:'dex:5dte:'+new Date(time).toISOString()+':'+rows.length+':'+d.total};
+  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'XAUUSDT',greek:'delta',unit:'shares',dte:5,group:'5dte',date:d.date,snapshotAt:new Date(time).toISOString(),collectedAt:new Date(now).toISOString(),spot:d.spot,total:d.total,model:String(d.model??''),rows,mapping:reference?{mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time}:null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,targetReferenceKind:reference?(reference.kind??'trade'):null,revision:'dex:5dte:'+new Date(time).toISOString()+':'+rows.length+':'+d.total};
 }
 export function validateDexSnapshot(s){
-  if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='SPYUSDT'||s.greek!=='delta'||s.dte!==5||s.group!=='5dte')throw Error('Chỉ dùng DEX 5DTE.');
+  if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='XAUUSDT'||s.greek!=='delta'||s.dte!==5||s.group!=='5dte')throw Error('Chỉ dùng DEX 5DTE.');
   const rebuilt=buildDexSnapshot({data:{...s,time:s.snapshotAt}},s.mapping?{price:s.mapping.target,time:Date.parse(s.targetReferenceAt),kind:s.targetReferenceKind}:null,Date.parse(s.collectedAt));
   if(s.mapping&&(s.mapping.source!==s.spot||s.mapping.scale!==10||s.mapping.mode!=='PAIR_SHIFT'||s.mapping.referenceTime!==Date.parse(s.snapshotAt)))throw Error('Hiệu chỉnh DEX không hợp lệ.');
   return {...rebuilt,mapping:rebuilt.mapping?gexMapping(rebuilt.mapping):null};
@@ -26,12 +26,12 @@ export async function calibrateDexSnapshot(s,fetcher=fetch){
   if(s.mapping)return s;
   const time=Date.parse(s.snapshotAt);
   for(const host of ['https://fapi.binance.com','https://fapi1.binance.com'])try{
-    const r=await fetcher(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    const r=await fetcher(host+'/fapi/v1/klines?symbol=XAUUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!r.ok)continue;
     const rows=await r.json(),reference={...targetReference(rows.map(r=>({T:r[6],p:r[4]})),s.snapshotAt),kind:'m1-close'};
     return validateDexSnapshot(buildDexSnapshot({data:{...s,time:s.snapshotAt}},reference,Date.parse(s.collectedAt)));
   }catch{}
-  throw Error('Chờ giá SPYUSDT tại snapshot DEX.');
+  throw Error('Chờ giá XAUUSDT tại snapshot DEX.');
 }
 export async function fetchDexSnapshot(fetcher=fetch){
   return fetchPublishedExposure('dex-tradytics.json',validateDexSnapshot,fetcher);
@@ -66,7 +66,7 @@ export function drawDex({context:ctx,mediaSize:{width,height},snapshot,range=3,l
   if(lineProfile)drawDexPotential({context:ctx,snapshot,layout,priceToY});
   const titleY=Math.max(font+2,top-3);
   ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12);
-  ctx.font='600 '+font+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#9be9ff';ctx.fillText('DEX 5DTE',x,titleY);
+  ctx.font='600 '+font+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#9be9ff';ctx.fillText(snapshot.label??'DEX 5DTE',x,titleY);
   ctx.fillStyle='#41c9ed';ctx.fillText('Net +',x-half*.5,titleY+font+4);
   ctx.fillStyle='#ffb454';ctx.fillText('Net −',x+half*.5,titleY+font+4);
   if(lineProfile){ctx.fillStyle='#c8edfa';ctx.fillText('UΔ · thế năng',x,titleY+font*2+8);}

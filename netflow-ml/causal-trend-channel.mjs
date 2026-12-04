@@ -49,9 +49,9 @@ function flowLegOrigin(rows,signs,index,direction,lookback){
   return origin;
 }
 
-// SPY V only opens/confirms a leg. A Schmitt latch keeps its sign through the
+// XAU V only opens/confirms a leg. A Schmitt latch keeps its sign through the
 // dead-band, so small oscillations around zero cannot fragment an active trend.
-// Once confirmed, price owns membership. Neutral SPY V candles and one short
+// Once confirmed, price owns membership. Neutral XAU V candles and one short
 // opposite pulse stay in the leg; only flowFlipBars consecutive values beyond
 // the opposite dead-band confirm a flow reversal.
 export function causalTrendChannels(rows,{volumeRows=[],priorWindow=20,fastWindow=8,breakAtr=.15,warmStartSlopeAtr=.8,channelAtr=.45,channelSigma=2,flowDeadband=.15,flowFlipBars=2,adverseExitBars=2,volumeSlopeWindow=4,originLookback=4,minLegBars=8,minDisplayR2=.20,maxBars=Infinity,maxHistory=12}={}){
@@ -85,7 +85,7 @@ export function causalTrendChannels(rows,{volumeRows=[],priorWindow=20,fastWindo
       if(flowFlipped||adversePriceExit){exitIndex=j;exitReason=flowFlipped?'flow-flip':'adverse-price-exit';points.push({time:row.t,center,upper:center+width,lower:center-width,r2:fit.r2,sigma:fit.sigma,inside:false,exitReason,adversePriceBars,oppositeSlopeBars});break;}
       const updated=clean.slice(startIndex,j+1),updatedFit=updated.length>=4?linearFit(updated):confirmFast,updatedCenter=updated.length>=4?updatedFit.valueAt(updated.length-1):center,updatedWidth=Math.max(channelAtr*atrAt(clean,j),updatedFit.sigma*channelSigma),updatedSlopeAtr=updatedFit.slope/atrAt(clean,j),oppositeSlope=direction*updatedSlopeAtr<0;
       // Dốc OLS ngược hướng chỉ còn là chẩn đoán; không được tự cắt Flow-Leg.
-      // Tuổi trend chỉ kết thúc khi giá hoặc SPY V đảo chiều đủ số nến xác nhận.
+      // Tuổi trend chỉ kết thúc khi giá hoặc XAU V đảo chiều đủ số nến xác nhận.
       oppositeSlopeBars=oppositeSlope?oppositeSlopeBars+1:0;
       insideEndIndex=j;latestFit=updatedFit;points.push({time:row.t,center:updatedCenter,upper:updatedCenter+updatedWidth,lower:updatedCenter-updatedWidth,r2:updatedFit.r2,sigma:updatedFit.sigma,slopeAtr:updatedSlopeAtr,inside:true,oppositeSlopeBars});
       if(favorableExpansion)points.at(-1).favorableExpansion=true;

@@ -1,0 +1,495 @@
+{
+  "version": "spy-adaptive-wedge-v1",
+  "createdAt": "2026-11-29",
+  "nnRetrained": false,
+  "selection": {
+    "period": "September 2026",
+    "objective": "MSE + 0.20 * quick return flips / samples",
+    "baseline": {
+      "score": 0.9244686088740465,
+      "metrics": {
+        "samples": 1147,
+        "mse": 0.9225505617947091,
+        "flips": 88,
+        "quickReturnFlipsWithin4Bars": 11,
+        "directionAccuracy": 0.46607669616519176,
+        "directionSamples": 678,
+        "directionCoverage": 0.5911072362685266,
+        "wedgeModes": {
+          "off": 1147
+        },
+        "contextAdjusted": 0
+      }
+    },
+    "chosen": {
+      "config": {
+        "insideSlow": 0.15,
+        "thresholdBoost": 0.04,
+        "breakoutBoost": 0.65,
+        "breakoutBars": 4,
+        "minFlow": 0.05
+      },
+      "score": 0.9228758549627593,
+      "validation": {
+        "samples": 1147,
+        "mse": 0.9209578078834219,
+        "flips": 88,
+        "quickReturnFlipsWithin4Bars": 11,
+        "directionAccuracy": 0.46755162241887904,
+        "directionSamples": 678,
+        "directionCoverage": 0.5911072362685266,
+        "wedgeModes": {
+          "breakout-wait": 31,
+          "none": 1015,
+          "inside": 77,
+          "probe": 15,
+          "breakout": 9
+        },
+        "contextAdjusted": 86
+      }
+    },
+    "candidates": [
+      {
+        "config": {
+          "insideSlow": 0.15,
+          "thresholdBoost": 0.02,
+          "breakoutBoost": 0,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9241192963226227,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9222012492432853,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 11,
+          "directionAccuracy": 0.46755162241887904,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.15,
+          "thresholdBoost": 0.02,
+          "breakoutBoost": 0.35,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9237211903358913,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9218031432565539,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 11,
+          "directionAccuracy": 0.46755162241887904,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.15,
+          "thresholdBoost": 0.02,
+          "breakoutBoost": 0.65,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.92341316905723,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9214951219778926,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 11,
+          "directionAccuracy": 0.46755162241887904,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.15,
+          "thresholdBoost": 0.04,
+          "breakoutBoost": 0,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.923578600704079,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9216605536247416,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 11,
+          "directionAccuracy": 0.46755162241887904,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.15,
+          "thresholdBoost": 0.04,
+          "breakoutBoost": 0.35,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9231823517714399,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9212643046921025,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 11,
+          "directionAccuracy": 0.46755162241887904,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.15,
+          "thresholdBoost": 0.04,
+          "breakoutBoost": 0.65,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9228758549627593,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9209578078834219,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 11,
+          "directionAccuracy": 0.46755162241887904,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.3,
+          "thresholdBoost": 0.02,
+          "breakoutBoost": 0,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9245511515825291,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9224587365868883,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 12,
+          "directionAccuracy": 0.4690265486725664,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.3,
+          "thresholdBoost": 0.02,
+          "breakoutBoost": 0.35,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9241542597849738,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.922061844789333,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 12,
+          "directionAccuracy": 0.4690265486725664,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.3,
+          "thresholdBoost": 0.02,
+          "breakoutBoost": 0.65,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9238471678525972,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9217547528569564,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 12,
+          "directionAccuracy": 0.4690265486725664,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.3,
+          "thresholdBoost": 0.04,
+          "breakoutBoost": 0,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9240252577529479,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.921932842757307,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 12,
+          "directionAccuracy": 0.4690265486725664,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.3,
+          "thresholdBoost": 0.04,
+          "breakoutBoost": 0.35,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.923630077622358,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9215376626267172,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 12,
+          "directionAccuracy": 0.4690265486725664,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      },
+      {
+        "config": {
+          "insideSlow": 0.3,
+          "thresholdBoost": 0.04,
+          "breakoutBoost": 0.65,
+          "breakoutBars": 4,
+          "minFlow": 0.05
+        },
+        "score": 0.9233243909175227,
+        "validation": {
+          "samples": 1147,
+          "mse": 0.9212319759218819,
+          "flips": 88,
+          "quickReturnFlipsWithin4Bars": 12,
+          "directionAccuracy": 0.4690265486725664,
+          "directionSamples": 678,
+          "directionCoverage": 0.5911072362685266,
+          "wedgeModes": {
+            "breakout-wait": 31,
+            "none": 1015,
+            "inside": 77,
+            "probe": 15,
+            "breakout": 9
+          },
+          "contextAdjusted": 86
+        }
+      }
+    ]
+  },
+  "geometry": {
+    "formed": 268,
+    "breakouts": 263,
+    "contexts": {
+      "none": 18617,
+      "inside": 998,
+      "probe": 412,
+      "breakout": 1032
+    }
+  },
+  "periods": [
+    {
+      "period": "2026-10",
+      "neural": {
+        "samples": 1020,
+        "mse": 0.9523304637053347,
+        "flips": 88,
+        "quickReturnFlipsWithin4Bars": 20,
+        "directionAccuracy": 0.42745709828393136,
+        "directionSamples": 641,
+        "directionCoverage": 0.6284313725490196,
+        "wedgeModes": {
+          "off": 1020
+        },
+        "contextAdjusted": 0
+      },
+      "neuralWedge": {
+        "samples": 1020,
+        "mse": 0.9536716504330384,
+        "flips": 88,
+        "quickReturnFlipsWithin4Bars": 19,
+        "directionAccuracy": 0.431924882629108,
+        "directionSamples": 639,
+        "directionCoverage": 0.6264705882352941,
+        "wedgeModes": {
+          "none": 919,
+          "inside": 27,
+          "probe": 19,
+          "breakout-wait": 43,
+          "breakout": 12
+        },
+        "contextAdjusted": 39
+      }
+    },
+    {
+      "period": "2026-11 through 12 Nov",
+      "neural": {
+        "samples": 312,
+        "mse": 0.7931572428681049,
+        "flips": 18,
+        "quickReturnFlipsWithin4Bars": 3,
+        "directionAccuracy": 0.6054054054054054,
+        "directionSamples": 185,
+        "directionCoverage": 0.592948717948718,
+        "wedgeModes": {
+          "off": 312
+        },
+        "contextAdjusted": 0
+      },
+      "neuralWedge": {
+        "samples": 312,
+        "mse": 0.7950718677640729,
+        "flips": 18,
+        "quickReturnFlipsWithin4Bars": 3,
+        "directionAccuracy": 0.6054054054054054,
+        "directionSamples": 185,
+        "directionCoverage": 0.592948717948718,
+        "wedgeModes": {
+          "none": 281,
+          "probe": 5,
+          "breakout": 3,
+          "breakout-wait": 9,
+          "inside": 14
+        },
+        "contextAdjusted": 17
+      }
+    },
+    {
+      "period": "comparison",
+      "neural": {
+        "samples": 1332,
+        "mse": 0.9150466462119295,
+        "flips": 106,
+        "quickReturnFlipsWithin4Bars": 23,
+        "directionAccuracy": 0.46731234866828086,
+        "directionSamples": 826,
+        "directionCoverage": 0.6201201201201201,
+        "wedgeModes": {
+          "off": 1332
+        },
+        "contextAdjusted": 0
+      },
+      "neuralWedge": {
+        "samples": 1332,
+        "mse": 0.9165221517898579,
+        "flips": 106,
+        "quickReturnFlipsWithin4Bars": 22,
+        "directionAccuracy": 0.470873786407767,
+        "directionSamples": 824,
+        "directionCoverage": 0.6186186186186187,
+        "wedgeModes": {
+          "none": 1200,
+          "inside": 41,
+          "probe": 24,
+          "breakout-wait": 52,
+          "breakout": 15
+        },
+        "contextAdjusted": 56
+      }
+    }
+  ],
+  "limitations": [
+    "Same October-November window as v1, not a new unseen test",
+    "No P&L, costs or intrabar replay",
+    "Wedge parameters selected on September; neural weights unchanged",
+    "Geometry available only from the next candle after confirmation; no backfill"
+  ]
+}

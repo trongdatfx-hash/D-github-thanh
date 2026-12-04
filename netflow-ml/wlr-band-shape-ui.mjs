@@ -1,5 +1,5 @@
 import {WLR_BAND_MODES} from './wlr-band-shape.mjs?v=20261129-band-shape1';
-const KEY='netflow:wlr-band-shape:v1';
+const KEY='netflow-ml-xau:wlr-band-shape:v1';
 export function mountWlrBandShape({document,storage,onChange}){
   const label=document.createElement('label'),select=document.createElement('select');
   label.className='compact-control';select.id='wlr-band-shape';select.setAttribute('aria-label','Dạng biên WLR');

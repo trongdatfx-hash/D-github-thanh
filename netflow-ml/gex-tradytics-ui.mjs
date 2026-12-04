@@ -17,7 +17,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   try{const raw=storage.getItem(GEX_COLLECTION_CACHE_KEY);if(raw)collection=validateCollectionStatus(JSON.parse(raw));}catch{}
   try{const saved=Number(storage.getItem(TRADYTICS_RANGE_KEY)??3);if([0,1,2,3,5].includes(saved))rangePct=saved;}catch{}
   try{
-    const setup=JSON.parse(storage.getItem('netflow-rth-lite:chart-setup:v1')||'null');
+    const setup=JSON.parse(storage.getItem('netflow-ml-xau:chart-setup:v1')||'null');
     const saved=storage.getItem(TRADYTICS_GROUP_KEY)??setup?.gex?.group;
     group='5dte';
   }catch{}

@@ -1,4 +1,4 @@
-// Display experiment: actual SPY quote taker flow; no price/H1/OI gates.
+// Display experiment: actual XAU quote taker flow; no price/H1/OI gates.
 import {normCDF} from './engine.mjs?v=20261105-spyv-h1-1';
 export const NF_SMOOTH_VERSION='spy-nf-self-ewma-v2';
 const M=900000,finite=Number.isFinite;

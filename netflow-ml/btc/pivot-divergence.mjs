@@ -76,7 +76,7 @@ function swingContext(first,second,context,config){
   const divergence=priceExtreme?clamp(.8*strengthVote+.2*flowVote):0;
   const pairSplit=finite(spyDelta)&&finite(qqqDelta)&&sign(spyDelta,config.minStrengthSwing/2)*sign(qqqDelta,config.minStrengthSwing/2)===-1;
   const priceDirection=sign(priceDeltaAtr,config.minPriceSwingAtr/2),spyDirection=sign(spyDelta??0,config.minStrengthSwing/2),qqqDirection=sign(qqqDelta??0,config.minStrengthSwing/2);
-  const leader=pairSplit?(priceDirection===spyDirection?'BTC':priceDirection===qqqDirection?'ETH':'MIXED'):null;
+  const leader=pairSplit?(priceDirection===spyDirection?'BTC':priceDirection===qqqDirection?'BTC':'MIXED'):null;
   const confirmation=clamp(strengthVote*.7+flowVote*.3);
   return {priceDeltaAtr,spyDelta,qqqDelta,flowDelta,volumeDelta,divergence,pairSplit,leader,confirmation};
 }

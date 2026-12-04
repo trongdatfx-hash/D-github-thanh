@@ -50,7 +50,7 @@ export function createGexM5Feed({fetcher=fetch,now=Date.now}={}){
   pending=(async()=>{
    for(const host of ['https://fapi.binance.com','https://fapi1.binance.com']){
     try{
-     const r=await fetcher(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=5m&limit=5',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+     const r=await fetcher(host+'/fapi/v1/klines?symbol=XAUUSDT&interval=5m&limit=5',{cache:'no-store',signal:AbortSignal.timeout(10000)});
      if(!r.ok)continue;
      const rows=await r.json();
      if(!Array.isArray(rows)||!rows.length||!rows.every(r=>Array.isArray(r)&&[r[0],r[4],r[6]].every(v=>Number.isFinite(Number(v)))&&Number(r[4])>0))continue;

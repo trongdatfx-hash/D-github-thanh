@@ -1,6 +1,6 @@
 import {CHART_SETUP_KEY} from './chart-setup-state.mjs?v=20261122-setup1';
 import {parseGex} from './gex-profile.mjs?v=20261126-gex3';
-export const GEX_STORAGE_KEY='netflow:gex:v1';
+export const GEX_STORAGE_KEY='netflow-ml-xau:gex:v1';
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 function json(storage,key){try{return JSON.parse(storage?.getItem(key)||'null');}catch{return null;}}
 function valid(value){

@@ -12,7 +12,7 @@ function smoothNet(values, previous) {
 }
 
 // The continuous 8-bar reference calibrates amplitude independently of phase resets.
-// Only the phase impulse window and its smoother reset on a closed SPY-body flip.
+// Only the phase impulse window and its smoother reset on a closed XAU-body flip.
 export function strengthOiPhase(bars, samples, bodyRows, now) {
   const oi = new Map(samples.map(row => [Number(row.timestamp), Number(row.sumOpenInterest)]));
   const body = new Map(bodyRows.map(row => [row.t, row.adjusted]));

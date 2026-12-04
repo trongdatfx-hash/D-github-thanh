@@ -1,6 +1,6 @@
-export const COMPOSITE_STRENGTH_VERSION='spy-price-confirmed-taker-v1';
+export const COMPOSITE_STRENGTH_VERSION='xauusdt-price-confirmed-taker-v1';
 export function requireCompositeStrengthVersion(value){if(value?.strengthVersion!==COMPOSITE_STRENGTH_VERSION)throw Error('Composite Strength version mismatch; rebuild features and profiles');return value;}
-export const SYMBOLS=['SPYUSDT','QQQUSDT'];
+export const SYMBOLS=['XAUUSDT'];
 export const STEPS={'5m':300000,'15m':900000,'30m':1800000,'1h':3600000};
 const clock=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export function sessionAt(t){
@@ -26,26 +26,19 @@ export function parseKlines(rows,now,step,{includeOpen=false}={}){
   return [...map.values()].sort((a,b)=>a.t-b.t);
 }
 export function composite(a,b,step=null){
-  // Keep additive quote flows intact; only the Strength impulse changes.
-  step??=[...a,...b].map(r=>r.end-r.t+1).find(x=>Object.values(STEPS).includes(x))??STEPS['15m'];
-  const spyDelta=normalizedTakerVolumeDelta(a,step),spyMap=new Map(spyDelta.map(r=>[r.t,r.value])),other=new Map(b.map(x=>[x.t,x]));
-  return a.flatMap(x=>{
-    const y=other.get(x.t);if(!y)return [];
-    const q=x.q+y.q,buy=x.buy+y.buy,sell=x.sell+y.sell,net=x.net+y.net;
-    const impulse=spyMap.get(x.t),strengthImpulse=(x.c-x.o)*(2*x.buy-x.q)>0?impulse:0;
-    return [{t:x.t,end:x.end,day:x.day,session:x.session,q,buy,sell,net,nf:q>0?100*net/q:null,strengthImpulse,strengthVersion:COMPOSITE_STRENGTH_VERSION}];
-  });
+ step??=STEPS['15m'];const deltas=new Map(normalizedTakerVolumeDelta(a,step).map(r=>[r.t,r.value]));
+ return a.map(x=>({t:x.t,end:x.end,day:x.day,session:x.session,q:x.q,buy:x.buy,sell:x.sell,net:x.net,nf:x.nf,strengthImpulse:(x.c-x.o)*(2*x.buy-x.q)>0?deltas.get(x.t):0,strengthVersion:COMPOSITE_STRENGTH_VERSION}));
 }
 function thresholdSign(value,threshold){return value>threshold?1:value< -threshold?-1:0;}
 function detailedFlowState(spy,qqq,threshold){
   const s=thresholdSign(spy,threshold),q=thresholdSign(qqq,threshold);
   if(s>0&&q>0)return 'THUẬN MUA';if(s<0&&q<0)return 'THUẬN BÁN';
-  if(s>0&&q<0)return 'NGHỊCH · SPY mua / QQQ bán';if(s<0&&q>0)return 'NGHỊCH · SPY bán / QQQ mua';
-  if(s>0)return 'SPY DẪN MUA';if(s<0)return 'SPY DẪN BÁN';if(q>0)return 'QQQ DẪN MUA';if(q<0)return 'QQQ DẪN BÁN';return 'TRUNG TÍNH';
+  if(s>0&&q<0)return 'NGHỊCH · XAU mua / XAU bán';if(s<0&&q>0)return 'NGHỊCH · XAU bán / XAU mua';
+  if(s>0)return 'XAU DẪN MUA';if(s<0)return 'XAU DẪN BÁN';if(q>0)return 'XAU DẪN MUA';if(q<0)return 'XAU DẪN BÁN';return 'TRUNG TÍNH';
 }
 function causalPercentile(history,value){return history.length<20?.35:history.reduce((n,x)=>n+(x<=value),0)/history.length;}
 export function flowAlignment(spy,qqq,{halfLife=2,step=null,neutralThreshold=5,volumeWindow=100}={}){
-  if(!Number.isFinite(halfLife)||halfLife<=0||!Number.isFinite(neutralThreshold)||neutralThreshold<0||!Number.isInteger(volumeWindow)||volumeWindow<20)throw Error('Tham số SPY/QQQ flow không hợp lệ');
+  if(!Number.isFinite(halfLife)||halfLife<=0||!Number.isFinite(neutralThreshold)||neutralThreshold<0||!Number.isInteger(volumeWindow)||volumeWindow<20)throw Error('Tham số XAU/XAU flow không hợp lệ');
   const other=new Map(qqq.map(x=>[x.t,x]));
   const alpha=1-2**(-1/halfLife),spyVolumes=[],qqqVolumes=[];let smoothSpy=null,smoothQqq=null,previous=null;
   return spy.flatMap(a=>{
@@ -54,8 +47,8 @@ export function flowAlignment(spy,qqq,{halfLife=2,step=null,neutralThreshold=5,v
     let state,score;
     if(a.net>0&&b.net>0){state='THUẬN MUA';score=1;}
     else if(a.net<0&&b.net<0){state='THUẬN BÁN';score=-1;}
-    else if(a.net>0&&b.net<0){state='NGHỊCH · SPY mua / QQQ bán';score=.45;}
-    else if(a.net<0&&b.net>0){state='NGHỊCH · SPY bán / QQQ mua';score=-.45;}
+    else if(a.net>0&&b.net<0){state='NGHỊCH · XAU mua / XAU bán';score=.45;}
+    else if(a.net<0&&b.net>0){state='NGHỊCH · XAU bán / XAU mua';score=-.45;}
     else{state='TRUNG TÍNH';score=0;}
     const intensity=Math.min(1,Math.min(Math.abs(a.nf??0),Math.abs(b.nf??0))/50);
     const valid=Number.isFinite(a.nf)&&Number.isFinite(b.nf);
@@ -83,7 +76,7 @@ export function priceVolumeCandleSignal(priceBar,volumeBar,{deadband=.15}={}){
   const volumeStrength=volumeBar?.adjusted,volumeDirection=Number.isFinite(volumeStrength)&&Math.abs(volumeStrength)>deadband?Math.sign(volumeStrength):0;
   if(!priceDirection||!volumeDirection)return {priceDirection,volumeDirection,volumeStrength:Number.isFinite(volumeStrength)?volumeStrength:null,agreement:0,colorRegime:'TRUNG TÍNH'};
   const agreement=priceDirection===volumeDirection?1:-1;
-  return {priceDirection,volumeDirection,volumeStrength,agreement,colorRegime:agreement>0?(priceDirection>0?'GIÁ TĂNG · SPY V ỦNG HỘ':'GIÁ GIẢM · SPY V ỦNG HỘ'):(priceDirection>0?'GIÁ TĂNG · SPY V CHỐNG':'GIÁ GIẢM · SPY V CHỐNG')};
+  return {priceDirection,volumeDirection,volumeStrength,agreement,colorRegime:agreement>0?(priceDirection>0?'GIÁ TĂNG · XAU V ỦNG HỘ':'GIÁ GIẢM · XAU V ỦNG HỘ'):(priceDirection>0?'GIÁ TĂNG · XAU V CHỐNG':'GIÁ GIẢM · XAU V CHỐNG')};
 }
 export function strengthPhaseLineWidth(compositeBar,volumeBar,{thin=1,neutral=2,thick=6}={}){
   if(![thin,neutral,thick].every(Number.isFinite)||thin<=0||neutral<thin||thick<neutral)throw Error('Tham số độ dày theo pha không hợp lệ');
@@ -160,7 +153,7 @@ export function calculateStrength(bars,step,{normLen=20,strLen=8,halfLife=2,look
     return sigma>0?2*normCDF(rs/sigma)-1:0;
   });
 }
-// Directional SPY Strength from Binance original base-asset volume (kline[5]).
+// Directional XAU Strength from Binance original base-asset volume (kline[5]).
 // Each candle assigns its original volume to the candle-body direction; doji volume is neutral.
 // The rest of the causal normalization/smoothing mirrors the existing Strength chain.
 export function directionalVolumeDelta(bars,step,{normLen=20}={}){
@@ -168,7 +161,7 @@ export function directionalVolumeDelta(bars,step,{normLen=20}={}){
   let volumes=[],previous=null;
   return bars.map(b=>{
     if(previous!==null&&b.t-previous!==step)volumes=[];previous=b.t;
-    if(!Number.isFinite(b.v)||b.v<0||![b.o,b.c].every(Number.isFinite))throw Error('SPY thiếu volume gốc Binance');
+    if(!Number.isFinite(b.v)||b.v<0||![b.o,b.c].every(Number.isFinite))throw Error('XAU thiếu volume gốc Binance');
     volumes.push(b.v);if(volumes.length>normLen)volumes.shift();
     const mean=volumes.reduce((s,x)=>s+x,0)/volumes.length,direction=b.c>b.o?1:b.c<b.o?-1:0;
     return {t:b.t,value:mean>0?direction*b.v/mean:0,volume:b.v,mean,direction};

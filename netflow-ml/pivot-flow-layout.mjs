@@ -1,4 +1,4 @@
-// The histogram sits next to the SPY price axis. Its column width follows
+// The histogram sits next to the XAU price axis. Its column width follows
 // the chart's current candle spacing, including user zoom and mobile zoom.
 export function pivotFlowLayout(barSpacing,binCount,availableWidth){
   if(!Number.isFinite(barSpacing)||barSpacing<=0||!Number.isInteger(binCount)||binCount<1||!Number.isFinite(availableWidth)||availableWidth<=0)return null;

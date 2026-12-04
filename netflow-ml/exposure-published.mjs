@@ -2,8 +2,8 @@
 export async function fetchPublishedExposure(filename,validate,fetcher=fetch){
   const stamp=Date.now();
   const urls=[
-    ['https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-stumpy/data/'+filename+'?ref=main&t='+stamp,4000],
-    ['https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/main/netflow-stumpy/data/'+filename+'?t='+stamp,5000],
+    ['https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-ml//data/'+filename+'?ref=main&t='+stamp,4000],
+    ['https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/main/netflow-ml//data/'+filename+'?t='+stamp,5000],
     [new URL('./data/'+filename,import.meta.url).href+'?t='+stamp,4000]
   ];
   for(const [url,timeout] of urls){

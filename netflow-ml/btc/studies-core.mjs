@@ -17,13 +17,13 @@ function aggregateHourlySignals(rows=[],hourlyRows=[]){
 }
 
 export function analyzeTrendSource(raw,now){
-  const closed=Object.fromEntries(['BTCUSDT','ETHUSDT'].map(s=>[s,(raw[s]??[]).filter(r=>r.end<now)])),step=STEPS['15m'];
-  const rows={BTCUSDT:analyze(closed.BTCUSDT,step),ETHUSDT:analyze(closed.ETHUSDT,step),COMPOSITE:analyze(composite(closed.BTCUSDT,closed.ETHUSDT),step)};
+  const closed=Object.fromEntries(['BTCUSDT','BTCUSDT'].map(s=>[s,(raw[s]??[]).filter(r=>r.end<now)])),step=STEPS['15m'];
+  const rows={BTCUSDT:analyze(closed.BTCUSDT,step),BTCUSDT:analyze(closed.BTCUSDT,step),COMPOSITE:analyze(composite(closed.BTCUSDT,closed.BTCUSDT),step)};
   return {rows,rawSpy:closed.BTCUSDT,volume:analyze(closed.BTCUSDT,step,{strength:calculateVolumeStrength(closed.BTCUSDT,step)})};
 }
 export function computeStudies({rows,volumeRows,symbol,interval,options,now,trend=null,onH1Ready=null,useH1Smooth=false,geometryOiSamples=[]}){
   const p=rows[symbol]??[],closedPrice=p.filter(r=>(r.end??r.t)<now),times=new Set(closedPrice.map(r=>r.t));
-  const input={price:closedPrice,spy:(rows.BTCUSDT??[]).filter(r=>times.has(r.t)),qqq:(rows.ETHUSDT??[]).filter(r=>times.has(r.t)),flow:(rows.COMPOSITE??[]).filter(r=>times.has(r.t)),volume:volumeRows.filter(r=>times.has(r.t))};
+  const input={price:closedPrice,spy:(rows.BTCUSDT??[]).filter(r=>times.has(r.t)),qqq:(rows.BTCUSDT??[]).filter(r=>times.has(r.t)),flow:(rows.COMPOSITE??[]).filter(r=>times.has(r.t)),volume:volumeRows.filter(r=>times.has(r.t))};
   const tRows=trend?.rows[symbol]??[],closedTrend=trendSessionRows(tRows.filter(r=>(r.end??r.t)<now)),trendTimes=new Set(closedTrend.map(r=>r.t)),trendVolume=(trend?.volume??[]).filter(r=>trendTimes.has(r.t));
   const channelState=causalTrendChannels(closedTrend.map(r=>r.session==='EURO'?{...r,session:'PRE'}:r),{volumeRows:trendVolume,maxHistory:Infinity});
   const channelStates=channelState.episodes.flatMap(c=>(c.points??[]).filter(p=>p.time>=c.confirmationTime).map(p=>({t:p.time,active:true,direction:c.direction})));

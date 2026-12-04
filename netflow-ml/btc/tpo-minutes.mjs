@@ -6,7 +6,7 @@ export class TpoMinuteLoader{
   read(symbol,windows){return windows.flatMap(w=>this.entries.get(symbol+':'+w.start)?.bars??[]);}
   async refresh(symbol,windows,now){
     if(this.pending)return this.pending;
-    if(!['BTCUSDT','ETHUSDT'].includes(symbol))return false;
+    if(!['BTCUSDT','BTCUSDT'].includes(symbol))return false;
     const token=this.generation,controller=new AbortController();this.controller=controller;
     const due=windows.filter(w=>{const e=this.entries.get(symbol+':'+w.start);return !e||(!e.complete&&now-e.at>=60000);});
     if(!due.length)return false;

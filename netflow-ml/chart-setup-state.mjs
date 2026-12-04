@@ -1,4 +1,4 @@
-export const CHART_SETUP_KEY='netflow-rth-lite:chart-setup:v1';
+export const CHART_SETUP_KEY='netflow-ml-xau:chart-setup:v1';
 export const REVERSAL_SETUP_DEFAULTS=Object.freeze({roundTripBps:0,trendFilter:false,holdStrongTrend:true,showTrades:true});
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 

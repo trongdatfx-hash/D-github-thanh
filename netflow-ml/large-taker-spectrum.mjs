@@ -1,4 +1,4 @@
-// SPY-only executed-trade profile. Every tier is recorded from the same feed.
+// XAU-only executed-trade profile. Every tier is recorded from the same feed.
 const STEP=900000,DAY=86400000,TIERS=[.61,.85,.90,.95];
 const ny=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 export const dayNY=t=>ny.format(t);
@@ -93,7 +93,7 @@ export class LargeTakerBook{
   }
 }
 export class LargeTakerLoader{
-  constructor({get,onData=()=>{},storage=null,now=()=>Date.now()}={}){this.get=get;this.onData=onData;this.storage=storage;this.now=now;this.book=new LargeTakerBook();this.percentile=.90;this.active=false;this.loading=false;this.error=null;this.updatedAt=null;this.timer=null;this.key='dvp:large-taker:SPYUSDT:tiers:v2';try{this.book.restore(JSON.parse(storage?.getItem(this.key)??'null'),now());}catch{}}
+  constructor({get,onData=()=>{},storage=null,now=()=>Date.now()}={}){this.get=get;this.onData=onData;this.storage=storage;this.now=now;this.book=new LargeTakerBook();this.percentile=.90;this.active=false;this.loading=false;this.error=null;this.updatedAt=null;this.timer=null;this.key='dvp:large-taker:XAUUSDT:tiers:v2';try{this.book.restore(JSON.parse(storage?.getItem(this.key)??'null'),now());}catch{}}
   setPercentile(value){this.percentile=tier(value);this.onData();}
   start(){if(this.active)return;this.active=true;void this.poll();this.timer=setInterval(()=>{if(typeof document==='undefined'||!document.hidden)void this.poll();},15000);}
   stop(){this.active=false;clearInterval(this.timer);this.timer=null;}
@@ -101,7 +101,7 @@ export class LargeTakerLoader{
     if(this.loading||!this.active)return;this.loading=true;
     try{
       for(let page=0;page<5&&this.active;page++){
-        const id=this.book.lastId,base='/fapi/v1/aggTrades?symbol=SPYUSDT&limit=1000';
+        const id=this.book.lastId,base='/fapi/v1/aggTrades?symbol=XAUUSDT&limit=1000';
         const url=base+(id===null?'&startTime='+Math.max(0,this.now()-3600000):'&fromId='+(id+1));
         let data=await this.get(url,AbortSignal.timeout(6000));
         if(!this.active)break;
@@ -123,5 +123,5 @@ export function largeTakerDetail(state,level){
   const r=Number.isFinite(level)?state.rows.find(r=>Math.abs(r.price-level)<=.25):null;
   const money=n=>(n/1000).toLocaleString('en-US',{maximumFractionDigits:1})+'K',label=state.percentileLabel??'P90';
   const detail=r?`Giá ${r.price} · Buy ${money(r.buy)} / Sell ${money(r.sell)} USDT · ${r.count} giao dịch lớn · Buy ${r.buyPercent===null?'CHƯA ĐỦ MẪU':r.buyPercent.toFixed(1)+'%'}`:`${state.closed} M15 đóng · ${state.large} giao dịch lớn · ${label} ${state.threshold===null?'—':money(state.threshold)+' USDT'}`;
-  return `Taker lớn SPY ${label} · ${state.status} · ${state.day} NY · ${detail}${state.gaps?' · CÓ KHOẢNG TRỐNG':''}. ${label} khóa đầu M15 từ tối đa 5.000 aggTrade trước đó trong 24h; tối thiểu 200 mẫu. Mới mở nạp lùi một giờ khi có dữ liệu. Chỉ phần đã thu, không phải trọn ngày. OI khác phạm vi thời gian; không xác định Long/Short.`;
+  return `Taker lớn XAU ${label} · ${state.status} · ${state.day} NY · ${detail}${state.gaps?' · CÓ KHOẢNG TRỐNG':''}. ${label} khóa đầu M15 từ tối đa 5.000 aggTrade trước đó trong 24h; tối thiểu 200 mẫu. Mới mở nạp lùi một giờ khi có dữ liệu. Chỉ phần đã thu, không phải trọn ngày. OI khác phạm vi thời gian; không xác định Long/Short.`;
 }

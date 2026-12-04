@@ -3,7 +3,7 @@ import {buildDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261
 export async function loadPublicTradyticsKey(fetcher=fetch){
   const filename='tradytics-public-config.json';
   const urls=[
-    'https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-stumpy/data/'+filename+'?ref=main',
+    'https://api.github.com/repos/trongdatfx-hash/D-github-thanh/contents/netflow-ml//data/'+filename+'?ref=main',
     new URL('./data/'+filename,import.meta.url).href
   ];
   for(const url of urls)try{
@@ -46,6 +46,6 @@ export async function fetchDirectTradytics({fetcher=fetch,currentGex=null,curren
 function safeError(error){
   const message=String(error?.message??'');
   if(message.startsWith('Tradytics HTTP ')||message.startsWith('Không kết nối được Tradytics')||message==='Tradytics chưa trả về JSON hợp lệ.')return message;
-  if(message.includes('SPYUSDT')||message.includes('hiệu chỉnh'))return 'Chưa lấy được giá SPYUSDT tại giờ nguồn; giữ phổ cũ.';
+  if(message.includes('XAUUSDT')||message.includes('hiệu chỉnh'))return 'Chưa lấy được giá XAUUSDT tại giờ nguồn; giữ phổ cũ.';
   return 'Dữ liệu nguồn chưa hợp lệ; giữ phổ đã có.';
 }

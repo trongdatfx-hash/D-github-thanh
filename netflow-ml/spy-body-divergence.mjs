@@ -3,11 +3,11 @@ export const SPY_BODY_DIVERGENCE_DEFAULTS=Object.freeze({left:3,right:2,minGap:4
 const finite=Number.isFinite;
 
 // Match oscillator values at PRICE pivot timestamps. No future oscillator peak
-// search, no H1/NN/QQQ substitution. Only regular bullish/bearish divergences.
+// search, no H1/NN/XAU substitution. Only regular bullish/bearish divergences.
 export function spyBodyDivergences(bars,bodyRows,{step=900000,now=Infinity,...options}={}){
   const c={...SPY_BODY_DIVERGENCE_DEFAULTS,...options};
   if(![c.left,c.right,c.minGap,c.maxGap].every(x=>Number.isInteger(x)&&x>0)||c.maxGap<c.minGap||!finite(step)||step<=0||
-    !finite(c.minPriceATR)||c.minPriceATR<=0||!finite(c.minStrength)||c.minStrength<=0)throw Error('Invalid SPY body divergence parameters');
+    !finite(c.minPriceATR)||c.minPriceATR<=0||!finite(c.minStrength)||c.minStrength<=0)throw Error('Invalid XAU body divergence parameters');
   const body=new Map(bodyRows.map(r=>[r.t,r.adjusted])),atr=priorBandAtr(bars,step),events=[],pivots=[];
   let group=[],previous=null,previousPivot={high:null,low:null};
   for(const bar of bars){
