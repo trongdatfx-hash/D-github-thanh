@@ -1,4 +1,4 @@
-import {tpoMinuteRows} from './data.mjs?v=20261205-btc-fast1';
+import {tpoMinuteRows} from './data.mjs?v=20261205-btc-fast2';
 import {parseTpoMinutes} from './tpo-profile.mjs?v=20261204-native4';
 // At most three session-sized requests; separate cache from indicator history.
 export class TpoMinuteLoader{

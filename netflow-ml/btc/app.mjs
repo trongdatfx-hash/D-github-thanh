@@ -16,8 +16,8 @@ let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261204-native4';
 let oiBottomLayer;
 import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios,writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
-import {mountOrderBook} from './orderbook-ui.mjs?v=20261205-btc-fast1';
-import {mountTpo} from './tpo-ui.mjs?v=20261205-btc-fast1';
+import {mountOrderBook} from './orderbook-ui.mjs?v=20261205-btc-fast2';
+import {mountTpo} from './tpo-ui.mjs?v=20261205-btc-fast2';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261204-native4';
 import {mountStopBreaks} from './sl-breaks-ui.mjs?v=20261204-native4';
 let stopBreakLayer;
@@ -42,7 +42,7 @@ import {reversalTradePrimitive} from './spy-body-reversal-display.mjs?v=20261204
 let daoV2Layer,daoV2Stats,daoV2Trades;
 import {mountReversalStats} from './spy-body-reversal-stats-ui.mjs?v=20261204-setup-quota1';
 import {compositeNfSmooth} from './composite-nf-smooth.mjs?v=20261204-native4';
-import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-btc-fast1';
+import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-btc-fast2';
 import {spyCandleVolumeFlow,buildSpectrumComparison,drawPairedSpectrum,spectrumPriceGroup,confirmSpectrumGroup} from './paired-spectrum.mjs?v=20261204-native4';
 import {OiHistory} from './oi-history.mjs?v=20261205-okx-all7';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
@@ -52,7 +52,7 @@ import {oiSpectrum} from './oi-spectrum.mjs?v=20261204-native4';
 import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261205-okx-all7';
 import {h1StripCell} from './h1-h4-strip.mjs?v=20261204-native4';
 import {chartFresh} from './chart-live.mjs?v=20261204-native4';
-import {chartHistoryFallback} from './chart-history-fallback.mjs?v=20261205-btc-fast1';
+import {chartHistoryFallback} from './chart-history-fallback.mjs?v=20261205-btc-fast2';
 import {causalChannelAba} from './aba-causal-channels.mjs?v=20261204-native4';
 import {wlrColorSegments} from './wlr-color-segments.mjs?v=20261204-native4';
 import {wlrSlopeThickness,WLR_SLOPE_DEFAULTS} from './wlr-slope-thickness.mjs?v=20261204-native4';
@@ -62,8 +62,8 @@ import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=202
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261204-native4';
 import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261204-native4';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4';
-import {load,getJSON} from './data.mjs?v=20261205-btc-fast1';
-import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-btc-fast1';
+import {load,getJSON} from './data.mjs?v=20261205-btc-fast2';
+import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-btc-fast2';
 let livePriceBars=[],priceInterval='',priceReceivedAt=0,lastPriceColors=new Map();
 const priceFeed=new OkxPriceFeed({onData:(bars,receivedAt,interval)=>{if(interval!==$('interval').value)return;livePriceBars=bars;priceReceivedAt=receivedAt;paintLivePrice();},onError:error=>{$('chart').dataset.priceError=error.message;setLive();}});
 import {oiWidthByBar} from './oi-width.mjs?v=20261204-native4';
@@ -219,6 +219,7 @@ function updateSpyUsdtSessionChange(){
 }
 function setLive(){
  const node=$('live-indicator'),wasLive=node.classList.contains('live'),live=isChartLive();
+ $('chart').dataset.priceState=live?'live':'stale';$('chart').dataset.flowLive=String(isFlowLive());
  node.textContent=live?'● CHART LIVE':cache?'● CHART DELAYED':'● CHART KHÔNG LIVE';node.className=live?'live':'offline';
  updateSpyUsdtSessionChange();
  let source=$('chart-source-status');if(!source){source=document.createElement('p');source.id='chart-source-status';source.setAttribute('role','status');source.style.cssText='color:#f6c85f;font:12px/1.6 system-ui;margin:8px 0';$('chart').insertAdjacentElement('beforebegin',source);}
@@ -1301,7 +1302,7 @@ if(init()){
   oi8PivotLabel.append(oi8PivotToggle,'Pivot ΔOI8 · thử');oi8Label.after(oi8PivotLabel);
   oi8PivotToggle.onchange=()=>render(false);
   tpoLayer=mountTpo({chart,price,controls:document.querySelector('.toggles'),host:$('chart'),get:getJSON,context:()=>({symbol:$('symbol').value,interval:$('interval').value,bars:rows[$('symbol').value]??[],now:cache?.serverTime??Date.now()})});
-  gexLayer=mountGex({chart,price,context:()=>({...gexFlowState,live:isChartLive(),symbol:$('symbol').value,anchor:cvdAnchorTime,bars:rows[$('symbol').value]??[],step:STEPS[$('interval').value],now:Date.now()+serverOffsetMs})});
+  gexLayer=mountGex({chart,price,context:()=>({...gexFlowState,live:isChartLive(),symbol:$('symbol').value,anchor:cvdAnchorTime,bars:displayPriceRows(),step:STEPS[$('interval').value],now:Date.now()+serverOffsetMs})});
   SETUP_CONTROL_IDS.push(...TPO_CONTROL_IDS);
   restoreSavedSetup();syncChartFrameButtons();
   wlrBandShapeControl.restore(readChartSetup());
