@@ -61,7 +61,7 @@ import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=202
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261204-native4';
 import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261204-native4';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4';
-import {load,getJSON} from './data.mjs?v=20261205-hybrid3';
+import {load,getJSON,okxRequest} from './data.mjs?v=20261205-hybrid3';
 import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-hybrid3';
 import {createBodyDisplay,bodySignColor,candleClock} from './btc-candle-display.mjs?v=20261205-btc-color1';
 const btcBodyDisplay=createBodyDisplay();
@@ -1304,7 +1304,7 @@ if(init()){
   oi8PivotLabel.title='BTCUSDT M15 · PRE–RTH · Nét đứt: ΔOI8 xoay đổi dấu · Nét liền: thêm Taker NF riêng BTC cùng hướng';
   oi8PivotLabel.append(oi8PivotToggle,'Pivot ΔOI8 · thử');oi8Label.after(oi8PivotLabel);
   oi8PivotToggle.onchange=()=>render(false);
-  tpoLayer=mountTpo({chart,price,controls:document.querySelector('.toggles'),host:$('chart'),get:getJSON,context:()=>({symbol:$('symbol').value,interval:$('interval').value,bars:rows[$('symbol').value]??[],now:cache?.serverTime??Date.now()})});
+  tpoLayer=mountTpo({chart,price,controls:document.querySelector('.toggles'),host:$('chart'),get:okxRequest,context:()=>({symbol:$('symbol').value,interval:$('interval').value,bars:rows[$('symbol').value]??[],now:cache?.serverTime??Date.now()})});
   gexLayer=mountGex({chart,price,context:()=>({...gexFlowState,live:isChartLive(),symbol:$('symbol').value,anchor:cvdAnchorTime,bars:displayPriceRows(),step:STEPS[$('interval').value],now:Date.now()+serverOffsetMs})});
   SETUP_CONTROL_IDS.push(...TPO_CONTROL_IDS);
   restoreSavedSetup();syncChartFrameButtons();
