@@ -1,3 +1,4 @@
+import {tpoMinuteRows} from './data.mjs?v=20261205-okx-all1';
 import {parseTpoMinutes} from './tpo-profile.mjs?v=20261204-native4';
 // At most three session-sized requests; separate cache from indicator history.
 export class TpoMinuteLoader{
@@ -21,9 +22,9 @@ export class TpoMinuteLoader{
           const fresh=[];let cursor=from;
           // Daily profiles can span 1,500 minutes on the autumn DST change.
           for(let page=0;cursor<=end&&page<3;page++){
-            const raw=await this.get(`/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=1m&limit=1000&startTime=${cursor}&endTime=${end}`,controller.signal);
+            const raw=await tpoMinuteRows(cursor,end,controller.signal,this.get);
             const parsed=parseTpoMinutes(raw,now);fresh.push(...parsed);
-            if(raw.length<1000||!parsed.length)break;
+            if(!parsed.length||parsed.at(-1).t>=end-60000)break;
             const next=parsed.at(-1).t+60000;if(next<=cursor)break;cursor=next;
           }
           if(token!==this.generation||controller.signal.aborted)break;

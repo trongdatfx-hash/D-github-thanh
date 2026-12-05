@@ -1,10 +1,10 @@
 import {tpoWindows,buildTpo} from './tpo-profile.mjs?v=20261204-native4';
-import {TpoMinuteLoader} from './tpo-minutes.mjs?v=20261204-native4';
+import {TpoMinuteLoader} from './tpo-minutes.mjs?v=20261205-okx-all1';
 import {TpoTradeLoader} from './tpo-trades.mjs?v=20261204-native4';
 import {tpoRenderMode,compactTpoRows} from './tpo-layout.mjs?v=20261204-native4';
 export function mountTpo({chart,price,controls,host,get,context}){
   const box=document.createElement('span');box.className='tpo-controls';
-  box.innerHTML='<label><input id="tpo-toggle" type="checkbox" checked>TPO</label><label>Mốc <select id="tpo-anchor"><option value="DAY" selected>Ngày · từ 00h NY</option><option value="BOTH">PRE + RTH</option><option value="PRE">PRE</option><option value="RTH">RTH</option></select></label><label>Bước giá <select id="tpo-row-size"><option value="0.1">0.1</option><option value="0.2">0.2</option><option value="0.5" selected>0.5</option><option value="1">1</option><option value="2">2</option></select></label><label>Kiểu TPO <select id="tpo-layout"><option value="STACKED">Gộp phổ</option><option value="EXPANDED">Trải thời gian</option></select></label><label>Nguồn TPO <select id="tpo-source"><option value="TRADES" selected>Khớp lệnh · thử</option><option value="AUTO">Ưu tiên M1</option><option value="M15">M15</option></select></label><small id="tpo-status" role="status">Chờ nến M15</small>';
+  box.innerHTML='<label><input id="tpo-toggle" type="checkbox" checked>TPO</label><label>Mốc <select id="tpo-anchor"><option value="DAY" selected>Ngày · từ 00h NY</option><option value="BOTH">PRE + RTH</option><option value="PRE">PRE</option><option value="RTH">RTH</option></select></label><label>Bước giá <select id="tpo-row-size"><option value="0.1">0.1</option><option value="0.2">0.2</option><option value="0.5" selected>0.5</option><option value="1">1</option><option value="2">2</option></select></label><label>Kiểu TPO <select id="tpo-layout"><option value="STACKED">Gộp phổ</option><option value="EXPANDED">Trải thời gian</option></select></label><label>Nguồn TPO <select id="tpo-source"><option value="AUTO" selected>M1 · OKX</option><option value="M15">M15</option></select></label><small id="tpo-status" role="status">Chờ nến M15</small>';
   box.style.cssText='display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px';controls.append(box);
   // Keep settings reachable when the chart hides the original options panel.
   let summary=null;
@@ -74,6 +74,7 @@ export function mountTpo({chart,price,controls,host,get,context}){
     host.dataset.tpoRender=[...modes].join(',');ctx.restore();
   }
   function update(){
+    if(!['AUTO','M15'].includes(lookup('tpo-source').value))lookup('tpo-source').value='AUTO';
     const state=context(),enabled=lookup('tpo-toggle').checked&&state.interval==='15m';
     const key=[enabled,state.symbol,lookup('tpo-anchor').value,lookup('tpo-source').value].join('|');
     if(key!==activeKey){activeKey=key;cancel();revision='';}

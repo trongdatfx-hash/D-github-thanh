@@ -1,13 +1,2 @@
-import {loadPersistentHistory} from './history-store.mjs?v=20261204-native4';
-
-// A historical view never counts as a successful live response.
-export async function chartHistoryFallback({interval,days,now=Date.now(),signal}){
- if(interval!=='15m')throw Error('Kho dự phòng chỉ có M15');
- const archive=await loadPersistentHistory({days,signal}),cutoff=now-days*86400000;
- const data={interval,days,serverTime:now,historical:true,contracts:[]};
- for(const symbol of ['BTCUSDT','BTCUSDT']){
-  data[symbol]=archive[symbol].filter(r=>r.t>=cutoff&&r.end<now);
-  if(!data[symbol].length)throw Error('Kho chưa có nến M15 trong cửa sổ đã chọn');
- }
- return data;
-}
+import {readOkxHistory} from './data.mjs?v=20261205-okx-all1';
+export async function chartHistoryFallback({interval,days,now=Date.now()}){const s=readOkxHistory(interval,days,now);if(!s)throw Error('Chưa có lịch sử OKX đã lưu');return {...s,historical:true};}

@@ -10,9 +10,9 @@ const config={
     {name:'CBOE:VIX1D',displayName:'VIX1D'},
     {name:'FOREXCOM:SPXUSD',displayName:'SP500'},
     {name:'AMEX:BTC',displayName:'BTC'},
-    {name:'BINANCE:BTCUSDT.P',displayName:'BTCUSDT'},
+    {name:'OKX:BTCUSDT.P',displayName:'BTCUSDT'},
     {name:'TVC:USOIL',displayName:'USOIL'},
-    {name:'BINANCE:BTCUSDT',displayName:'BTCUSDT'},
+    {name:'OKX:BTCUSDT',displayName:'BTCUSDT'},
     {name:'OANDA:XAUUSD',displayName:'XAUUSD'}
   ]}]
 };

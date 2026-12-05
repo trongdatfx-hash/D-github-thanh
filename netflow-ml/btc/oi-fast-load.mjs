@@ -1,3 +1,4 @@
+import {oiHistoryRows} from './data.mjs?v=20261205-okx-all1';
 export class OiFastLoader {
   constructor({history,get,onData=()=>{},onState=()=>{},now=Date.now}){
     Object.assign(this,{history,get,onData,onState,now});this.active=null;this.generation=0;this.pending=null;this.controller=null;this.schedule=new Map();
@@ -14,7 +15,7 @@ export class OiFastLoader {
     const persist=samples=>{void this.history.append(interval,samples,this.now()).then(data=>publish(data,'saved')).catch(()=>{});};
     const fetchOi=async(limit,timeout)=>{
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)]);
-      const samples=await this.get(`/futures/data/openInterestHist?symbol=BTCUSDT&period=${interval}&limit=${limit}`,signal);
+      const samples=await oiHistoryRows(interval,limit,signal,this.get);
       if(!Array.isArray(samples)||!samples.length||samples.some(row=>row.symbol!=='BTCUSDT'))throw Error('OI response invalid');
       return samples;
     };

@@ -6,7 +6,8 @@ export class CurrentOiLoader {
     if(this.now()<this.next)return Promise.resolve();
     this.pending=(async()=>{
       try{
-        const row=await this.get('/fapi/v1/openInterest?symbol=BTCUSDT',AbortSignal.timeout(4000));
+        const rows=await this.get('/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP',AbortSignal.timeout(4000));
+        const native=rows[0],row={symbol:native?.instId==='BTC-USDT-SWAP'?'BTCUSDT':null,openInterest:native?.oiCcy,time:native?.ts};
         const oi=Number(row?.openInterest),time=Number(row?.time),now=this.now();
         if(row?.symbol!=='BTCUSDT'||!Number.isFinite(oi)||oi<=0||!Number.isSafeInteger(time)||time<=0||time>now+5000||now-time>15000)throw Error('Current OI invalid or stale');
         if(this.sample&&time<this.sample.time)throw Error('Current OI out of order');
