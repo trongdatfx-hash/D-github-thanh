@@ -42,7 +42,7 @@ import {reversalTradePrimitive} from './spy-body-reversal-display.mjs?v=20261204
 let daoV2Layer,daoV2Stats,daoV2Trades;
 import {mountReversalStats} from './spy-body-reversal-stats-ui.mjs?v=20261204-setup-quota1';
 import {compositeNfSmooth} from './composite-nf-smooth.mjs?v=20261204-native4';
-import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-btc-fast2';
+import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-okx-statfresh1';
 import {spyCandleVolumeFlow,buildSpectrumComparison,drawPairedSpectrum,spectrumPriceGroup,confirmSpectrumGroup} from './paired-spectrum.mjs?v=20261204-native4';
 import {OiHistory} from './oi-history.mjs?v=20261205-okx-all7';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
@@ -62,7 +62,7 @@ import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=202
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261204-native4';
 import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261204-native4';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4';
-import {load,getJSON} from './data.mjs?v=20261205-btc-fast2';
+import {load,getJSON} from './data.mjs?v=20261205-okx-statfresh1';
 import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-btc-fast2';
 import {createBodyDisplay,bodySignColor,candleClock} from './btc-candle-display.mjs?v=20261205-btc-color1';
 const btcBodyDisplay=createBodyDisplay();

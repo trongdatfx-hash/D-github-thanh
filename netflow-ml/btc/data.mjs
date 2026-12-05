@@ -10,10 +10,23 @@ export function readStatisticsRows(snapshot,path,now=Date.now(),maxAge=1800000){
  if(!Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r)||r.length<3||!r.slice(0,3).every(v=>Number.isFinite(Number(v)))||Number(r[1])<0||Number(r[2])<0))throw Error('Thống kê OKX không hợp lệ');
  return rows.filter(r=>Number(r[0])<end).sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,limit);
 }
+let statisticsHead=null,statisticsHeadAt=0,statisticsHeadPending=null;
+export async function resolveStatisticsHead({fetcher=globalThis.fetch,storage=globalThis.localStorage,now=Date.now()}={}){
+ if(statisticsHead&&now-statisticsHeadAt<120000)return statisticsHead;
+ try{const saved=JSON.parse(storage?.getItem('netflow-ml-btc:okx-statistics-head:v1')||'null');if(/^[a-f0-9]{40}$/.test(saved?.sha)&&now-saved.at>=0&&now-saved.at<120000){statisticsHead=saved.sha;statisticsHeadAt=saved.at;return statisticsHead;}}catch{}
+ if(!statisticsHeadPending)statisticsHeadPending=(async()=>{try{
+  const response=await fetcher('https://api.github.com/repos/trongdatfx-hash/D-github-thanh/git/ref/heads/main',{cache:'no-store',signal:AbortSignal.timeout(4000)});
+  if(!response.ok)throw Error('GitHub head HTTP '+response.status);const body=await response.json(),sha=body.object?.sha;
+  if(!/^[a-f0-9]{40}$/.test(sha))throw Error('Invalid statistics revision');
+  statisticsHead=sha;statisticsHeadAt=now;try{storage?.setItem('netflow-ml-btc:okx-statistics-head:v1',JSON.stringify({sha,at:now}));}catch{}
+  return sha;
+ }catch{statisticsHead='main';statisticsHeadAt=now;return 'main';}finally{statisticsHeadPending=null;}})();
+ return statisticsHeadPending;
+}
 export async function statisticsSnapshot(p,signal){
  if(!['5m','15m','30m','1H'].includes(p))throw Error('Khung OKX không hỗ trợ');
  const old=statisticsMemo.get(p);if(old&&Date.now()-old.at<60000)return old.data;
- if(!statisticsPending.has(p)){const task=(async()=>{const url=`https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/main/netflow-ml/btc/data/okx-statistics-${p}.json?v=${Math.floor(Date.now()/60000)}`;const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('Chưa có bản thống kê OKX dùng chung');const data=await r.json();readStatisticsRows(data,`/api/v5/rubik/stat/taker-volume-contract?period=${p}`,Date.now(),86400000);statisticsMemo.set(p,{at:Date.now(),data});return data;})();statisticsPending.set(p,task);void task.finally(()=>statisticsPending.delete(p)).catch(()=>{});}
+ if(!statisticsPending.has(p)){const task=(async()=>{const revision=await resolveStatisticsHead();const url=`https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/${revision}/netflow-ml/btc/data/okx-statistics-${p}.json?v=${Math.floor(Date.now()/60000)}`;const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('Chưa có bản thống kê OKX dùng chung');const data=await r.json();readStatisticsRows(data,`/api/v5/rubik/stat/taker-volume-contract?period=${p}`,Date.now(),86400000);statisticsMemo.set(p,{at:Date.now(),data});return data;})();statisticsPending.set(p,task);void task.finally(()=>statisticsPending.delete(p)).catch(()=>{});}
  const data=await statisticsPending.get(p);signal?.throwIfAborted();return data;
 }
 async function statisticsFallback(path,signal){const data=await statisticsSnapshot(new URL(path,BASE).searchParams.get('period'),signal);const rows=readStatisticsRows(data,path,Date.now(),86400000);statsSnapshotAt=data.collectedAt;return rows;}
