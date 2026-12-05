@@ -36,7 +36,7 @@ export class OiBoldCandles {
         const x=ts.timeToCoordinate(row.time),open=this.series.priceToCoordinate(row.open),close=this.series.priceToCoordinate(row.close);
         if(x===null||open===null||close===null||x*rx<0||x*rx>bitmapSize.width)continue;
         const left=Math.round((x-width/2)*rx),right=Math.round((x+width/2)*rx),top=Math.round(Math.min(open,close)*ry),bottom=Math.round(Math.max(open,close)*ry);
-        const palette=oiBodyContrast(row.color,row.oiKind),w=Math.max(1,right-left),h=Math.max(1,bottom-top);
+        const palette=oiBodyContrast(row.color,row.oiKind);if(row.preserveStrengthColor&&/^#[0-9a-f]{6}$/i.test(row.color))palette.body=row.color;const w=Math.max(1,right-left),h=Math.max(1,bottom-top);
         context.fillStyle=palette.body;context.fillRect(left,top,w,h);
         // Draw inside the body bounds to preserve the original OHLC height.
         if(palette.border&&w>=3*rx&&h>=3*ry){
@@ -54,3 +54,5 @@ export function visibleCandleRows(data,range){
  const bound=(t,upper)=>{let lo=0,hi=data.length;while(lo<hi){const m=(lo+hi)>>>1;if(data[m].time<t||(upper&&data[m].time===t))lo=m+1;else hi=m;}return lo;};
  return data.slice(bound(Number(range.from),false),bound(Number(range.to),true));
 }
+
+
