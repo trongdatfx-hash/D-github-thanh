@@ -1,6 +1,6 @@
 import {createRedrawGate} from './render-budget.mjs?v=20261204-perf1';
 import {drawBtcBook,createBookGeometryCache} from './orderbook-btc-display.mjs?v=20261204-ob-fix1';
-import {OkxDepthFeed} from './okx-depth.mjs?v=20261205-okx-all4';
+import {OkxDepthFeed} from './okx-depth.mjs?v=20261205-okx-all5';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 
 export function mountOrderBook({chart,price,host,actions,symbolControl}){

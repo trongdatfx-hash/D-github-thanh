@@ -12,7 +12,7 @@ export function readStatisticsRows(snapshot,path,now=Date.now()){
 }
 async function statisticsFallback(path,signal){
  const p=new URL(path,BASE).searchParams.get('period');if(!['5m','15m','30m','1H'].includes(p))throw Error('Khung OKX không hỗ trợ');
- let entry=statisticsMemo.get(p);if(!entry||Date.now()-entry.at>60000){const r=await fetch(new URL(`./data/okx-statistics-${p}.json`,import.meta.url),{cache:'no-store',signal});if(!r.ok)throw Error('Chưa có bản thống kê OKX dùng chung');entry={at:Date.now(),data:await r.json()};statisticsMemo.set(p,entry);}
+ let entry=statisticsMemo.get(p);if(!entry||Date.now()-entry.at>60000){const url=`https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/main/netflow-ml/btc/data/okx-statistics-${p}.json?v=${Math.floor(Date.now()/60000)}`;const r=await fetch(url,{cache:'no-store',signal});if(!r.ok)throw Error('Chưa có bản thống kê OKX dùng chung');entry={at:Date.now(),data:await r.json()};statisticsMemo.set(p,entry);}
  const rows=readStatisticsRows(entry.data,path);statsSnapshotAt=entry.data.collectedAt;return rows;
 }
 export async function okxRequest(path,signal){
