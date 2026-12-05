@@ -1,5 +1,5 @@
 import {STEPS,sessionAt} from './engine.mjs?v=20261204-native4';
-export const BASE='https://www.okx.com',INST='BTC-USDT-SWAP',SOURCE='OKX';
+export const BASE='https://openapi.okx.com',INST='BTC-USDT-SWAP',SOURCE='OKX';
 const KEY='netflow-ml-btc:okx-history:v1',memo=new Map();let info=null,infoAt=0,offset=0,clockAt=0,lastSave=0;
 const period=x=>x==='1h'?'1H':x;
 export async function okxRequest(path,signal){
