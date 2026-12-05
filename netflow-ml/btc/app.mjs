@@ -223,12 +223,13 @@ function updateSpyUsdtSessionChange(){
 function setLive(){
  const node=$('live-indicator'),wasLive=node.classList.contains('live'),live=isChartLive();
  $('chart').dataset.priceState=live?'live':'stale';$('chart').dataset.flowLive=String(isFlowLive());
+ $('chart').dataset.currentOiAt=String(currentOiLoader.sample?.time??0);$('chart').dataset.currentOiAgeSeconds=currentOiLoader.sample?String(Math.max(0,Math.floor((Date.now()+serverOffsetMs-currentOiLoader.sample.time)/1000))):'';
  node.textContent=live?'● CHART LIVE':cache?'● CHART DELAYED':'● CHART KHÔNG LIVE';node.className=live?'live':'offline';
  updateSpyUsdtSessionChange();
  let source=$('chart-source-status');if(!source){source=document.createElement('p');source.id='chart-source-status';source.setAttribute('role','status');source.style.cssText='color:#f6c85f;font:12px/1.6 system-ui;margin:8px 0';$('chart').insertAdjacentElement('beforebegin',source);}
  source.hidden=live&&isFlowLive();const last=(rows[$('symbol').value]??[]).findLast(r=>r.end<(cache?.serverTime??0));
  const missing=['BTCUSDT','BTCUSDT'].filter(symbol=>!(rows[symbol]?.length));
- source.textContent=live?'Giá OKX LIVE · '+(cache?.statsSnapshotAt?'Taker/OI lịch sử cập nhật '+new Date(cache.statsSnapshotAt).toLocaleString('vi-VN')+' · dữ liệu thống kê trễ; chỉ báo chờ dữ liệu mới.':'Đang tải thống kê taker/OI; nến giá cập nhật độc lập.'):(cache?.historical?'LỊCH SỬ ĐÃ LƯU':'DỮ LIỆU CŨ')+' · DELAYED'+(missing.length?' · thiếu '+missing.join('/'):'')+' · nến đóng cuối '+(last?new Date(last.end+1).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—')+' (giờ VN). Đang thử kết nối lại OKX; dự báo phân vị tạm dừng.';
+ source.textContent=live?'Giá OKX LIVE · '+(cache?.statsSnapshotAt?'OI hiện tại '+(currentOiLoader.sample?Math.max(0,Math.floor((Date.now()+serverOffsetMs-currentOiLoader.sample.time)/1000))+' giây trước':'chờ dữ liệu')+' · Taker/OI lịch sử: '+new Date(cache.statsSnapshotAt).toLocaleString('vi-VN')+' · trễ '+Math.max(0,Math.floor((Date.now()+serverOffsetMs-cache.statsSnapshotAt)/60000))+' phút; tín hiệu phụ thuộc thống kê chờ cập nhật.':'Đang tải thống kê taker/OI; nến giá cập nhật độc lập.'):(cache?.historical?'LỊCH SỬ ĐÃ LƯU':'DỮ LIỆU CŨ')+' · DELAYED'+(missing.length?' · thiếu '+missing.join('/'):'')+' · nến đóng cuối '+(last?new Date(last.end+1).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—')+' (giờ VN). Đang thử kết nối lại OKX; dự báo phân vị tạm dừng.';
  scheduleAbaBandColors();
 }
 function syncChartFrameButtons(){for(const id of ['chart-frame-m15','chart-frame-h1']){const button=$(id);if(!button)continue;const active=$('interval').value===button.dataset.interval;button.setAttribute('aria-pressed',String(active));button.style.background=active?'#1d4e67':'';button.style.color=active?'#e5f4ff':'';button.style.borderColor=active?'#55b8e5':'';}}
