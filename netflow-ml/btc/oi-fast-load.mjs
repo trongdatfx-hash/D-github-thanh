@@ -1,4 +1,4 @@
-import {oiHistoryRows} from './data.mjs?v=20261205-okx-all3';
+import {oiHistoryRows} from './data.mjs?v=20261205-okx-all4';
 export class OiFastLoader {
   constructor({history,get,onData=()=>{},onState=()=>{},now=Date.now}){
     Object.assign(this,{history,get,onData,onState,now});this.active=null;this.generation=0;this.pending=null;this.controller=null;this.schedule=new Map();

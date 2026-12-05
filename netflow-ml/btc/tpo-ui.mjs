@@ -1,5 +1,5 @@
 import {tpoWindows,buildTpo} from './tpo-profile.mjs?v=20261204-native4';
-import {TpoMinuteLoader} from './tpo-minutes.mjs?v=20261205-okx-all3';
+import {TpoMinuteLoader} from './tpo-minutes.mjs?v=20261205-okx-all4';
 import {TpoTradeLoader} from './tpo-trades.mjs?v=20261204-native4';
 import {tpoRenderMode,compactTpoRows} from './tpo-layout.mjs?v=20261204-native4';
 export function mountTpo({chart,price,controls,host,get,context}){

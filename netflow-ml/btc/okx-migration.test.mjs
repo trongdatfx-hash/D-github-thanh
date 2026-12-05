@@ -1,12 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseOkxCandles,attachOkxFlow,validateOkxSwap,load,okxRequest,oiHistoryRows,readOkxHistory} from './data.mjs';
+import {parseOkxCandles,attachOkxFlow,validateOkxSwap,load,okxRequest,oiHistoryRows,readOkxHistory,readStatisticsRows} from './data.mjs';
 import {OkxBook,crc32,OkxDepthFeed} from './okx-depth.mjs';
 import {CurrentOiLoader} from './oi-current.mjs';
 const step=900000,now=Math.floor(Date.now()/step)*step+120000;
 const contract={instId:'BTC-USDT-SWAP',instType:'SWAP',state:'live',settleCcy:'USDT',ctValCcy:'BTC',ctVal:'0.01',ctMult:'1'};
 const raw=(t,q=30)=>[String(t),'100','102','99','101','100','1',String(q),'1'];
 const storage=()=>{const map=new Map();return {getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),map};};
+test('shared statistics preserve native units, pagination and freshness',()=>{
+ const s={source:'OKX',instId:'BTC-USDT-SWAP',period:'15m',collectedAt:now,flow:[[3,'10','20'],[2,'11','21']],oi:[[3,'100','1','100000']]};
+ const path='/api/v5/rubik/stat/taker-volume-contract?period=15m&end=3&limit=1';
+ assert.deepEqual(readStatisticsRows(s,path,now),[[2,'11','21']]);
+ assert.throws(()=>readStatisticsRows(s,path,now+1800001));
+ assert.throws(()=>readStatisticsRows({...s,instId:'BTC-USD-SWAP'},path,now));
+ assert.throws(()=>readStatisticsRows({...s,flow:[[3,'NaN','2']]},path,now));
+});
 test('native candle units and native taker quote volume, no candle-direction estimate',()=>{
  const bars=parseOkxCandles([raw(now-now%step)],step,now);const rows=attachOkxFlow(bars,[[bars[0].t,'21','9']]);
  assert.equal(rows[0].v,1);assert.equal(rows[0].qCandle,30);assert.equal(rows[0].buy,9);assert.equal(rows[0].sell,21);assert.equal(rows[0].net,-12);assert.equal(rows[0].nf,-40);assert.ok(rows[0].c>rows[0].o);

@@ -9,15 +9,15 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261204-na
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261204-native4';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui.mjs?v=20261205-okx-all3';
+import {mountGex} from './gex-ui.mjs?v=20261205-okx-all4';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261204-native4';
 let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261204-native4';
 let oiBottomLayer;
 import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios,writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
-import {mountOrderBook} from './orderbook-ui.mjs?v=20261205-okx-all3';
-import {mountTpo} from './tpo-ui.mjs?v=20261205-okx-all3';
+import {mountOrderBook} from './orderbook-ui.mjs?v=20261205-okx-all4';
+import {mountTpo} from './tpo-ui.mjs?v=20261205-okx-all4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261204-native4';
 import {mountStopBreaks} from './sl-breaks-ui.mjs?v=20261204-native4';
 let stopBreakLayer;
@@ -30,7 +30,7 @@ import {h1OiLabel,OiPercentColor} from './h1-oi-label.mjs?v=20261204-native4';
 import {mountChartSettings} from './chart-settings.mjs?v=20261204-native4';
 import {mountH1ScoreHistogram} from './h1-box-score-ui.mjs?v=20261204-native4';
 import {mountGptPattern} from './gpt-pattern-ui.mjs?v=20261204-native4';
-import {CurrentOiLoader,RunningOiState} from './oi-current.mjs?v=20261205-okx-all3';
+import {CurrentOiLoader,RunningOiState} from './oi-current.mjs?v=20261205-okx-all4';
 import {oi8PivotLevels} from './oi8-pivot-levels.mjs?v=20261204-native4';
 import {strengthOi8} from './strength-oi8.mjs?v=20261204-native4';
 import {strengthOiPhase,oiPhasePrimitive} from './strength-oi-phase.mjs?v=20261204-native4';
@@ -42,17 +42,17 @@ import {reversalTradePrimitive} from './spy-body-reversal-display.mjs?v=20261204
 let daoV2Layer,daoV2Stats,daoV2Trades;
 import {mountReversalStats} from './spy-body-reversal-stats-ui.mjs?v=20261204-setup-quota1';
 import {compositeNfSmooth} from './composite-nf-smooth.mjs?v=20261204-native4';
-import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-okx-all3';
+import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-okx-all4';
 import {spyCandleVolumeFlow,buildSpectrumComparison,drawPairedSpectrum,spectrumPriceGroup,confirmSpectrumGroup} from './paired-spectrum.mjs?v=20261204-native4';
-import {OiHistory} from './oi-history.mjs?v=20261205-okx-all3';
+import {OiHistory} from './oi-history.mjs?v=20261205-okx-all4';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 import {OiBoldCandles} from './oi-bold-candles.mjs?v=20261204-perf1';
 import {oiCandleBars,OI_GROUP_LABELS} from './oi-candle-bars.mjs?v=20261204-native4';
 import {oiSpectrum} from './oi-spectrum.mjs?v=20261204-native4';
-import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261205-okx-all3';
+import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261205-okx-all4';
 import {h1StripCell} from './h1-h4-strip.mjs?v=20261204-native4';
 import {chartFresh} from './chart-live.mjs?v=20261204-native4';
-import {chartHistoryFallback} from './chart-history-fallback.mjs?v=20261205-okx-all3';
+import {chartHistoryFallback} from './chart-history-fallback.mjs?v=20261205-okx-all4';
 import {causalChannelAba} from './aba-causal-channels.mjs?v=20261204-native4';
 import {wlrColorSegments} from './wlr-color-segments.mjs?v=20261204-native4';
 import {wlrSlopeThickness,WLR_SLOPE_DEFAULTS} from './wlr-slope-thickness.mjs?v=20261204-native4';
@@ -62,7 +62,7 @@ import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=202
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261204-native4';
 import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261204-native4';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4';
-import {load,getJSON} from './data.mjs?v=20261205-okx-all3';
+import {load,getJSON} from './data.mjs?v=20261205-okx-all4';
 import {oiWidthByBar} from './oi-width.mjs?v=20261204-native4';
 import {loadForexCalendar,selectCalendarEvents,calendarEventState,actualVsForecast,CALENDAR_TIME_ZONE} from './forex-calendar-native.mjs?v=20261204-native4';
 const $=id=>document.getElementById(id),fmt=x=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:2}):'—',fmtK=x=>Number.isFinite(x)?`${(x/1000).toLocaleString('en-US',{maximumFractionDigits:2})}K`:'—';
@@ -189,7 +189,7 @@ class VariableWidthLineSeries{
   destroy(){}
 }
 function status(text,error=false){$('status').hidden=!error;$('status').textContent=text;$('status').classList.toggle('error',error);}
-function isChartLive(){return chartLiveResponse&&chartFresh(cache,Date.now()+serverOffsetMs,lastSuccess?.getTime());}
+function isChartLive(){return chartLiveResponse&&(!cache?.statsSnapshotAt||Date.now()+serverOffsetMs-cache.statsSnapshotAt<60000)&&chartFresh(cache,Date.now()+serverOffsetMs,lastSuccess?.getTime());}
 function updateSpyUsdtSessionChange(){
  const node=$('spyusdt-session-change');
  if(!node)return;
@@ -1171,7 +1171,7 @@ async function refresh(clear=false){
     const data=await load(interval,days,{signal:controller.signal,previous:cache,previewSymbol:$('symbol').value,onPreview:data=>{if(gen===generation&&!cache)showStartupPreview(data);}});if(gen!==generation)return;
     $('chart').dataset.dataExchange='OKX';$('chart').dataset.dataInstrument='BTC-USDT-SWAP';$('chart').dataset.flowCoverageDays=String(data.coverageDays);acceptChartData(data,clear,true);
     const modelText=interval==='15m'?' · Nghiên cứu lịch sử chạy nền':'';
-    status(`OKX BTC-USDT-SWAP · TRADING / ${data.contracts.map(x=>x.contractType).join(' + ')} · ${rows.BTCUSDT.length}/${rows.BTCUSDT.length} nến, gồm nến đang chạy · ${rows.COMPOSITE.length} timestamp chung${modelText} · ${data.incremental?'cập nhật realtime ~3 giây':'tải lịch sử song song'} · taker thống kê OKX ~10 giây · lịch sử thực tế ${data.coverageDays?.toFixed(1)} ngày (tối đa 1.440 mốc/khung) · cập nhật ${lastSuccess.toLocaleTimeString('vi-VN')} · ${rows.COMPOSITE.length?'Dữ liệu thật OKX':'Composite chưa có dữ liệu giao nhau'}`);
+    status(`OKX BTC-USDT-SWAP · TRADING / ${data.contracts.map(x=>x.contractType).join(' + ')} · ${rows.BTCUSDT.length}/${rows.BTCUSDT.length} nến, gồm nến đang chạy · ${rows.COMPOSITE.length} timestamp chung${modelText} · ${data.incremental?'cập nhật realtime ~3 giây':'tải lịch sử song song'} · ${data.statsSnapshotAt?`taker/OI lịch sử qua bản OKX dùng chung · cập nhật ${new Date(data.statsSnapshotAt).toLocaleString('vi-VN')} · lịch 5 phút (có thể trễ)`:`taker thống kê OKX ~10 giây`} · lịch sử thực tế ${data.coverageDays?.toFixed(1)} ngày (tối đa 1.440 mốc/khung) · cập nhật ${lastSuccess.toLocaleTimeString('vi-VN')} · ${rows.COMPOSITE.length?'Dữ liệu thật OKX':'Composite chưa có dữ liệu giao nhau'}`);
   }catch(e){
     if(gen!==generation)return;
     chartLiveResponse=false;

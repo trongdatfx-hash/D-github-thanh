@@ -1,4 +1,4 @@
-import {okxRequest,validateOkxSwap,INST} from './data.mjs?v=20261205-okx-all3';
+import {okxRequest,validateOkxSwap,INST} from './data.mjs?v=20261205-okx-all4';
 export function crc32(text){let c=-1;for(let i=0;i<text.length;i++){c^=text.charCodeAt(i);for(let j=0;j<8;j++)c=c&1?(c>>>1)^0xedb88320:c>>>1;}return (c^-1)|0;}
 export class OkxBook {
  constructor(unit){if(!(unit>0))throw Error('Đơn vị book OKX không hợp lệ');this.unit=unit;this.id=null;this.rawBids=new Map();this.rawAsks=new Map();}
