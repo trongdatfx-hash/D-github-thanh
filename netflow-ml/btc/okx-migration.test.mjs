@@ -7,6 +7,12 @@ const step=900000,now=Math.floor(Date.now()/step)*step+120000;
 const contract={instId:'BTC-USDT-SWAP',instType:'SWAP',state:'live',settleCcy:'USDT',ctValCcy:'BTC',ctVal:'0.01',ctMult:'1'};
 const raw=(t,q=30)=>[String(t),'100','102','99','101','100','1',String(q),'1'];
 const storage=()=>{const map=new Map();return {getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),map};};
+test('REST book stays available while WebSocket is connecting',async()=>{
+ const books=[];class PendingSocket {close(){}}
+ const feed=new OkxDepthFeed({WebSocketImpl:PendingSocket,now:()=>now,onBook:b=>books.push(b),get:async path=>path.includes('/instruments')?[contract]:[{ts:String(now),bids:[['100','10']],asks:[['101','20']]}]});
+ feed.start();await new Promise(resolve=>setImmediate(resolve));feed.stop();
+ assert.equal(books.find(b=>b)?.transport,'OKX REST');assert.equal(books.find(b=>b)?.bids.get(100),.1);
+});
 test('shared statistics preserve native units, pagination and freshness',()=>{
  const s={source:'OKX',instId:'BTC-USDT-SWAP',period:'15m',collectedAt:now,flow:[[3,'10','20'],[2,'11','21']],oi:[[3,'100','1','100000']]};
  const path='/api/v5/rubik/stat/taker-volume-contract?period=15m&end=3&limit=1';
