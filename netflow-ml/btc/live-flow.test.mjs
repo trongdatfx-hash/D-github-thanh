@@ -51,3 +51,13 @@ test('only BTC and XAU remain in both selectors and routers',()=>{
 });
 
 
+
+test('a gap crossing candle close removes a previously marked complete streamed candle',()=>{
+ const s=new LiveTakerStore(.01);s.begin(base-100,'WS');s.add([trade(1,base+100)],base+200);
+ const price={t:base,end:base+299999,o:100,h:101,l:99,c:100,v:1},data={source:'OKX',interval:'5m',BTCUSDT:[]};
+ const e=s.enrich(data,[price],base+200);assert.equal(e.BTCUSDT.length,1);
+ s.invalidate(base+299000);const invalid=s.enrich(e,[price],base+301000);assert.equal(invalid.BTCUSDT.length,0);
+ const official={...e,BTCUSDT:[{...e.BTCUSDT[0],flowSource:'OKX_CONTRACT_TAKER_USDT'}]};assert.equal(s.enrich(official,[price],base+301000).BTCUSDT.length,1);
+});
+
+

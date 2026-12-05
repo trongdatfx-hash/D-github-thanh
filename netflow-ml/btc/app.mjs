@@ -65,7 +65,7 @@ import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4'
 import {load,getJSON} from './data.mjs?v=20261205-liveflow1';
 import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-btc-fast2';
 import {createBodyDisplay,bodySignColor,candleClock} from './btc-candle-display.mjs?v=20261205-btc-color1';
-import {OkxLiveFlowFeed,LiveOiBoundaries} from './okx-live-flow.mjs?v=20261205-liveflow1';
+import {OkxLiveFlowFeed,LiveOiBoundaries} from './okx-live-flow.mjs?v=20261205-liveflow2';
 const liveOiBoundaries=new LiveOiBoundaries();
 const liveFlowFeed=new OkxLiveFlowFeed({get:getJSON,now:()=>Date.now()+serverOffsetMs,onUpdate:applyNativeFlow,onInterest:r=>currentOiLoader.accept(r),onState:(state,detail)=>{$('chart').dataset.nativeFlowState=state;$('chart').dataset.nativeFlowDetail=detail;updateLiveFlowReadout();}});
 const btcBodyDisplay=createBodyDisplay();
@@ -197,7 +197,7 @@ class VariableWidthLineSeries{
   destroy(){}
 }
 function status(text,error=false){$('status').hidden=!error;$('status').textContent=text;$('status').classList.toggle('error',error);}
-function isFlowLive(){if(cache?.liveCurrentComplete&&Date.now()+serverOffsetMs-cache.liveFlowAt<15000)return true;return chartLiveResponse&&(!cache?.statsSnapshotAt||Date.now()+serverOffsetMs-cache.statsSnapshotAt<60000)&&chartFresh(cache,Date.now()+serverOffsetMs,lastSuccess?.getTime());}
+function isFlowLive(){if(cache?.liveCurrentComplete){const live=liveFlowFeed.store?.current($('interval').value,Date.now()+serverOffsetMs);return !!(live?.complete&&live.fresh&&Date.now()+serverOffsetMs-cache.liveFlowAt<15000);}return chartLiveResponse&&(!cache?.statsSnapshotAt||Date.now()+serverOffsetMs-cache.statsSnapshotAt<60000)&&chartFresh(cache,Date.now()+serverOffsetMs,lastSuccess?.getTime());}
 function isChartLive(){return priceInterval===$('interval').value&&priceFresh(livePriceBars,priceInterval,priceReceivedAt);}
 function displayPriceRows(){return mergePriceBars(rows[$('symbol').value]??[],priceInterval===$('interval').value?livePriceBars:[]);}
 function paintLivePrice(){
