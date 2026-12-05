@@ -8,9 +8,9 @@ const contract={instId:'BTC-USDT-SWAP',instType:'SWAP',state:'live',settleCcy:'U
 const raw=(t,q=30)=>[String(t),'100','102','99','101','100','1',String(q),'1'];
 const storage=()=>{const map=new Map();return {getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),map};};
 test('REST book stays available while WebSocket is connecting',async()=>{
- const books=[];class PendingSocket {close(){}}
- const feed=new OkxDepthFeed({WebSocketImpl:PendingSocket,now:()=>now,onBook:b=>books.push(b),get:async path=>path.includes('/instruments')?[contract]:[{ts:String(now),bids:[['100','10']],asks:[['101','20']]}]});
- feed.start();await new Promise(resolve=>setImmediate(resolve));feed.stop();
+ const books=[],states=[];class PendingSocket {close(){}}
+ const feed=new OkxDepthFeed({WebSocketImpl:PendingSocket,now:()=>now,onState:s=>states.push(s),onBook:b=>books.push(b),get:async path=>path.includes('/instruments')?[contract]:[{ts:String(now),bids:[['100','10']],asks:[['101','20']]}]});
+ feed.start();await new Promise(resolve=>setImmediate(resolve));feed.socket.onerror();assert.equal(states.at(-1),'live');feed.stop();
  assert.equal(books.find(b=>b)?.transport,'OKX REST');assert.equal(books.find(b=>b)?.bids.get(100),.1);
 });
 test('shared statistics preserve native units, pagination and freshness',()=>{
