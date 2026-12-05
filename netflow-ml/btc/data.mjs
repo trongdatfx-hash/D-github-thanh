@@ -42,3 +42,7 @@ export async function oiHistoryRows(interval,limit,signal,get=binanceRequest){
  }return [...new Map(out.map(r=>[r.timestamp,r])).values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);
 }
 
+export function validateOkxSwap(rows){
+ const c=rows.find(c=>c.instId===INST);if(!c||c.instType!=='SWAP'||c.state!=='live'||c.settleCcy!=='USDT'||c.ctValCcy!=='BTC'||!(Number(c.ctVal)>0)||!(Number(c.ctMult||1)>0))throw Error('OKX chưa xác nhận BTC-USDT-SWAP');return c;
+}
+
