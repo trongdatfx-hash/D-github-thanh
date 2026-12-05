@@ -1,7 +1,7 @@
 // Only locked display states are persisted. This cache never grants LIVE or
 // feeds raw history, indicators, training cohorts, or running-candle previews.
 export const H1_COLOR_CACHE_VERSION='20261108-channel-seed-no-age1';
-const ROOT='netflow-ml-btc-okx:h1-h4-colors:v1:',TTL=24*60*60*1000,MAX_CHARS=2000000;
+const ROOT='netflow-ml-btc-hybrid:h1-h4-colors:v1:',TTL=24*60*60*1000,MAX_CHARS=2000000;
 const FIELDS=['t','o','h','l','c','v','end','q','buy'];
 const supported=raw=>raw&&!raw.partial&&['15m','1h'].includes(raw.interval)&&[7,14,30].includes(raw.days);
 export function archiveColorRevision(manifest){return manifest?JSON.stringify(manifest):null;}
@@ -52,3 +52,5 @@ export function saveH1ColorCache(storage,raw,{sourceKey=closedColorSourceKey(raw
     storage.setItem(ROOT+raw.interval+':'+raw.days,text);return true;
   }catch{return false;}
 }
+
+

@@ -30,7 +30,7 @@ import {h1OiLabel,OiPercentColor} from './h1-oi-label.mjs?v=20261204-native4';
 import {mountChartSettings} from './chart-settings.mjs?v=20261204-native4';
 import {mountH1ScoreHistogram} from './h1-box-score-ui.mjs?v=20261204-native4';
 import {mountGptPattern} from './gpt-pattern-ui.mjs?v=20261204-native4';
-import {CurrentOiLoader,RunningOiState} from './oi-current.mjs?v=20261205-liveflow1';
+import {CurrentOiLoader,RunningOiState} from './oi-current.mjs?v=20261205-hybrid1';
 import {oi8PivotLevels} from './oi8-pivot-levels.mjs?v=20261204-native4';
 import {strengthOi8} from './strength-oi8.mjs?v=20261204-native4';
 import {strengthOiPhase,oiPhasePrimitive} from './strength-oi-phase.mjs?v=20261204-native4';
@@ -42,14 +42,14 @@ import {reversalTradePrimitive} from './spy-body-reversal-display.mjs?v=20261204
 let daoV2Layer,daoV2Stats,daoV2Trades;
 import {mountReversalStats} from './spy-body-reversal-stats-ui.mjs?v=20261204-setup-quota1';
 import {compositeNfSmooth} from './composite-nf-smooth.mjs?v=20261204-native4';
-import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-liveflow3';
+import {OiFastLoader} from './oi-fast-load.mjs?v=20261205-hybrid1';
 import {spyCandleVolumeFlow,buildSpectrumComparison,drawPairedSpectrum,spectrumPriceGroup,confirmSpectrumGroup} from './paired-spectrum.mjs?v=20261204-native4';
-import {OiHistory} from './oi-history.mjs?v=20261205-liveflow3';
+import {OiHistory} from './oi-history.mjs?v=20261205-hybrid1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 import {OiBoldCandles} from './oi-bold-candles.mjs?v=20261205-btc-color1';
 import {oiCandleBars,OI_GROUP_LABELS} from './oi-candle-bars.mjs?v=20261204-native4';
 import {oiSpectrum} from './oi-spectrum.mjs?v=20261204-native4';
-import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261205-okx-all7';
+import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261205-hybrid1';
 import {h1StripCell} from './h1-h4-strip.mjs?v=20261204-native4';
 import {chartFresh} from './chart-live.mjs?v=20261204-native4';
 import {chartHistoryFallback} from './chart-history-fallback.mjs?v=20261205-btc-fast2';
@@ -62,12 +62,9 @@ import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=202
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261204-native4';
 import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261204-native4';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4';
-import {load,getJSON} from './data.mjs?v=20261205-liveflow3';
-import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-btc-fast2';
+import {load,getJSON} from './data.mjs?v=20261205-hybrid1';
+import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-hybrid1';
 import {createBodyDisplay,bodySignColor,candleClock} from './btc-candle-display.mjs?v=20261205-btc-color1';
-import {OkxLiveFlowFeed,LiveOiBoundaries} from './okx-live-flow.mjs?v=20261205-liveflow2';
-const liveOiBoundaries=new LiveOiBoundaries();
-const liveFlowFeed=new OkxLiveFlowFeed({get:getJSON,now:()=>Date.now()+serverOffsetMs,onUpdate:applyNativeFlow,onInterest:r=>currentOiLoader.accept(r),onState:(state,detail)=>{$('chart').dataset.nativeFlowState=state;$('chart').dataset.nativeFlowDetail=detail;updateLiveFlowReadout();}});
 const btcBodyDisplay=createBodyDisplay();
 let livePriceBars=[],priceInterval='',priceReceivedAt=0,lastPriceColors=new Map();
 const priceFeed=new OkxPriceFeed({onData:(bars,receivedAt,interval)=>{if(interval!==$('interval').value)return;livePriceBars=bars;priceReceivedAt=receivedAt;paintLivePrice();},onError:error=>{$('chart').dataset.priceError=error.message;setLive();}});
@@ -108,7 +105,7 @@ let oiWidths=new Map(),oiStamp='',oiAppliedSamples=[],oiWidthClock=-1;
 const flowColors={
   COMPOSITE:{up:'rgba(39,211,164,.82)',down:'rgba(255,91,116,.82)'}
 };
-const LIVE_REFRESH_MS=20000;
+const LIVE_REFRESH_MS=3000;
 const writeSeries=createSeriesWriter();
 const optionCache=new WeakMap(),markerCache=new WeakMap();
 function setOptions(target,options){const key=JSON.stringify(options);if(optionCache.get(target)===key)return;target.applyOptions(options);optionCache.set(target,key);}
@@ -197,13 +194,13 @@ class VariableWidthLineSeries{
   destroy(){}
 }
 function status(text,error=false){$('status').hidden=!error;$('status').textContent=text;$('status').classList.toggle('error',error);}
-function isFlowLive(){if(cache?.liveCurrentComplete){const live=liveFlowFeed.store?.current($('interval').value,Date.now()+serverOffsetMs);return !!(live?.complete&&live.fresh&&Date.now()+serverOffsetMs-cache.liveFlowAt<15000);}return chartLiveResponse&&(!cache?.statsSnapshotAt||Date.now()+serverOffsetMs-cache.statsSnapshotAt<60000)&&chartFresh(cache,Date.now()+serverOffsetMs,lastSuccess?.getTime());}
+function isFlowLive(){return chartLiveResponse&&cache?.flowSource==='BINANCE'&&chartFresh(cache,Date.now()+serverOffsetMs,lastSuccess?.getTime());}
 function isChartLive(){return priceInterval===$('interval').value&&priceFresh(livePriceBars,priceInterval,priceReceivedAt);}
 function displayPriceRows(){return mergePriceBars(rows[$('symbol').value]??[],priceInterval===$('interval').value?livePriceBars:[]);}
 function paintLivePrice(){
  if(!price||!livePriceBars.length)return;const display=btcBodyDisplay(displayPriceRows(),STEPS[priceInterval]),data=display.candles;
  if(series.spyBodyVolume){writeSeries('spyBodyVolume',series.spyBodyVolume,lineData(display.rows,'adjusted'),'btc-body|'+priceInterval);setOptions(series.spyBodyVolume,{visible:!!spyBodyVolumeEnabled()});}
- writeSeries('price',price,data,'price|'+priceInterval);if(oiBoldCandles.data.length){const latest=new Map(data.map(r=>[r.time,r]));oiBoldCandles.setData(oiBoldCandles.data.map(r=>({...r,...latest.get(r.time),preserveStrengthColor:true})));}const host=$('chart');
+ writeSeries('price',price,data,'price|'+priceInterval);if(oiBoldCandles.data.length){const latest=new Map(data.map(r=>[r.time,r]));oiBoldCandles.setData(oiBoldCandles.data.map(r=>({...r,...latest.get(r.time),preserveStrengthColor:false})));}const host=$('chart');
  host.dataset.priceUpdatedAt=String(priceReceivedAt);host.dataset.priceLastClose=String(livePriceBars.at(-1).c);host.dataset.priceLastTime=String(livePriceBars.at(-1).t);host.dataset.priceBars=String(data.length);host.dataset.priceSource='OKX';delete host.dataset.priceError;
  if(!host.dataset.firstPricePaintMs){requestAnimationFrame(()=>{host.dataset.firstPricePaintMs??=String(Math.round(performance.now()));});if(!cache){const last=data.at(-1).time;chart.timeScale().setVisibleRange({from:Math.max(data[0].time,last-FIT_WINDOW_MS/1000),to:last});}}
  host.dataset.priceState='live';if(!cache)host.dataset.startupPhase='price-live';updateBodyColorDiagnostics(display);setLive();updateH1OiReadout();updateCandleCountdown();
@@ -223,18 +220,14 @@ function updateSpyUsdtSessionChange(){
  node.dataset.changePct=String(state.changePct);node.dataset.session=state.session;
  node.title=`BTCUSDT · giá đóng Post ${fmt(state.reference)} (${state.postDay} · ${state.postClock} New York) · giá mới nhất ${fmt(state.current)} · nến ${new Date(state.lastTime).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} (VN) · ngưỡng cảnh báo |%| > ${state.threshold.toLocaleString('vi-VN')}%`;
 }
-function rememberLiveOi(sample){
- if(!sample)return;const now=Math.max(Date.now()+serverOffsetMs,sample.time);
- for(const [interval,samples] of Object.entries(liveOiBoundaries.observe(sample))){const staged=oiHistory.stage(interval,samples,now);if(interval===$('interval').value)applyOiHistoryData({interval,...staged,source:'live-boundary',saved:false});void oiHistory.append(interval,samples,now).catch(()=>{});}
-}
-function withNativeFlow(data){return liveFlowFeed.store?.enrich(data,livePriceBars,data.serverTime??Date.now()+serverOffsetMs)??data;}
-function applyNativeFlow(){updateLiveFlowReadout();if(cache&&liveFlowFeed.store?.current($('interval').value,Date.now()+serverOffsetMs)?.complete&&liveFlowFeed.store.connected)acceptChartData({...cache,serverTime:Date.now()+serverOffsetMs},false,true);}
+function rememberLiveOi(sample){}
+function withNativeFlow(data){return data;}
 function updateLiveFlowReadout(){
  const host=$('chart');if(!host||!$('live-indicator'))return;let node=$('btc-live-taker');if(!node){node=document.createElement('span');node.id='btc-live-taker';node.style.cssText='white-space:nowrap;font:700 11px system-ui;color:#f6c85f';$('live-indicator').insertAdjacentElement('afterend',node);}
- const b=liveFlowFeed.store?.current($('interval').value,Date.now()+serverOffsetMs);
- host.dataset.nativeFlowComplete=String(!!(b?.complete&&b.fresh));host.dataset.nativeFlowNet=Number.isFinite(b?.net)?String(b.net):'';host.dataset.nativeFlowFrom=String(b?.from??'');host.dataset.nativeFlowTransport=b?.mode??'';
- node.textContent=b?`Taker ${b.fresh?'LIVE':'GIÁN ĐOẠN'} ${b.mode}: ${b.net>=0?'+':''}${fmtK(b.net)} USDT · ${b.complete?'đủ đầu nến':'chưa đủ đầu nến'}`:'Taker: đang nối OKX';
- node.title='Cộng giao dịch khớp thực của BTC-USDT-SWAP. Chỉ nến thu đủ từ đầu và không có mất kết nối được đưa vào chỉ báo. Phần thiếu đầu nến chỉ hiển thị tại nhãn này.';
+ const b=cache?.flowSource==='BINANCE'?(rows.BTCUSDT??[]).at(-1):null,now=Date.now()+serverOffsetMs,fresh=!!(b&&b.t<=now&&b.end>=now&&isFlowLive());
+ host.dataset.nativeFlowState=fresh?'live':'waiting';host.dataset.nativeFlowComplete=String(fresh);host.dataset.nativeFlowNet=Number.isFinite(b?.net)?String(b.net):'';host.dataset.nativeFlowTransport='BINANCE REST';host.dataset.flowSource='BINANCE';host.dataset.oiSource='BINANCE';host.dataset.gexSource='OKX_OPTIONS';
+ node.textContent=b?`Taker Binance ${fresh?'LIVE':'CŨ'}: ${b.net>=0?'+':''}${fmtK(b.net)} USDT`:'Taker: đang nối Binance';
+ node.title='BTCUSDT Binance USD-M: Taker NF = 2 × taker buy quote − quote volume. Số liệu gồm từ đầu nến, tải lại khoảng 3 giây. Nến giá vẫn dùng OKX; đồng bộ theo timestamp.';
 }
 function setLive(){
  updateLiveFlowReadout();
@@ -246,7 +239,7 @@ function setLive(){
  let source=$('chart-source-status');if(!source){source=document.createElement('p');source.id='chart-source-status';source.setAttribute('role','status');source.style.cssText='color:#f6c85f;font:12px/1.6 system-ui;margin:8px 0';$('chart').insertAdjacentElement('beforebegin',source);}
  source.hidden=live&&isFlowLive();const last=(rows[$('symbol').value]??[]).findLast(r=>r.end<(cache?.serverTime??0));
  const missing=['BTCUSDT','BTCUSDT'].filter(symbol=>!(rows[symbol]?.length));
- source.textContent=live?'Giá OKX LIVE · '+(cache?.statsSnapshotAt?'OI hiện tại '+(currentOiLoader.sample?Math.max(0,Math.floor((Date.now()+serverOffsetMs-currentOiLoader.sample.time)/1000))+' giây trước':'chờ dữ liệu')+' · Taker/OI lịch sử: '+new Date(cache.statsSnapshotAt).toLocaleString('vi-VN')+' · trễ '+Math.max(0,Math.floor((Date.now()+serverOffsetMs-cache.statsSnapshotAt)/60000))+' phút; tín hiệu phụ thuộc thống kê chờ cập nhật.':'Đang tải thống kê taker/OI; nến giá cập nhật độc lập.'):(cache?.historical?'LỊCH SỬ ĐÃ LƯU':'DỮ LIỆU CŨ')+' · DELAYED'+(missing.length?' · thiếu '+missing.join('/'):'')+' · nến đóng cuối '+(last?new Date(last.end+1).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—')+' (giờ VN). Đang thử kết nối lại OKX; dự báo phân vị tạm dừng.';
+ source.textContent=live?'Giá OKX LIVE · '+(cache?.statsSnapshotAt?'OI hiện tại '+(currentOiLoader.sample?Math.max(0,Math.floor((Date.now()+serverOffsetMs-currentOiLoader.sample.time)/1000))+' giây trước':'chờ dữ liệu')+' · Taker/OI lịch sử: '+new Date(cache.statsSnapshotAt).toLocaleString('vi-VN')+' · trễ '+Math.max(0,Math.floor((Date.now()+serverOffsetMs-cache.statsSnapshotAt)/60000))+' phút; tín hiệu phụ thuộc thống kê chờ cập nhật.':'Taker/OI Binance đang kết nối; nến giá OKX cập nhật độc lập.'):(cache?.historical?'LỊCH SỬ ĐÃ LƯU':'DỮ LIỆU CŨ')+' · DELAYED'+(missing.length?' · thiếu '+missing.join('/'):'')+' · nến đóng cuối '+(last?new Date(last.end+1).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—')+' (giờ VN). Đang thử kết nối lại OKX; dự báo phân vị tạm dừng.';
  scheduleAbaBandColors();
 }
 function syncChartFrameButtons(){for(const id of ['chart-frame-m15','chart-frame-h1']){const button=$(id);if(!button)continue;const active=$('interval').value===button.dataset.interval;button.setAttribute('aria-pressed',String(active));button.style.background=active?'#1d4e67':'';button.style.color=active?'#e5f4ff':'';button.style.borderColor=active?'#55b8e5':'';}}
@@ -963,7 +956,7 @@ function render(fit=false){
   writeSeries('oiCandleBars',series.oiCandleBars,oiBarState.data,seriesContext+'|'+$('oi-candle-pin-toggle')?.checked);
   setOptions(series.oiCandleBars,{visible:oiBarsEnabled});
   const boldEnabled=$('oi-bold-candles-toggle')?.checked&&$('symbol').value==='BTCUSDT';
-  const boldData=boldEnabled?priceData.filter(x=>oiBarState.points.get(x.time*1000)?.matched).map(x=>({...x,oiKind:oiBarState.points.get(x.time*1000).kind,preserveStrengthColor:true})):[];
+  const boldData=boldEnabled?priceData.filter(x=>oiBarState.points.get(x.time*1000)?.matched).map(x=>({...x,oiKind:oiBarState.points.get(x.time*1000).kind,preserveStrengthColor:false})):[];
   oiBoldCandles.setData(boldData);$('chart').dataset.oiBoldCandlesState=!boldEnabled?'off':oiBarState.gateReady?'ready':'WAIT';$('chart').dataset.oiBoldCandlesCount=String(boldData.length);$('chart').dataset.oiDownIncreaseCount=String(oiBarState.downOiIncrease??0);$('chart').dataset.oiCandleGroups=JSON.stringify(oiBarState.groups);$('chart').dataset.oiThresholdMethod='percentile';$('chart').dataset.oiThresholdPercentile=$('oi-delta-percentile')?.value??'0.62';
   $('chart').dataset.oiCandleBarsState=!oiBarsEnabled?'off':oiBarState.gateReady?'ready':'WAIT';
   $('chart').dataset.oiCandleBarsPane=String(series.oiCandleBars.getPane().paneIndex());
@@ -1200,18 +1193,15 @@ async function refresh(clear=false){
   status(`Đang xác minh BTCUSDT/BTCUSDT và tải ${interval} · ${days} ngày…`);
   try{
     const data=await load(interval,days,{signal:controller.signal,previous:cache,previewSymbol:$('symbol').value,onPreview:data=>{if(gen===generation&&!cache)showStartupPreview(data);}});if(gen!==generation)return;
-    $('chart').dataset.dataExchange='OKX';$('chart').dataset.dataInstrument='BTC-USDT-SWAP';$('chart').dataset.flowCoverageDays=String(data.coverageDays);acceptChartData(data,clear,true);
+    $('chart').dataset.dataExchange='OKX_PRICE_BINANCE_FLOW';$('chart').dataset.dataInstrument='BTC-USDT-SWAP';$('chart').dataset.flowCoverageDays=String(data.coverageDays);acceptChartData(data,clear,true);
     const modelText=interval==='15m'?' · Nghiên cứu lịch sử chạy nền':'';
-    status(`OKX BTC-USDT-SWAP · TRADING / ${data.contracts.map(x=>x.contractType).join(' + ')} · ${rows.BTCUSDT.length}/${rows.BTCUSDT.length} nến, gồm nến đang chạy · ${rows.COMPOSITE.length} timestamp chung${modelText} · ${data.incremental?'cập nhật realtime ~3 giây':'tải lịch sử song song'} · ${data.statsSnapshotAt?`taker/OI lịch sử qua bản OKX dùng chung · cập nhật ${new Date(data.statsSnapshotAt).toLocaleString('vi-VN')} · lịch 5 phút (có thể trễ)`:`taker thống kê OKX ~10 giây`} · lịch sử thực tế ${data.coverageDays?.toFixed(1)} ngày (tối đa 1.440 mốc/khung) · cập nhật ${lastSuccess.toLocaleTimeString('vi-VN')} · ${rows.COMPOSITE.length?'Dữ liệu thật OKX':'Composite chưa có dữ liệu giao nhau'}`);
+    status(`Giá OKX BTC-USDT-SWAP · Taker/OI Binance BTCUSDT · GEX/DEX OKX Options · ${rows.BTCUSDT.length} nến · cập nhật ~3 giây · lịch sử ${data.coverageDays?.toFixed(1)} ngày · ${lastSuccess.toLocaleTimeString('vi-VN')}`);
   }catch(e){
     if(gen!==generation)return;
     chartLiveResponse=false;
     if(!cache&&!livePriceBars.length){render(true);$('chart').dataset.startupPhase='error';$('chart').setAttribute('aria-busy','false');}
-    if(!cache&&interval==='15m'){
-     try{const historical=await chartHistoryFallback({interval,days,signal:controller.signal});if(gen!==generation)return;acceptChartData(historical,true,false);}
-     catch(historyError){if(gen!==generation)return;$('chart').dataset.historyFallbackError=historyError.message;}
-    }
-    if(livePriceBars.length)paintLivePrice();setLive();updateH1OiReadout();status(`${e.message}. ${isChartLive()?'Nến giá vẫn LIVE từ OKX; taker/OI lịch sử đang chờ cập nhật.':'Có thể bị CORS, vùng truy cập, mất mạng hoặc rate limit.'} ${cache?(cache.historical?'Đang hiển thị lịch sử đã lưu, không phải dữ liệu live.':`Dữ liệu cũ chưa cập nhật${lastSuccess?` (lần thành công ${lastSuccess.toLocaleTimeString('vi-VN')})`:''}.`):(livePriceBars.length?'Giữ nến giá OKX đang nhận.':'Chưa nhận được nến giá OKX.')} Dùng Tải lại sau khi kiểm tra kết nối.`,true);
+
+    if(livePriceBars.length)paintLivePrice();setLive();updateH1OiReadout();status(`${e.message}. ${isChartLive()?'Nến giá vẫn LIVE từ OKX; taker/OI Binance đang chờ kết nối lại.':'Có thể bị CORS, vùng truy cập, mất mạng hoặc rate limit.'} ${cache?(cache.historical?'Đang hiển thị lịch sử đã lưu, không phải dữ liệu live.':`Dữ liệu cũ chưa cập nhật${lastSuccess?` (lần thành công ${lastSuccess.toLocaleTimeString('vi-VN')})`:''}.`):(livePriceBars.length?'Giữ nến giá OKX đang nhận.':'Chưa nhận được nến giá OKX.')} Dùng Tải lại sau khi kiểm tra kết nối.`,true);
   }finally{if(gen===generation){loading=false;$('refresh').disabled=false;}}
 }
 function exportCSV(){
@@ -1352,8 +1342,7 @@ if(init()){
   const changeCalendarFilter=()=>{delete $('calendar-list').dataset.positioned;renderCalendar();};$('calendar-impact').onchange=changeCalendarFilter;$('calendar-currency').onchange=changeCalendarFilter;$('calendar-refresh').onclick=refreshCalendar;
   ensureStudiesWorker();studiesWorker.postMessage({type:'prefetch'});
   void refreshOiWidths($('interval').value);
-  void currentOiLoader.start();liveFlowFeed.start();
-  window.addEventListener('pagehide',()=>liveFlowFeed.stop());window.addEventListener('pageshow',event=>{if(event.persisted)liveFlowFeed.start();});
+  void currentOiLoader.start();
   setInterval(()=>{if(!document.hidden&&$('symbol').value==='BTCUSDT'){void currentOiLoader.start();updateH1OiReadout();}},1000);
   setLive();refreshCalendar();refresh(true);setInterval(()=>{if(!isChartLive()){setLive();updateH1OiReadout();}updateH1TrendAgeReadout();if(!document.hidden&&!loading)refresh();},LIVE_REFRESH_MS);
   setInterval(()=>{if(!document.hidden)void refreshOiWidths($('interval').value);},15000);
@@ -1361,6 +1350,8 @@ if(init()){
   setInterval(()=>{if(!document.hidden)refreshCalendar();},CALENDAR_REFRESH_MS);
   setInterval(()=>{if(!document.hidden)updateCandleCountdown();},1000);
 }
+
+
 
 
 

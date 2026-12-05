@@ -1,4 +1,4 @@
-import {oiHistoryRows} from './data.mjs?v=20261205-liveflow3';
+import {oiHistoryRows} from './data.mjs?v=20261205-hybrid1';
 export class OiFastLoader {
   constructor({history,get,onData=()=>{},onState=()=>{},now=Date.now}){
     Object.assign(this,{history,get,onData,onState,now});this.active=null;this.generation=0;this.pending=null;this.controller=null;this.schedule=new Map();
@@ -34,7 +34,7 @@ export class OiFastLoader {
         const first=Math.min(...tail.map(r=>Number(r.timestamp))),last=before.at(-1)?.timestamp??0;
         if(before.length<=128||last<first-({ '5m':300000,'15m':900000,'30m':1800000,'1h':3600000 }[interval]??0)){
           try{
-            const full=await fetchOi(500,8000);if(!current())return;
+            const full=await fetchOi(1500,12000);if(!current())return;
             publish(this.history.stage(interval,full,this.now()),'history',full);persist(full);
           }catch(error){if(current())this.onState({interval,phase:'history-error',error});}
         }
@@ -47,6 +47,8 @@ export class OiFastLoader {
     this.pending=run().finally(()=>{if(current())this.pending=null;});return this.pending;
   }
 }
+
+
 
 
 
