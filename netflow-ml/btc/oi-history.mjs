@@ -17,14 +17,14 @@ let database;
 function openDatabase(){
   if(database)return database;
   database=new Promise((resolve,reject)=>{
-    const request=globalThis.indexedDB.open('netflow-ml-btc-okx-oi-close-v2',1);
+    const request=globalThis.indexedDB.open('netflow-ml-btc-okx-oi-close-v3',1);
     request.onupgradeneeded=()=>request.result.createObjectStore('observations');
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
     request.onblocked=()=>reject(Error('OI history database blocked'));
   }).catch(error=>{database=null;throw error;});
   return database;
 }
-const key=interval=>'OKX_CLOSE:BTCUSDT:'+interval;
+const key=interval=>'OKX_CLOSE_V3:BTCUSDT:'+interval;
 async function readDatabase(interval){
   const db=await openDatabase();return new Promise((resolve,reject)=>{
     const tx=db.transaction('observations','readonly'),request=tx.objectStore('observations').get(key(interval));
@@ -40,8 +40,8 @@ async function mergeDatabase(interval,samples,now){
   });
 }
 // Small synchronous snapshot paints OI before IndexedDB or the network responds.
-function readHot(interval){try{return JSON.parse(globalThis.localStorage?.getItem('netflow-oi-hot:OKX_CLOSE:BTCUSDT:'+interval)??'null')?.samples??[];}catch{return [];}}
-function writeHot(interval,samples){try{globalThis.localStorage?.setItem('netflow-oi-hot:OKX_CLOSE:BTCUSDT:'+interval,JSON.stringify({version:1,samples:samples.slice(-500)}));}catch{}}
+function readHot(interval){try{return JSON.parse(globalThis.localStorage?.getItem('netflow-oi-hot:OKX_CLOSE_V3:BTCUSDT:'+interval)??'null')?.samples??[];}catch{return [];}}
+function writeHot(interval,samples){try{globalThis.localStorage?.setItem('netflow-oi-hot:OKX_CLOSE_V3:BTCUSDT:'+interval,JSON.stringify({version:1,samples:samples.slice(-500)}));}catch{}}
 export class OiHistory {
   constructor({read=readDatabase,write=mergeDatabase,readSnapshot=readHot,writeSnapshot=writeHot}={}){this.read=read;this.write=write;this.readSnapshot=readSnapshot;this.writeSnapshot=writeSnapshot;this.hotLoaded=new Set();this.memory=new Map();this.loaded=new Set();this.saved=new Map();}
   peek(interval,now){if(!this.hotLoaded.has(interval)){this.hotLoaded.add(interval);try{this.memory.set(interval,mergeOiHistory(interval,[this.readSnapshot(interval),this.memory.get(interval)],now));}catch{}}return {samples:mergeOiHistory(interval,[this.memory.get(interval)],now),saved:this.saved.get(interval)===true};}

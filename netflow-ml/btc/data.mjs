@@ -29,7 +29,7 @@ export async function statisticsSnapshot(p,signal){
  if(!statisticsPending.has(p)){const task=(async()=>{const revision=await resolveStatisticsHead();const url=`https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/${revision}/netflow-ml/btc/data/okx-statistics-${p}.json?v=${Math.floor(Date.now()/60000)}`;const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('Chưa có bản thống kê OKX dùng chung');const data=await r.json();readStatisticsRows(data,`/api/v5/rubik/stat/taker-volume-contract?period=${p}`,Date.now(),86400000);statisticsMemo.set(p,{at:Date.now(),data});return data;})();statisticsPending.set(p,task);void task.finally(()=>statisticsPending.delete(p)).catch(()=>{});}
  const data=await statisticsPending.get(p);signal?.throwIfAborted();return data;
 }
-async function statisticsFallback(path,signal){const data=await statisticsSnapshot(new URL(path,BASE).searchParams.get('period'),signal);const rows=readStatisticsRows(data,path,Date.now(),86400000);statsSnapshotAt=data.collectedAt;return rows;}
+async function statisticsFallback(path,signal){const data=await statisticsSnapshot(new URL(path,BASE).searchParams.get('period'),signal);const rows=readStatisticsRows(data,path,Date.now(),86400000);statsSnapshotAt=data.collectedAt;Object.defineProperty(rows,'asOf',{value:data.collectedAt});return rows;}
 export async function okxRequest(path,signal){
  if(!path.startsWith('/api/v5/'))throw Error('Chỉ hỗ trợ API OKX');
  const stats=path.startsWith('/api/v5/rubik/stat/');if(stats&&Date.now()<statisticsBlockedUntil)return statisticsFallback(path,signal);
@@ -106,7 +106,7 @@ export async function oiHistoryRows(interval,limit,signal,get=okxRequest){
  let end='',out=[];
  for(let page=0;out.length<limit&&page<5;page++){
   const rows=await get(`/api/v5/rubik/stat/contracts/open-interest-history?instId=${INST}&period=${period(interval)}&limit=${Math.min(100,limit-out.length)}${end?'&end='+end:''}`,signal);if(!rows.length)break;
-  out.push(...closedOiSamples(rows,interval,Date.now()+offset));
+  out.push(...closedOiSamples(rows,interval,Math.min(Date.now()+offset,rows.asOf??Infinity)));
   const oldest=Math.min(...rows.map(r=>Number(r[0])));if(end&&oldest>=Number(end))break;end=String(oldest);
  }return [...new Map(out.map(r=>[r.timestamp,r])).values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);
 }
