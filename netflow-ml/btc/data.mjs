@@ -4,7 +4,7 @@ const KEY='netflow-ml-btc:okx-history:v1',memo=new Map();let info=null,infoAt=0,
 const period=x=>x==='1h'?'1H':x;
 export async function okxRequest(path,signal){
  if(!path.startsWith('/api/v5/'))throw Error('Chỉ hỗ trợ API OKX');
- const r=await fetch(BASE+path,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)].filter(Boolean))});
+ let r;try{r=await fetch(BASE+path,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)].filter(Boolean))});}catch(e){throw Error(`OKX ${path}: ${e.message}`,{cause:e});}
  if(!r.ok)throw Error('OKX HTTP '+r.status);const body=await r.json();if(body.code!=='0'||!Array.isArray(body.data))throw Error('OKX: '+(body.msg||body.code));return body.data;
 }
 export const getJSON=okxRequest;
