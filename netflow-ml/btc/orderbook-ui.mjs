@@ -1,6 +1,6 @@
 import {createRedrawGate} from './render-budget.mjs?v=20261204-perf1';
 import {drawBtcBook,createBookGeometryCache} from './orderbook-btc-display.mjs?v=20261204-ob-fix1';
-import {OkxDepthFeed} from './okx-depth.mjs?v=20261205-okx-all7';
+import {OkxDepthFeed} from './okx-depth.mjs?v=20261205-btc-fast1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 
 export function mountOrderBook({chart,price,host,actions,symbolControl}){
@@ -49,3 +49,5 @@ export function mountOrderBook({chart,price,host,actions,symbolControl}){
   window.addEventListener('pagehide',()=>{feed.stop();});window.addEventListener('pageshow',event=>{if(event.persisted)restart();});
   restart();return {feed,primitive};
 }
+
+

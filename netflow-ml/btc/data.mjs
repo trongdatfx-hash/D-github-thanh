@@ -2,7 +2,7 @@ import {STEPS,sessionAt} from './engine.mjs?v=20261204-native4';
 export const BASE='https://openapi.okx.com',INST='BTC-USDT-SWAP',SOURCE='OKX';
 const KEY='netflow-ml-btc:okx-history:v1',memo=new Map();let info=null,infoAt=0,offset=0,clockAt=0,lastSave=0;
 const period=x=>x==='1h'?'1H':x;
-const statisticsMemo=new Map();let statisticsBlockedUntil=0,statsSnapshotAt=0;
+const statisticsMemo=new Map(),statisticsPending=new Map();let statisticsBlockedUntil=0,statsSnapshotAt=0;
 export function readStatisticsRows(snapshot,path,now=Date.now()){
  const u=new URL(path,BASE),p=u.searchParams.get('period'),end=Number(u.searchParams.get('end')||Infinity),limit=Number(u.searchParams.get('limit')||100);
  if(snapshot?.source!=='OKX'||snapshot.instId!==INST||snapshot.period!==p||!Number.isFinite(snapshot.collectedAt)||now-snapshot.collectedAt>1800000||snapshot.collectedAt>now+60000)throw Error('Bản thống kê OKX chưa có hoặc quá 30 phút');
@@ -10,11 +10,13 @@ export function readStatisticsRows(snapshot,path,now=Date.now()){
  if(!Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r)||r.length<3||!r.slice(0,3).every(v=>Number.isFinite(Number(v)))||Number(r[1])<0||Number(r[2])<0))throw Error('Thống kê OKX không hợp lệ');
  return rows.filter(r=>Number(r[0])<end).sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,limit);
 }
-async function statisticsFallback(path,signal){
- const p=new URL(path,BASE).searchParams.get('period');if(!['5m','15m','30m','1H'].includes(p))throw Error('Khung OKX không hỗ trợ');
- let entry=statisticsMemo.get(p);if(!entry||Date.now()-entry.at>60000){const url=`https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/main/netflow-ml/btc/data/okx-statistics-${p}.json?v=${Math.floor(Date.now()/60000)}`;const r=await fetch(url,{cache:'no-store',signal});if(!r.ok)throw Error('Chưa có bản thống kê OKX dùng chung');entry={at:Date.now(),data:await r.json()};statisticsMemo.set(p,entry);}
- const rows=readStatisticsRows(entry.data,path);statsSnapshotAt=entry.data.collectedAt;return rows;
+export async function statisticsSnapshot(p,signal){
+ if(!['5m','15m','30m','1H'].includes(p))throw Error('Khung OKX không hỗ trợ');
+ const old=statisticsMemo.get(p);if(old&&Date.now()-old.at<60000)return old.data;
+ if(!statisticsPending.has(p)){const task=(async()=>{const url=`https://raw.githubusercontent.com/trongdatfx-hash/D-github-thanh/main/netflow-ml/btc/data/okx-statistics-${p}.json?v=${Math.floor(Date.now()/60000)}`;const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('Chưa có bản thống kê OKX dùng chung');const data=await r.json();readStatisticsRows(data,`/api/v5/rubik/stat/taker-volume-contract?period=${p}`);statisticsMemo.set(p,{at:Date.now(),data});return data;})();statisticsPending.set(p,task);void task.finally(()=>statisticsPending.delete(p)).catch(()=>{});}
+ const data=await statisticsPending.get(p);signal?.throwIfAborted();return data;
 }
+async function statisticsFallback(path,signal){const data=await statisticsSnapshot(new URL(path,BASE).searchParams.get('period'),signal);const rows=readStatisticsRows(data,path);statsSnapshotAt=data.collectedAt;return rows;}
 export async function okxRequest(path,signal){
  if(!path.startsWith('/api/v5/'))throw Error('Chỉ hỗ trợ API OKX');
  const stats=path.startsWith('/api/v5/rubik/stat/');if(stats&&Date.now()<statisticsBlockedUntil)return statisticsFallback(path,signal);
@@ -58,20 +60,25 @@ async function flowSince(interval,start,get,signal){
 export function readOkxHistory(interval,days,now=Date.now(),storage=globalThis.localStorage){
  try{const s=JSON.parse(storage?.getItem(KEY)||'null');return s?.source===SOURCE&&s.interval===interval&&s.days===days&&now-s.serverTime<86400000&&Array.isArray(s.BTCUSDT)&&s.BTCUSDT.every(r=>r.flowSource==='OKX_CONTRACT_TAKER_USDT')?s:null;}catch{return null;}
 }
-export async function load(interval,days,{signal,get=okxRequest,previous=null,storage=globalThis.localStorage,onPreview=null}={}){
+export async function load(interval,days,{signal,get=okxRequest,previous=null,storage=globalThis.localStorage,onPreview=null,getSnapshot=get===okxRequest?statisticsSnapshot:null}={}){
  const step=STEPS[interval];if(!step||![7,14,30].includes(days))throw Error('Khung/lịch sử không hợp lệ');
+ const saved=previous?.source===SOURCE&&previous.interval===interval&&previous.days===days?previous:readOkxHistory(interval,days,Date.now(),storage);
+ if(saved?.BTCUSDT?.length&&onPreview)onPreview({...saved,partial:true,historical:true});
+ const bundleTask=getSnapshot?getSnapshot(period(interval),signal).catch(()=>null):Promise.resolve(null);
  const clockTask=(async()=>{if(get!==okxRequest||Date.now()-clockAt>30000){const rows=await get('/api/v5/public/time',signal);const time=Number(rows[0]?.ts);if(!Number.isFinite(time))throw Error('Giờ OKX không hợp lệ');offset=time-Date.now();clockAt=Date.now();}return Date.now()+offset;})();
  const contractTask=(async()=>{if(get!==okxRequest||!info||Date.now()-infoAt>900000){info=validateOkxSwap(await get('/api/v5/public/instruments?instType=SWAP&instId='+INST,signal));infoAt=Date.now();}return info;})();
  const [now,contract]=await Promise.all([clockTask,contractTask]);signal?.throwIfAborted();
  const start=Math.floor(Math.max(now-days*86400000,now-1438*step)/step)*step;
  const source=previous?.source===SOURCE&&previous.interval===interval&&previous.days===days?previous:readOkxHistory(interval,days,now,storage);
  const reusable=!!source?.BTCUSDT?.length;
- const [latest,tail]=await Promise.all([get(`/api/v5/market/candles?instId=${INST}&bar=${period(interval)}&limit=100`,signal),cached(`/api/v5/rubik/stat/taker-volume-contract?instId=${INST}&period=${period(interval)}&unit=2&limit=100`,10000,signal,get)]);
+ const bundle=await bundleTask;
+ const [latest,tail]=await Promise.all([get(`/api/v5/market/candles?instId=${INST}&bar=${period(interval)}&limit=100`,signal),bundle?Promise.resolve(bundle.flow.slice(0,100)):cached(`/api/v5/rubik/stat/taker-volume-contract?instId=${INST}&period=${period(interval)}&unit=2&limit=100`,10000,signal,get)]);
+ if(bundle)statsSnapshotAt=bundle.collectedAt;
  const latestBars=parseOkxCandles(latest,step,now),firstFlow=attachOkxFlow(latestBars,tail);
  const contracts=[{...contract,symbol:'BTCUSDT',contractType:'OKX_PERPETUAL'}];
  if(!reusable&&onPreview&&firstFlow.length)onPreview({source:SOURCE,interval,days,serverTime:now,contracts,partial:true,BTCUSDT:firstFlow});
  let bars=latestBars,flow=tail;
- if(!reusable&&latestBars[0]?.t>start){[bars,flow]=await Promise.all([candlesSince(interval,start,now,get,signal),flowSince(interval,start,get,signal)]);const cm=new Map(bars.map(r=>[r.t,r]));for(const r of latestBars)cm.set(r.t,r);bars=[...cm.values()];flow=[...flow,...tail];}
+ if(!reusable&&latestBars[0]?.t>start){[bars,flow]=bundle?.candles?.length?[parseOkxCandles(bundle.candles,step,now).filter(r=>r.t>=start),bundle.flow]:await Promise.all([candlesSince(interval,start,now,get,signal),flowSince(interval,start,get,signal)]);const cm=new Map(bars.map(r=>[r.t,r]));for(const r of latestBars)cm.set(r.t,r);bars=[...cm.values()];flow=[...flow,...tail];}
  const fresh=attachOkxFlow(bars,flow),merged=new Map((source?.BTCUSDT??[]).filter(r=>r.t>=start).map(r=>[r.t,r]));for(const r of fresh)merged.set(r.t,r);
  const BTCUSDT=[...merged.values()].sort((a,b)=>a.t-b.t);if(!BTCUSDT.length)throw Error('Chưa có cặp nến + taker OKX');
  signal?.throwIfAborted();
@@ -90,4 +97,6 @@ export async function oiHistoryRows(interval,limit,signal,get=okxRequest){
   const oldest=Math.min(...rows.map(r=>Number(r[0])));if(end&&oldest>=Number(end))break;end=String(oldest);
  }return [...new Map(out.map(r=>[r.timestamp,r])).values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);
 }
+
+
 

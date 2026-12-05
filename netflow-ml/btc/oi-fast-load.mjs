@@ -1,4 +1,4 @@
-import {oiHistoryRows} from './data.mjs?v=20261205-okx-all7';
+import {oiHistoryRows} from './data.mjs?v=20261205-btc-fast1';
 export class OiFastLoader {
   constructor({history,get,onData=()=>{},onState=()=>{},now=Date.now}){
     Object.assign(this,{history,get,onData,onState,now});this.active=null;this.generation=0;this.pending=null;this.controller=null;this.schedule=new Map();
@@ -47,3 +47,5 @@ export class OiFastLoader {
     this.pending=run().finally(()=>{if(current())this.pending=null;});return this.pending;
   }
 }
+
+

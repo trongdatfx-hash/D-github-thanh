@@ -62,9 +62,28 @@ def main():
         oi = collect(period, "oi", old)
         if not flow or not oi:
             raise ValueError("Empty OKX statistics")
-        result = {"source": "OKX", "instId": INST, "period": period, "collectedAt": int(time.time() * 1000), "flow": flow, "oi": oi}
+        # Bundle native candles once on the collector, avoiding 15 browser round trips.
+        candles = {int(r[0]): r for r in old.get("candles", [])}
+        end = None
+        for page in range(15):
+            query = {"instId": INST, "bar": period, "limit": 100}
+            if end is not None:
+                query["after"] = end
+            rows = get("/api/v5/market/history-candles?" + urllib.parse.urlencode(query))
+            if not rows:
+                break
+            overlap = any(int(r[0]) in candles for r in rows)
+            candles.update((int(r[0]), r) for r in rows)
+            oldest = min(int(r[0]) for r in rows)
+            if overlap or len(rows) < 100 or end is not None and oldest >= end:
+                break
+            end = oldest
+            time.sleep(0.1)
+        result = {"source": "OKX", "instId": INST, "period": period, "collectedAt": int(time.time() * 1000), "flow": flow, "oi": oi, "candles": [candles[t] for t in sorted(candles, reverse=True)[:1440]]}
         target.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")
         print(period, len(flow), len(oi), flush=True)
 
 if __name__ == "__main__":
     main()
+
+

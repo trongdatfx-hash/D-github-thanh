@@ -1,4 +1,4 @@
-import {tpoMinuteRows} from './data.mjs?v=20261205-okx-all7';
+import {tpoMinuteRows} from './data.mjs?v=20261205-btc-fast1';
 import {parseTpoMinutes} from './tpo-profile.mjs?v=20261204-native4';
 // At most three session-sized requests; separate cache from indicator history.
 export class TpoMinuteLoader{
@@ -48,4 +48,6 @@ export class TpoMinuteLoader{
     try{return await task;}finally{if(this.pending===task){this.pending=null;this.controller=null;}}
   }
 }
+
+
 

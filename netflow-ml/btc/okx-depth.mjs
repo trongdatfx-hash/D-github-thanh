@@ -1,4 +1,4 @@
-import {okxRequest,validateOkxSwap,INST} from './data.mjs?v=20261205-okx-all7';
+import {okxRequest,validateOkxSwap,INST} from './data.mjs?v=20261205-btc-fast1';
 export function crc32(text){let c=-1;for(let i=0;i<text.length;i++){c^=text.charCodeAt(i);for(let j=0;j<8;j++)c=c&1?(c>>>1)^0xedb88320:c>>>1;}return (c^-1)|0;}
 export class OkxBook {
  constructor(unit){if(!(unit>0))throw Error('Đơn vị book OKX không hợp lệ');this.unit=unit;this.id=null;this.rawBids=new Map();this.rawAsks=new Map();}
@@ -32,4 +32,6 @@ export class OkxDepthFeed {
   void (async()=>{try{const c=validateOkxSwap(await this.get('/api/v5/public/instruments?instType=SWAP&instId='+INST,controller.signal));if(!current())return;unit=Number(c.ctVal)*Number(c.ctMult||1);connect();void poll();}catch(e){if(current())this.onState('offline',e.message);}})();
  }
 }
+
+
 
