@@ -71,7 +71,7 @@ async function flowSince(interval,start,get,signal){
  }return all;
 }
 export function readOkxHistory(interval,days,now=Date.now(),storage=globalThis.localStorage){
- try{const s=JSON.parse(storage?.getItem(KEY)||'null');return s?.source===SOURCE&&s.interval===interval&&s.days===days&&now-s.serverTime<86400000&&Array.isArray(s.BTCUSDT)&&s.BTCUSDT.every(r=>r.flowSource==='OKX_CONTRACT_TAKER_USDT')?s:null;}catch{return null;}
+ try{const s=JSON.parse(storage?.getItem(KEY)||'null');return s?.source===SOURCE&&s.interval===interval&&s.days===days&&now-s.serverTime<86400000&&Array.isArray(s.BTCUSDT)&&s.BTCUSDT.every(r=>['OKX_CONTRACT_TAKER_USDT','OKX_TRADES_COMPLETE'].includes(r.flowSource))?s:null;}catch{return null;}
 }
 export async function load(interval,days,{signal,get=okxRequest,previous=null,storage=globalThis.localStorage,onPreview=null,getSnapshot=get===okxRequest?statisticsSnapshot:null}={}){
  const step=STEPS[interval];if(!step||![7,14,30].includes(days))throw Error('Khung/lịch sử không hợp lệ');
@@ -106,10 +106,16 @@ export async function oiHistoryRows(interval,limit,signal,get=okxRequest){
  let end='',out=[];
  for(let page=0;out.length<limit&&page<5;page++){
   const rows=await get(`/api/v5/rubik/stat/contracts/open-interest-history?instId=${INST}&period=${period(interval)}&limit=${Math.min(100,limit-out.length)}${end?'&end='+end:''}`,signal);if(!rows.length)break;
-  out.push(...rows.map(r=>({symbol:'BTCUSDT',timestamp:Number(r[0]),sumOpenInterest:Number(r[2]),source:'OKX'})));
+  out.push(...closedOiSamples(rows,interval,Date.now()+offset));
   const oldest=Math.min(...rows.map(r=>Number(r[0])));if(end&&oldest>=Number(end))break;end=String(oldest);
  }return [...new Map(out.map(r=>[r.timestamp,r])).values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);
 }
 
+
+
+
+
+
+export function closedOiSamples(rows,interval,now){const step=STEPS[interval];if(!step)throw Error('Unsupported OI interval');return rows.filter(r=>Number(r[0])+step<=now).map(r=>({symbol:'BTCUSDT',timestamp:Number(r[0])+step,sumOpenInterest:Number(r[2]),source:'OKX_PERIOD_CLOSE'}));}
 
 
