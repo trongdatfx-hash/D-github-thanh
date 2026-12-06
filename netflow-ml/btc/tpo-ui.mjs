@@ -4,7 +4,7 @@ import {TpoTradeLoader} from './tpo-trades.mjs?v=20261204-native4';
 import {tpoRenderMode,compactTpoRows} from './tpo-layout.mjs?v=20261204-native4';
 export function mountTpo({chart,price,controls,host,get,context}){
   const box=document.createElement('span');box.className='tpo-controls';
-  box.innerHTML='<label><input id="tpo-toggle" type="checkbox" checked>TPO</label><label>Mốc <select id="tpo-anchor"><option value="DAY" selected>Ngày · từ 00h NY</option><option value="BOTH">PRE + RTH</option><option value="PRE">PRE</option><option value="RTH">RTH</option></select></label><label>Bước giá <select id="tpo-row-size"><option value="0.1">0.1</option><option value="0.2">0.2</option><option value="0.5" selected>0.5</option><option value="1">1</option><option value="2">2</option></select></label><label>Kiểu TPO <select id="tpo-layout"><option value="STACKED">Gộp phổ</option><option value="EXPANDED">Trải thời gian</option></select></label><label>Nguồn TPO <select id="tpo-source"><option value="AUTO" selected>M1 · OKX</option><option value="M15">M15</option></select></label><small id="tpo-status" role="status">Chờ nến M15</small>';
+  box.innerHTML='<label><input id="tpo-toggle" type="checkbox" checked>TPO</label><label>Mốc <select id="tpo-anchor"><option value="DAY" selected>Ngày · từ 00h NY</option><option value="BOTH">PRE + RTH</option><option value="PRE">PRE</option><option value="RTH">RTH</option></select></label><label>Bước giá <select id="tpo-row-size"><option value="0.1">0.1</option><option value="0.2">0.2</option><option value="0.5" selected>0.5</option><option value="1">1</option><option value="2">2</option><option value="5">5</option><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label><label>Kiểu TPO <select id="tpo-layout"><option value="STACKED">Gộp phổ</option><option value="EXPANDED">Trải thời gian</option></select></label><label>Nguồn TPO <select id="tpo-source"><option value="AUTO" selected>M1 · OKX</option><option value="M15">M15</option></select></label><small id="tpo-status" role="status">Chờ nến M15</small>';
   box.style.cssText='display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px';controls.append(box);
   // Keep settings reachable when the chart hides the original options panel.
   let summary=null;
@@ -97,7 +97,17 @@ export function mountTpo({chart,price,controls,host,get,context}){
       status.title='Mốc 00:00 New York, tự đổi DST. Xanh lam → vàng theo thời gian, không phải mua/bán. VA 70% số ô TPO; IB một giờ đầu. Vạch cam: single prints bên trong phổ. Khớp lệnh: mỗi mức giá chỉ tính một lần trong block 30m, không nhân volume. Chỉ dùng block tải đủ, phần còn lại dùng M1/M15 xấp xỉ. REST giới hạn 48h, tải dần; dữ liệu đang chạy trễ vài giây. Ba ngày/phiên gần nhất. Gộp phổ tự đổi ô/thanh theo zoom; Trải thời gian đặt block ở đúng giờ.';
       host.dataset.tpoState=profiles.length?'ready':'empty';host.dataset.tpoSource=sources;host.dataset.tpoProfiles=String(profiles.length);host.dataset.tpoTradeBlocks=String(n);host.dataset.tpoFallbackBlocks=String(fallback);host.dataset.tpoLayout=lookup('tpo-layout')?.value??'STACKED';
       if(summary){summary.textContent=source==='TRADES'?`TPO · Khớp ${n}/${n+fallback} ⚙`:'TPO · '+sources+' ⚙';summary.title=status.textContent;}
-    }catch(error){profiles=[];status.textContent=error.message;host.dataset.tpoState='error';}
+    }catch(error){
+      const rowSize=lookup('tpo-row-size'),current=Number(rowSize.value);
+      const next=[...rowSize.options].map(option=>Number(option.value)).filter(value=>value>current).sort((a,b)=>a-b)[0];
+      if(next&&/TPO quá (?:dày|nhiều hàng)/i.test(error.message)){
+        rowSize.value=String(next);revision='';rebuild(state,windows);
+        status.textContent+=` · tự tăng bước ${current} → ${next}`;
+        if(summary){summary.textContent+=' · bước '+next;summary.title=status.textContent;}
+        return;
+      }
+      profiles=[];status.textContent=error.message;host.dataset.tpoState='error';
+    }
     requestUpdate();
   }
   for(const input of box.querySelectorAll('input,select'))input.addEventListener('change',()=>{revision='';update();});
