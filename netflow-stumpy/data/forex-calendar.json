@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-07T12:12:36.023Z",
+  "updatedAt": "2026-12-08T02:01:38.528Z",
   "events": [
     {
       "title": "ANZ Job Advertisements m/m",
@@ -150,7 +150,7 @@
       "timestamp": 1796673600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "14.2B",
+      "forecast": "12.6B",
       "previous": "27.8B"
     },
     {
@@ -180,7 +180,7 @@
       "timestamp": 1796686200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-2.3%",
+      "forecast": "-2.1%",
       "previous": "-6.8%"
     },
     {
@@ -200,7 +200,7 @@
       "timestamp": 1796687400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "2.31T",
+      "forecast": "2.32T",
       "previous": "1.82T"
     },
     {
@@ -250,7 +250,7 @@
       "timestamp": 1796698980000,
       "impact": "Low",
       "actual": "",
-      "forecast": "745B",
+      "forecast": "810B",
       "previous": "713B"
     },
     {
@@ -260,7 +260,7 @@
       "timestamp": 1796699040000,
       "impact": "Low",
       "actual": "",
-      "forecast": "118.5B",
+      "forecast": "120.4B",
       "previous": "105.3B"
     },
     {
@@ -310,7 +310,7 @@
       "timestamp": 1796706000000,
       "impact": "Low",
       "actual": "",
-      "forecast": "45.8",
+      "forecast": "45.7",
       "previous": "46.1"
     },
     {
@@ -340,7 +340,7 @@
       "timestamp": 1796715900000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-6.9B",
+      "forecast": "-6.4B",
       "previous": "-7.3B"
     },
     {
@@ -360,7 +360,7 @@
       "timestamp": 1796727600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "98.3",
+      "forecast": "98.0",
       "previous": "97.8"
     },
     {
@@ -400,7 +400,7 @@
       "timestamp": 1796736600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "4.3%",
+      "forecast": "4.5%",
       "previous": "3.6%"
     },
     {
@@ -420,7 +420,7 @@
       "timestamp": 1796736600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-119.4B",
+      "forecast": "-119.3B",
       "previous": "-105.0B"
     },
     {
@@ -544,6 +544,16 @@
       "previous": ""
     },
     {
+      "title": "MPC Member Breeden Speaks",
+      "country": "GBP",
+      "date": "2026-12-09T10:00:00.000Z",
+      "timestamp": 1796810400000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": ""
+    },
+    {
       "title": "BOC Rate Statement",
       "country": "CAD",
       "date": "2026-12-09T14:45:00.000Z",
@@ -570,7 +580,7 @@
       "timestamp": 1796828400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "3.67B",
+      "forecast": "3.65B",
       "previous": "3.75M"
     },
     {
@@ -580,7 +590,7 @@
       "timestamp": 1796828400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "0.9%",
+      "forecast": "0.8%",
       "previous": "0.9%"
     },
     {
@@ -680,7 +690,7 @@
       "timestamp": 1796860200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "7.2%",
+      "forecast": "7.1%",
       "previous": "7.1%"
     },
     {
@@ -690,7 +700,7 @@
       "timestamp": 1796860860000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-38%",
+      "forecast": "-37%",
       "previous": "-36%"
     },
     {
@@ -810,7 +820,7 @@
       "timestamp": 1796909400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "193K",
+      "forecast": "192K",
       "previous": "181K"
     },
     {
@@ -840,7 +850,7 @@
       "timestamp": 1796929200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "-264.7B",
       "previous": "-404.1B"
     },
     {
@@ -854,13 +864,23 @@
       "previous": "54.9"
     },
     {
+      "title": "Mid-Year Economic and Fiscal Outlook",
+      "country": "AUD",
+      "date": "2026-12-11T00:03:00.000Z",
+      "timestamp": 1796947380000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": ""
+    },
+    {
       "title": "Construction Output m/m",
       "country": "GBP",
       "date": "2026-12-11T07:00:00.000Z",
       "timestamp": 1796972400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.4%",
+      "forecast": "-0.3%",
       "previous": "0.8%"
     },
     {
@@ -900,7 +920,7 @@
       "timestamp": 1796972400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "0.0%",
+      "forecast": "-0.1%",
       "previous": "0.3%"
     },
     {
@@ -910,7 +930,7 @@
       "timestamp": 1796972400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "0.1%",
+      "forecast": "0.0%",
       "previous": "0.7%"
     },
     {
@@ -930,7 +950,7 @@
       "timestamp": 1796979600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.3%",
+      "forecast": "-0.2%",
       "previous": "1.2%"
     },
     {
@@ -958,16 +978,6 @@
       "country": "EUR",
       "date": "2026-12-11T10:15:00.000Z",
       "timestamp": 1796984100000,
-      "impact": "Low",
-      "actual": "",
-      "forecast": "",
-      "previous": ""
-    },
-    {
-      "title": "Italian 10-y Bond Auction",
-      "country": "EUR",
-      "date": "2026-12-11T10:33:00.000Z",
-      "timestamp": 1796985180000,
       "impact": "Low",
       "actual": "",
       "forecast": "",
