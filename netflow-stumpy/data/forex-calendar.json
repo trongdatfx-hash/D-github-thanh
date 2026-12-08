@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-08T02:01:38.528Z",
+  "updatedAt": "2026-12-08T13:03:47.368Z",
   "events": [
     {
       "title": "ANZ Job Advertisements m/m",
@@ -246,8 +246,8 @@
     {
       "title": "Trade Balance",
       "country": "CNY",
-      "date": "2026-12-08T03:03:00.000Z",
-      "timestamp": 1796698980000,
+      "date": "2026-12-08T02:30:00.000Z",
+      "timestamp": 1796697000000,
       "impact": "Low",
       "actual": "",
       "forecast": "810B",
@@ -256,8 +256,8 @@
     {
       "title": "USD-Denominated Trade Balance",
       "country": "CNY",
-      "date": "2026-12-08T03:04:00.000Z",
-      "timestamp": 1796699040000,
+      "date": "2026-12-08T02:30:00.000Z",
+      "timestamp": 1796697000000,
       "impact": "Low",
       "actual": "",
       "forecast": "120.4B",
@@ -346,8 +346,8 @@
     {
       "title": "10-y Bond Auction",
       "country": "GBP",
-      "date": "2026-12-08T10:33:00.000Z",
-      "timestamp": 1796725980000,
+      "date": "2026-12-08T10:02:00.000Z",
+      "timestamp": 1796724120000,
       "impact": "Low",
       "actual": "",
       "forecast": "",
