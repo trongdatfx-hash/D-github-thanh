@@ -4,17 +4,19 @@ import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
 import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261204-gex-mobile1';
 import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
+import {gexAccelerationZones} from './gex-acceleration-zones.mjs?v=20261208-rth-zones1';
 const VISIBLE_KEY='netflow:gex:visible:v1';
 const DOTS_KEY='netflow:gex:dots:v1';
 const LINE_KEY='netflow:gex:line:v1';
 const DEX_LINE_KEY='netflow:dex:line:v1';
+const RTH_ZONES_KEY='netflow:gex:rth-zones:v1';
 export function mountGex({chart,price,context}){
   const label=document.createElement('label');
   label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">Phổ GEX';
   const anchor=document.getElementById('alignment')?.closest('label');
   if(anchor)anchor.after(label);else document.querySelector('.toggles').append(label);
   const toggle=label.querySelector('input'),settings=document.createElement('details');settings.id='gex-settings';
-  settings.innerHTML='<summary>GEX 5DTE</summary><div class="gex-panel"><label class="gex-switch"><input id="gex-panel-toggle" type="checkbox">Hiện phổ GEX</label><label class="gex-switch"><input id="gex-line-toggle" type="checkbox">Thế năng tổng hợp GEX</label><label class="gex-switch"><input id="gex-dots-toggle" type="checkbox">Chấm động trên line GEX</label><small id="gex-dynamic-status" role="status"></small><small>Trắng: giá hiện tại. Vàng rỗng: vùng GEX dương gần giá, trong phạm vi 1%. Vàng đặc: tiến gần qua 3 M5 đóng, SPY V và C Taker NF M15 cùng hướng; GEX không quá 60 phút. Cỡ chấm = độ mạnh tương đối, không phải xác suất.</small><small>Đường U tổng hợp Net GEX của mọi strike: xanh = Net GEX dương, đỏ = âm, xám = gần 0 (1% biên độ cực đại). Màu theo Net GEX đã làm trơn, không phải Call/Put. U là thế năng tương đối; không dùng điểm U=0 thay cho Zero Gamma.</small></div>';
+  settings.innerHTML='<summary>GEX 5DTE</summary><div class="gex-panel"><label class="gex-switch"><input id="gex-panel-toggle" type="checkbox">Hiện phổ GEX</label><label class="gex-switch"><input id="gex-rth-zones-toggle" type="checkbox">Vùng thoát nén RTH → GEX</label><label class="gex-switch"><input id="gex-line-toggle" type="checkbox">Thế năng tổng hợp GEX</label><label class="gex-switch"><input id="gex-dots-toggle" type="checkbox">Chấm động trên line GEX</label><small id="gex-dynamic-status" role="status"></small><small>Vùng thoát nén chỉ nhận diện khi nến đóng trong RTH New York: 8 nến trước co trong ≤2,5 ATR14, nến phá đóng vượt biên 0,25 ATR14; đích là strike GEX cùng dấu gần nhất. Tối đa 3 vùng; các mức chỉ là tham chiếu, không phải xác suất.</small><small>Trắng: giá hiện tại. Vàng rỗng: vùng GEX dương gần giá, trong phạm vi 1%. Vàng đặc: tiến gần qua 3 M5 đóng, SPY V và C Taker NF M15 cùng hướng; GEX không quá 60 phút. Cỡ chấm = độ mạnh tương đối, không phải xác suất.</small><small>Đường U tổng hợp Net GEX của mọi strike: xanh = Net GEX dương, đỏ = âm, xám = gần 0 (1% biên độ cực đại). Màu theo Net GEX đã làm trơn, không phải Call/Put. U là thế năng tương đối; không dùng điểm U=0 thay cho Zero Gamma.</small></div>';
   const dexControl=document.createElement('label');dexControl.className='gex-switch';
   dexControl.innerHTML='<input id="dex-spectrum-toggle" type="checkbox">Phổ DEX 5DTE cạnh GEX';
   settings.querySelector('.gex-panel').prepend(dexControl);
@@ -32,6 +34,8 @@ export function mountGex({chart,price,context}){
   const panelToggle=document.getElementById('gex-panel-toggle');
   const lineToggle=document.getElementById('gex-line-toggle');
   const dotsToggle=document.getElementById('gex-dots-toggle'),dotStatus=document.getElementById('gex-dynamic-status');dotsToggle.checked=true;
+  const rthZonesToggle=document.getElementById('gex-rth-zones-toggle');rthZonesToggle.checked=true;
+  try{rthZonesToggle.checked=globalThis.localStorage.getItem(RTH_ZONES_KEY)!=='false';}catch{}
   const getM5=createGexM5Feed();let m5Rows=[],dotFeedBusy=false,nextDotCheck=0,previousStrike=null,lastRevision=null;
   toggle.checked=true;
   try{
@@ -73,8 +77,21 @@ export function mountGex({chart,price,context}){
       drawDex({...scope,snapshot:dex,range:selection.rangePct,layout:layouts?.dex??solo,priceToY,lineProfile:dexLineToggle.checked});
     }
   });price.attachPrimitive(primitive);
+  let accelerationLines=[];
+  function syncAccelerationLines(){
+    for(const line of accelerationLines)price.removePriceLine?.(line);accelerationLines=[];
+    const state=context(),snapshot=autoLayer?.selection()?.snapshot;
+    if(!toggle.checked||!rthZonesToggle.checked||state.symbol!=='SPYUSDT'||!snapshot?.mapping||typeof price.createPriceLine!=='function')return;
+    const closedBars=state.bars?.filter(bar=>Number.isFinite(state.step)&&bar.t+state.step<=(state.now??Date.now()))??[];
+    for(const zone of gexAccelerationZones(closedBars,snapshot.profile,snapshot.mapping)){
+      const color=zone.direction>0?'#35e5b1':'#ff7c70';
+      accelerationLines.push(price.createPriceLine({price:zone.trigger,color,lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'RTH phá '+(zone.direction>0?'↑':'↓')}));
+      accelerationLines.push(price.createPriceLine({price:zone.target,color,lineWidth:2,axisLabelVisible:true,title:'RTH → GEX'}));
+    }
+  }
   function update({refresh=true}={}){
     autoLayer?.update({refresh});
+    syncAccelerationLines();
     dexToggle.disabled=autoLayer?.selection().group==='eow';
     dexLineToggle.disabled=!dexToggle.checked||dexToggle.disabled;
     dotsToggle.disabled=!lineToggle.checked;
@@ -90,7 +107,8 @@ export function mountGex({chart,price,context}){
   function saveSetup(){
     try{globalThis.localStorage.setItem(DEX_LINE_KEY,String(dexLineToggle.checked));globalThis.localStorage.setItem('netflow:dex:visible:v1',String(dexToggle.checked));globalThis.localStorage.setItem(VISIBLE_KEY,String(toggle.checked));globalThis.localStorage.setItem(LINE_KEY,String(lineToggle.checked));globalThis.localStorage.setItem(DOTS_KEY,String(dotsToggle.checked));}catch{throw Error('Không lưu được lựa chọn hiển thị GEX.');}
     const selection=autoLayer?.selection();
-    return {version:6,source:'TRADYTICS',group:selection?.group??'5dte',dte:selection?.snapshot?.dte??null,enabled:toggle.checked,dexEnabled:dexToggle.checked,dexLineEnabled:dexLineToggle.checked,lineEnabled:lineToggle.checked,dotsEnabled:dotsToggle.checked};
+    try{globalThis.localStorage.setItem(RTH_ZONES_KEY,String(rthZonesToggle.checked));}catch{}
+    return {version:6,source:'TRADYTICS',group:selection?.group??'5dte',dte:selection?.snapshot?.dte??null,enabled:toggle.checked,dexEnabled:dexToggle.checked,dexLineEnabled:dexLineToggle.checked,lineEnabled:lineToggle.checked,dotsEnabled:dotsToggle.checked,rthZonesEnabled:rthZonesToggle.checked};
   }
   dexLineToggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
   dexToggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
@@ -98,6 +116,7 @@ export function mountGex({chart,price,context}){
   panelToggle.addEventListener('change',()=>{toggle.checked=panelToggle.checked;update({refresh:false});try{saveSetup();}catch{}});
   lineToggle.addEventListener('change',()=>{update({refresh:false});void refreshDots();try{saveSetup();}catch{}});
   dotsToggle.addEventListener('change',()=>{update({refresh:false});void refreshDots();try{saveSetup();}catch{}});
+  rthZonesToggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
   autoLayer=mountTradyticsGex({context,getM5,panel:settings.querySelector('.gex-panel'),onChange:update,onDisplayChange:()=>update({refresh:false}),show:()=>{toggle.checked=true;}});
   update();return {update,saveSetup};
 }
