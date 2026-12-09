@@ -32,10 +32,37 @@ function saveHistory(storage,data){
     historySavedAt=Date.now();historySavedKey=key;
   }catch{/* Storage disabled/full: live loading remains available. */}
 }
+const API_HOSTS=['https://fapi.binance.com','https://fapi1.binance.com','https://fapi2.binance.com','https://fapi3.binance.com'];
+let apiHostIndex=0;
 export async function getJSON(path,signal){
-  const response=await fetch(BASE+path,{signal:AbortSignal.any([signal,AbortSignal.timeout(20000)].filter(Boolean)),cache:'no-store'});
-  if(!response.ok)throw Error(`Binance HTTP ${response.status}`);
-  const json=await response.json();if(json?.code<0)throw Error(`Binance ${json.code}: ${json.msg}`);return json;
+  const errors=[];
+  for(let attempt=0;attempt<API_HOSTS.length;attempt++){
+    signal?.throwIfAborted();
+    const host=API_HOSTS[(apiHostIndex+attempt)%API_HOSTS.length];
+    try{
+      const timeout=AbortSignal.timeout(9000);
+      const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
+      const response=await fetch(host+path,{signal:requestSignal,cache:'no-store'});
+      if(!response.ok){
+        const error=Error(`Binance HTTP ${response.status} · ${host}`);
+        if([400,404,422].includes(response.status))throw error;
+        errors.push(error.message);continue;
+      }
+      const json=await response.json();
+      if(json?.code<0){
+        const error=Error(`Binance ${json.code}: ${json.msg}`);
+        if(json.code===-1121||json.code===-1100)throw error;
+        errors.push(error.message);continue;
+      }
+      apiHostIndex=(apiHostIndex+attempt)%API_HOSTS.length;
+      return json;
+    }catch(error){
+      if(signal?.aborted)throw error;
+      if(/HTTP 400|HTTP 404|HTTP 422|Binance -1121|Binance -1100/.test(error?.message??''))throw error;
+      errors.push(error?.message??String(error));
+    }
+  }
+  throw Error(`Không kết nối được Binance Futures qua ${API_HOSTS.length} cổng dự phòng: ${errors.join(' | ')}`);
 }
 async function mapLimited(items,limit,worker){
   const output=new Array(items.length),next={value:0};
