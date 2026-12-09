@@ -52,10 +52,10 @@ test('Desktop and phone restore separate local GEX/DEX snapshots and save each o
     assert.equal(pc.nodes.get('dex-device-save').disabled,false);
     assert.match(pc.markup.join(''),/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
     assert.equal((pc.markup.join('').match(/min-height:44px/g)??[]).length,2);
-    pc.nodes.get('gex-device-save').onclick();
+    await pc.nodes.get('gex-device-save').onclick();
     assert.match(pc.nodes.get('gex-device-save-status').textContent,/Đã lưu GEX/);
     assert.equal(pc.nodes.get('dex-device-save-status').textContent,'');
-    pc.nodes.get('dex-device-save').onclick();
+    await pc.nodes.get('dex-device-save').onclick();
     assert.match(pc.nodes.get('dex-device-save-status').textContent,/Đã lưu DEX/);
     assert.deepEqual(pc.writes.filter(k=>k===gexCacheKey('5dte')||k===DEX_CACHE_KEY).sort(),[DEX_CACHE_KEY,gexCacheKey('5dte')].sort());
   }finally{pc.restore();}
@@ -65,7 +65,7 @@ test('Desktop and phone restore separate local GEX/DEX snapshots and save each o
     assert.equal(mobile.layer.selection().snapshot.mapping.target,740);
     assert.equal(mobile.layer.selection().dex.mapping.target,740);
     assert.equal((mobile.markup.join('').match(/min-height:44px/g)??[]).length,2);
-    mobile.nodes.get('gex-device-save').onclick();mobile.nodes.get('dex-device-save').onclick();
+    await mobile.nodes.get('gex-device-save').onclick();await mobile.nodes.get('dex-device-save').onclick();
     assert.equal(JSON.parse(phone.get(gexCacheKey('5dte'))).mapping.target,740);
     assert.equal(JSON.parse(phone.get(DEX_CACHE_KEY)).mapping.target,740);
     assert.equal(JSON.parse(desktop.get(gexCacheKey('5dte'))).mapping.target,739);

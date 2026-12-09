@@ -4,12 +4,12 @@ import {gexScheduleState} from './gex-schedule-status.mjs?v=20261202-auto2';
 import {DEX_CACHE_KEY,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261203-gex-sync1';
 import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261203-gex-sync1';
 import {TRADYTICS_GROUP_KEY,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261203-gex-sync1';
-import {saveGexDeviceSnapshot,saveDexDeviceSnapshot} from './gex-device-save.mjs?v=20261209-manual-save1';
+import {saveGexDeviceSnapshot,saveDexDeviceSnapshot,loadGexDeviceSnapshot,loadDexDeviceSnapshot} from './gex-device-save.mjs?v=20261209-device-db1';
 export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({}),getM5=null}){
   let snapshot=null,message='',rangePct=3,group='5dte',sourceLabel='Bản lưu trên thiết bị';
   let displayCache=null,displaySource=null,displayRange=null;
   let dexSnapshot=null,dexBusy=false,nextDexCheck=0,dexMessage='';
-  let resumePending=false,gexSaveMessage='',dexSaveMessage='';
+  let resumePending=false,gexSaveMessage='',dexSaveMessage='',gexSaveBusy=false,dexSaveBusy=false;
   try{const raw=globalThis.localStorage.getItem(DEX_CACHE_KEY);if(raw)dexSnapshot=validateDexSnapshot(JSON.parse(raw));}catch{}
   const loading=new Set(),nextChecks=new Map(),snapshots=new Map();
   const storage=globalThis.localStorage;
@@ -89,9 +89,9 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   }
   const gexSaveButton=field.querySelector('#gex-device-save'),gexSaveStatus=field.querySelector('#gex-device-save-status');
   const dexSaveButton=field.querySelector('#dex-device-save'),dexSaveStatus=field.querySelector('#dex-device-save-status');
-  function paintSaveStatus(){gexSaveButton.disabled=!snapshot;dexSaveButton.disabled=!dexSnapshot;gexSaveStatus.textContent=gexSaveMessage;dexSaveStatus.textContent=dexSaveMessage;}
-  gexSaveButton.onclick=()=>{const result=saveGexDeviceSnapshot(storage,snapshot);gexSaveMessage=result.ok?'Đã lưu GEX trên thiết bị này.':result.message;paintSaveStatus();};
-  dexSaveButton.onclick=()=>{const result=saveDexDeviceSnapshot(storage,dexSnapshot);dexSaveMessage=result.ok?'Đã lưu DEX trên thiết bị này.':result.message;paintSaveStatus();};
+  function paintSaveStatus(){gexSaveButton.disabled=!snapshot||gexSaveBusy;dexSaveButton.disabled=!dexSnapshot||dexSaveBusy;gexSaveStatus.textContent=gexSaveMessage;dexSaveStatus.textContent=dexSaveMessage;}
+  gexSaveButton.onclick=async()=>{if(gexSaveBusy)return;gexSaveBusy=true;gexSaveMessage='Đang lưu GEX…';paintSaveStatus();try{const result=await saveGexDeviceSnapshot(storage,snapshot);gexSaveMessage=result.ok?'Đã lưu GEX trên thiết bị này.':result.message;}catch{gexSaveMessage='Không lưu được GEX trên thiết bị này.';}finally{gexSaveBusy=false;paintSaveStatus();}};
+  dexSaveButton.onclick=async()=>{if(dexSaveBusy)return;dexSaveBusy=true;dexSaveMessage='Đang lưu DEX…';paintSaveStatus();try{const result=await saveDexDeviceSnapshot(storage,dexSnapshot);dexSaveMessage=result.ok?'Đã lưu DEX trên thiết bị này.':result.message;}catch{dexSaveMessage='Không lưu được DEX trên thiết bị này.';}finally{dexSaveBusy=false;paintSaveStatus();}};
   function paint(note){field.querySelector('#gex-tradytics-legend').textContent='GEX '+gexGroupLabel(group)+' · Tradytics';paintUpdated();paintPlan();paintCollection();paintDex();paintSaveStatus();if(note!==undefined)message=note;status.textContent=(snapshot?tradyticsStatus(displaySnapshot()):'Đang chờ snapshot Tradytics '+gexGroupLabel(group)+'.')+' · '+sourceLabel+(message?' · '+message:'');}
   async function refresh(force=false,shared=false){
     const dexCheck=refreshDex(force,shared);
@@ -161,6 +161,14 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   for(const event of ['pageshow','focus','online'])globalThis.addEventListener?.(event,resumeExposure);
   const autoTimer=setInterval(()=>{void checkExposure();},15000);autoTimer?.unref?.();
   paint();void refresh();
+  // Prefer the explicit device snapshot (IndexedDB) over the legacy cache in
+  // localStorage; IndexedDB is not constrained by localStorage's small quota.
+  void Promise.all([loadGexDeviceSnapshot(storage),loadDexDeviceSnapshot(storage)]).then(([savedGex,savedDex])=>{
+    let restored=false;
+    if(savedGex){snapshots.set('5dte',savedGex);if(group==='5dte')snapshot=savedGex;sourceLabel='Bản lưu trên thiết bị';gexSaveMessage='';restored=true;}
+    if(savedDex){dexSnapshot=savedDex;dexSaveMessage='';restored=true;}
+    if(restored){paint();onDisplayChange();}
+  });
   return {selection:()=>({enabled:true,group,snapshot:displaySnapshot(),dex:group==='5dte'?dexSnapshot:null,rangePct,planStatus:planStatus()}),update:({refresh:check=true}={})=>{paint();if(check){void refresh();}}};
 }
 
