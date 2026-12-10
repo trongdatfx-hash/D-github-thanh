@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-09T00:02:28.702Z",
+  "updatedAt": "2026-12-10T01:27:50.257Z",
   "events": [
     {
       "title": "ANZ Job Advertisements m/m",
@@ -590,7 +590,7 @@
       "timestamp": 1796828400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "3.65B",
+      "forecast": "3.65M",
       "previous": "3.75M"
     },
     {
