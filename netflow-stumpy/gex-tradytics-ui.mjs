@@ -191,8 +191,8 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   for(const event of ['pageshow','focus','online'])globalThis.addEventListener?.(event,resumeExposure);
   const autoTimer=setInterval(()=>{void checkExposure();},15000);autoTimer?.unref?.();
   paint();void refresh();
-  // Prefer the explicit device snapshot (IndexedDB) over the legacy cache in
-  // localStorage; IndexedDB is not constrained by localStorage's small quota.
+  // Restore device snapshots only when they are at least as current as the
+  // published snapshot; IndexedDB is not constrained by localStorage's quota.
   void Promise.all([loadGexDeviceSnapshot(storage),loadDexDeviceSnapshot(storage)]).then(([savedGex,savedDex])=>{
     let restored=false;
     if(savedGex&&shouldReplaceTradytics(snapshots.get('5dte'),savedGex)){snapshots.set('5dte',savedGex);if(group==='5dte')snapshot=savedGex;sourceLabel='Bản lưu trên thiết bị';gexSaveMessage='';restored=true;}
