@@ -33,7 +33,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     dexBusy=true;nextDexCheck=Date.now()+60000;
     try{
       const next=await calibrateDexSnapshot(await fetchDexSnapshot());
-      if(shared||!dexSnapshot){
+      if(shared||!dexSnapshot||Date.parse(next.snapshotAt)>Date.parse(dexSnapshot.snapshotAt)){
         dexSnapshot=next;dexSaveMessage='';
       }
       dexMessage='';onDisplayChange();
@@ -104,7 +104,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
       const current=snapshots.get(requested);
       // Once published, use the same calibration on every device, including
       // a PC that already obtained this source timestamp directly.
-      if(shared||!current){
+      if(shared||!current||shouldReplaceTradytics(current,next)){
         snapshots.set(requested,{...next,viewerOrigin:'shared'});sourceLabel='Bản chung GitHub · '+next.revision;gexSaveMessage='';
       }
       if(group===requested){snapshot=snapshots.get(requested)??null;paint(shared?'Đã nạp bản chung; các thiết bị dùng cùng snapshot.':'');onDisplayChange();}
@@ -195,8 +195,8 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
   // localStorage; IndexedDB is not constrained by localStorage's small quota.
   void Promise.all([loadGexDeviceSnapshot(storage),loadDexDeviceSnapshot(storage)]).then(([savedGex,savedDex])=>{
     let restored=false;
-    if(savedGex){snapshots.set('5dte',savedGex);if(group==='5dte')snapshot=savedGex;sourceLabel='Bản lưu trên thiết bị';gexSaveMessage='';restored=true;}
-    if(savedDex){dexSnapshot=savedDex;dexSaveMessage='';restored=true;}
+    if(savedGex&&shouldReplaceTradytics(snapshots.get('5dte'),savedGex)){snapshots.set('5dte',savedGex);if(group==='5dte')snapshot=savedGex;sourceLabel='Bản lưu trên thiết bị';gexSaveMessage='';restored=true;}
+    if(savedDex&&(!dexSnapshot||Date.parse(savedDex.snapshotAt)>Date.parse(dexSnapshot.snapshotAt))){dexSnapshot=savedDex;dexSaveMessage='';restored=true;}
     if(restored){paint();onDisplayChange();}
   });
   return {selection:()=>({enabled:true,group,snapshot:displaySnapshot(),dex:group==='5dte'?dexSnapshot:null,rangePct,planStatus:planStatus()}),update:({refresh:check=true}={})=>{paint();if(check){void refresh();}}};
