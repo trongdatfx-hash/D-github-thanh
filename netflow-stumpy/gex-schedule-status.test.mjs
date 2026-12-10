@@ -62,7 +62,7 @@ test('Chart source retires the vertical manual marker and exposes schedule text 
  assert.match(chart,/plan\.short/);assert.match(ui,/id="gex-plan-status"/);
 });
 
-test('Missing multiple fifteen-minute slots cannot keep resetting the late-check grace',()=>{
+test('Missing multiple five-minute slots cannot keep resetting the late-check grace',()=>{
  const now=at('2026-12-02T15:12:00Z');
  const collection={version:1,lastScheduled:{mode:'schedule',slot:'rth-open',slotKey:'2026-12-02/rth-open',finishedAt:'2026-12-02T14:32:00Z',groups:{'5dte':{outcome:'updated',sourceAt:'2026-12-02T14:31:00Z'}}}};
  assert.equal(gexScheduleState({now,collection,snapshot:{snapshotAt:'2026-12-02T14:31:00Z'}}).state,'overdue');
