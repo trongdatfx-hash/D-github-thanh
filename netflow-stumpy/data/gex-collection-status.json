@@ -1,41 +1,41 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10T15:31:45.182Z",
+  "updatedAt": "2026-12-10T16:03:10.366Z",
   "lastAttempt": {
-    "startedAt": "2026-12-10T15:31:44.222Z",
-    "finishedAt": "2026-12-10T15:31:45.182Z",
+    "startedAt": "2026-12-10T16:03:09.182Z",
+    "finishedAt": "2026-12-10T16:03:10.366Z",
     "mode": "schedule",
-    "slot": "opening-range",
+    "slot": "rth-1100",
     "outcome": "updated",
     "groups": {
       "5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-10T15:31:44.434Z",
-        "sourceAt": "2026-12-10T15:30:22.000Z",
+        "checkedAt": "2026-12-10T16:03:09.439Z",
+        "sourceAt": "2026-12-10T16:00:22.000Z",
         "sourceDate": "2026-12-10"
       },
       "dex5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-10T15:31:45.179Z",
-        "sourceAt": "2026-12-10T15:30:22.000Z",
+        "checkedAt": "2026-12-10T16:03:10.363Z",
+        "sourceAt": "2026-12-10T16:00:22.000Z",
         "sourceDate": "2026-12-10"
       }
     },
-    "slotKey": "2026-12-10/opening-range",
+    "slotKey": "2026-12-10/rth-1100",
     "apiUsage": {
       "day": "2026-12-10",
-      "requests": 4,
-      "answered": 4,
+      "requests": 6,
+      "answered": 6,
       "failed": 0,
       "since": "2026-12-10T15:20:27.728Z",
       "provider": {
         "day": "2026-12-10",
         "limit": 50,
-        "remaining": 16,
-        "used": 34,
-        "observedAt": "2026-12-10T15:31:44.222Z"
+        "remaining": 8,
+        "used": 42,
+        "observedAt": "2026-12-10T16:03:09.182Z"
       }
     }
   },
@@ -63,55 +63,55 @@
     }
   },
   "lastScheduled": {
-    "startedAt": "2026-12-10T15:31:44.222Z",
-    "finishedAt": "2026-12-10T15:31:45.182Z",
+    "startedAt": "2026-12-10T16:03:09.182Z",
+    "finishedAt": "2026-12-10T16:03:10.366Z",
     "mode": "schedule",
-    "slot": "opening-range",
+    "slot": "rth-1100",
     "outcome": "updated",
     "groups": {
       "5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-10T15:31:44.434Z",
-        "sourceAt": "2026-12-10T15:30:22.000Z",
+        "checkedAt": "2026-12-10T16:03:09.439Z",
+        "sourceAt": "2026-12-10T16:00:22.000Z",
         "sourceDate": "2026-12-10"
       },
       "dex5dte": {
         "outcome": "updated",
         "apiCalled": true,
-        "checkedAt": "2026-12-10T15:31:45.179Z",
-        "sourceAt": "2026-12-10T15:30:22.000Z",
+        "checkedAt": "2026-12-10T16:03:10.363Z",
+        "sourceAt": "2026-12-10T16:00:22.000Z",
         "sourceDate": "2026-12-10"
       }
     },
-    "slotKey": "2026-12-10/opening-range",
+    "slotKey": "2026-12-10/rth-1100",
     "apiUsage": {
       "day": "2026-12-10",
-      "requests": 4,
-      "answered": 4,
+      "requests": 6,
+      "answered": 6,
       "failed": 0,
       "since": "2026-12-10T15:20:27.728Z",
       "provider": {
         "day": "2026-12-10",
         "limit": 50,
-        "remaining": 16,
-        "used": 34,
-        "observedAt": "2026-12-10T15:31:44.222Z"
+        "remaining": 8,
+        "used": 42,
+        "observedAt": "2026-12-10T16:03:09.182Z"
       }
     }
   },
   "apiUsage": {
     "day": "2026-12-10",
-    "requests": 4,
-    "answered": 4,
+    "requests": 6,
+    "answered": 6,
     "failed": 0,
     "since": "2026-12-10T15:20:27.728Z",
     "provider": {
       "day": "2026-12-10",
       "limit": 50,
-      "remaining": 16,
-      "used": 34,
-      "observedAt": "2026-12-10T15:31:44.222Z"
+      "remaining": 8,
+      "used": 42,
+      "observedAt": "2026-12-10T16:03:09.182Z"
     }
   }
 }
