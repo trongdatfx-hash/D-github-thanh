@@ -41,13 +41,15 @@ async function openDevice(saved){
   }catch(error){for(const n of names){if(original[n])Object.defineProperty(globalThis,n,original[n]);else delete globalThis[n];}throw error;}
 }
 
-test('Desktop and phone restore separate local GEX/DEX snapshots and save each only on its own button',async()=>{
+test('Desktop and phone display newer published GEX/DEX while device saves remain explicit',async()=>{
   const desktop=new Map([[gexCacheKey('5dte'),encodeGex(desktopGex)],[DEX_CACHE_KEY,JSON.stringify(desktopDex)]]);
   const phone=new Map();
   const pc=await openDevice(desktop);
   try{
-    assert.equal(pc.layer.selection().snapshot.mapping.target,739);
-    assert.equal(pc.layer.selection().dex.mapping.target,739);
+    assert.equal(pc.layer.selection().snapshot.mapping.target,740);
+    assert.equal(pc.layer.selection().dex.mapping.target,740);
+    assert.equal(JSON.parse(desktop.get(gexCacheKey('5dte'))).mapping.target,739);
+    assert.equal(JSON.parse(desktop.get(DEX_CACHE_KEY)).mapping.target,739);
     assert.equal(pc.nodes.get('gex-device-save').disabled,false);
     assert.equal(pc.nodes.get('dex-device-save').disabled,false);
     assert.match(pc.markup.join(''),/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
@@ -68,12 +70,12 @@ test('Desktop and phone restore separate local GEX/DEX snapshots and save each o
     await mobile.nodes.get('gex-device-save').onclick();await mobile.nodes.get('dex-device-save').onclick();
     assert.equal(JSON.parse(phone.get(gexCacheKey('5dte'))).mapping.target,740);
     assert.equal(JSON.parse(phone.get(DEX_CACHE_KEY)).mapping.target,740);
-    assert.equal(JSON.parse(desktop.get(gexCacheKey('5dte'))).mapping.target,739);
-    assert.equal(JSON.parse(desktop.get(DEX_CACHE_KEY)).mapping.target,739);
+    assert.equal(JSON.parse(desktop.get(gexCacheKey('5dte'))).mapping.target,740);
+    assert.equal(JSON.parse(desktop.get(DEX_CACHE_KEY)).mapping.target,740);
   }finally{mobile.restore();}
 
   const reloadedPc=await openDevice(desktop);
-  try{assert.equal(reloadedPc.layer.selection().snapshot.mapping.target,739);assert.equal(reloadedPc.layer.selection().dex.mapping.target,739);}
+  try{assert.equal(reloadedPc.layer.selection().snapshot.mapping.target,740);assert.equal(reloadedPc.layer.selection().dex.mapping.target,740);}
   finally{reloadedPc.restore();}
 });
 
