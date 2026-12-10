@@ -13,14 +13,21 @@ on:
     paths:
       - '.github/workflows/tradytics-gex.yml'
       - 'scripts/collect-tradytics-gex.mjs'
+      - 'scripts/gex-update-schedule.mjs'
+      - 'scripts/gex-update-schedule.test.mjs'
+      - 'scripts/collect-tradytics-gex.test.mjs'
       - 'netflow-stumpy/gex-*.mjs'
       - 'netflow-stumpy/dex-*.mjs'
       - 'netflow-stumpy/gex-*.test.mjs'
       - 'netflow-stumpy/dex-*.test.mjs'
   schedule:
-    # Check the latest due ET session; persisted keys avoid duplicate API requests.
-    # Off-the-hour minutes reduce exposure to the busiest GitHub queue.
-    - cron: '2-59/5 * * * *'
+    # New York market slots only; each run is offset from the hour and quota-budgeted.
+    - cron: '32,47 9 * * 1-5'
+      timezone: 'America/New_York'
+    - cron: '2,17,32 10 * * 1-5'
+      timezone: 'America/New_York'
+    - cron: '2 11-15 * * 1-5'
+      timezone: 'America/New_York'
 permissions:
   contents: write
 concurrency:
@@ -43,13 +50,14 @@ jobs:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
         run: node scripts/publish-tradytics-client-key.mjs
       - name: Verify converter
+        if: github.event_name != 'schedule'
         run: node --test netflow-stumpy/tests/trimmed-chart.test.mjs netflow-stumpy/gex-mobile-resume.test.mjs netflow-stumpy/gex-device-sync.test.mjs netflow-stumpy/dex-potential.test.mjs netflow-stumpy/gex-auto-refresh.test.mjs netflow-stumpy/gex-api-usage.test.mjs netflow-stumpy/gex-schedule-status.test.mjs netflow-stumpy/gex-direct-refresh.test.mjs netflow-stumpy/gex-manual-ui.test.mjs netflow-stumpy/gex-tradytics.test.mjs netflow-stumpy/gex-potential.test.mjs netflow-stumpy/gex-ui.test.mjs scripts/gex-update-schedule.test.mjs scripts/collect-tradytics-gex.test.mjs netflow-stumpy/gex-collection-status.test.mjs netflow-stumpy/gex-market-signals.test.mjs netflow-stumpy/gex-dynamic.test.mjs netflow-stumpy/dex-tradytics.test.mjs
       - name: Fetch GEX and DEX 5DTE
         id: collect
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
           GEX_TRIGGER: ${{ inputs.reason }}
-          GEX_SCHEDULE: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || inputs.reason == 'scheduled-check') && '2-59/5 * * * *' || '' }}
+          GEX_SCHEDULE: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || inputs.reason == 'scheduled-check') && 'active-market-check' || '' }}
         run: node scripts/collect-tradytics-gex.mjs
       - name: Publish snapshot only
         if: success() || steps.collect.outcome == 'failure'
