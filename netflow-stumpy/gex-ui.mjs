@@ -125,8 +125,8 @@ export function mountGex({chart,price,context}){
   panelToggle.addEventListener('change',()=>{toggle.checked=panelToggle.checked;update({refresh:false});try{saveSetup();}catch{}});
   lineToggle.addEventListener('change',()=>{update({refresh:false});void refreshDots();try{saveSetup();}catch{}});
   dotsToggle.addEventListener('change',()=>{update({refresh:false});void refreshDots();try{saveSetup();}catch{}});
-  const publishZoneToggle=(zone,enabled)=>window.dispatchEvent(new CustomEvent('netflow:gex-zone-visibility',{detail:{zone,enabled}}));
-  window.addEventListener('netflow:gex-zone-visibility',event=>{
+  const publishZoneToggle=(zone,enabled)=>{if(typeof CustomEvent==='function')globalThis.dispatchEvent?.(new CustomEvent('netflow:gex-zone-visibility',{detail:{zone,enabled}}));};
+  globalThis.addEventListener?.('netflow:gex-zone-visibility',event=>{
     if(event.detail?.zone==='rth')rthZonesToggle.checked=Boolean(event.detail.enabled);
     if(event.detail?.zone==='sr')srZonesToggle.checked=Boolean(event.detail.enabled);
     if(!['rth','sr'].includes(event.detail?.zone))return;
