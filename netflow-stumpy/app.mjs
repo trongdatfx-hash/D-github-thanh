@@ -5,14 +5,14 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261129-bo
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui.mjs?v=20261212-gex-dex-zones1';
+import {mountGex} from './gex-ui.mjs?v=20261212-ob-gex-toggle1';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261125-cluster-live1';
 let compositeClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261125-cluster-live1';
 let oiBottomLayer;
 import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios} from './chart-setup-state.mjs?v=20261129-pane-setup2';
-import {mountOrderBook} from './orderbook-ui.mjs?v=20261205-trim1';
+import {mountOrderBook} from './orderbook-ui.mjs?v=20261212-ob-gex-toggle1';
 import {mountTpo} from './tpo-ui.mjs?v=20261123-tpo-trades4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261123-tpo-trades4';
 import {mountStopBreaks} from './sl-breaks-ui.mjs?v=20261130-sl-gex1';
