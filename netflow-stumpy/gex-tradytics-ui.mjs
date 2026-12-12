@@ -154,11 +154,14 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
     try{
       const groups=await fetchDirectTradytics({currentGex:snapshot,currentDex:dexSnapshot,onApiResponse:response=>{browserUsage=recordApiResponse(browserUsage,response);try{storage.setItem(GEX_API_USAGE_KEY,JSON.stringify(browserUsage));}catch{}paintCollection();}});
       const gex=groups['5dte'],dex=groups.dex5dte;
+      const savedNow=[];
       if(gex.outcome==='updated'&&(!snapshot?.mapping||shouldReplaceTradytics(snapshot,gex.snapshot))){
-        snapshot={...gex.snapshot,viewerOrigin:'direct'};sourceLabel='Bản trực tiếp trên thiết bị · chưa đồng bộ GitHub';snapshots.set('5dte',snapshot);gexSaveMessage='';
+        snapshot={...gex.snapshot,viewerOrigin:'direct'};sourceLabel='Bản trực tiếp trên thiết bị · chưa đồng bộ GitHub';snapshots.set('5dte',snapshot);
+        const saved=await saveGexDeviceSnapshot(storage,snapshot);gexSaveMessage=saved.ok?'Đã lưu GEX trên thiết bị này.':saved.message;savedNow.push(saved.ok?'Đã lưu GEX trên thiết bị':saved.message);
       }
       if(dex.outcome==='updated'&&(!dexSnapshot?.mapping||Date.parse(dex.snapshot.snapshotAt)>Date.parse(dexSnapshot.snapshotAt))){
-        dexSnapshot=dex.snapshot;dexSaveMessage='';
+        dexSnapshot=dex.snapshot;
+        const saved=await saveDexDeviceSnapshot(storage,dexSnapshot);dexSaveMessage=saved.ok?'Đã lưu DEX trên thiết bị này.':saved.message;savedNow.push(saved.ok?'Đã lưu DEX trên thiết bị':saved.message);
       }
       const finishedAt=new Date().toISOString();
       const receiptGroups=Object.fromEntries(Object.entries(groups).map(([name,{snapshot:ignored,...result}])=>[name,{...result,apiCalled:true,checkedAt:finishedAt}]));
@@ -168,7 +171,7 @@ export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,
       collection=validateCollectionStatus({version:1,...(collection??{}),updatedAt:finishedAt,lastAttempt:receipt,lastManual:receipt});
       try{storage.setItem(GEX_COLLECTION_CACHE_KEY,JSON.stringify(collection));}catch{}
       const label=(name,result)=>name+': '+({updated:'đã cập nhật',unchanged:'nguồn chưa có bản mới',error:result.error??'lỗi lấy dữ liệu'}[result.outcome]??result.outcome)+(result.sourceAt?' · nguồn '+updatedFormat.format(new Date(result.sourceAt))+' (VN)':'');
-      directStatus.textContent=[label('GEX',gex),label('DEX',dex)].join('\n');
+      directStatus.textContent=[label('GEX',gex),label('DEX',dex),...savedNow].join('\n');
       onChange();paint('');
     }catch(error){
       directStatus.textContent=error?.message?.startsWith('Chưa tải được cấu hình')?error.message:'Chưa gọi được API Tradytics; giữ dữ liệu đã có.';
