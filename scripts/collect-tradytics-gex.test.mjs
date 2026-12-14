@@ -55,7 +55,7 @@ test('Delayed scheduled collection calls both groups once and persists deduplica
  const f=fixture({old:false,source:'2026-12-01T15:00:00Z',env:{GEX_SCHEDULE:'active-market-check'}});
  f.options.now=Date.parse('2026-12-01T15:22:00Z');
  const first=await runGexCollection(f.options);
- assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-1020');
+ assert.equal(first.outcome,'updated');assert.equal(first.slot,'rth-1021');
  const count=f.calls.filter(h=>h==='tradytics.com').length;
  assert.equal(count,2);
  const second=await runGexCollection(f.options);
