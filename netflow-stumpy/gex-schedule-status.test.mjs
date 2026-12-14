@@ -31,8 +31,8 @@ test('Missing latest slot allows ten minutes then marks overdue, while late comp
  const missing=data({slotKey:'2026-12-02/rth-1056'});
  assert.equal(gexScheduleState(missing).state,'pending');
  assert.equal(gexScheduleState({...missing,now:at('2026-12-02T16:17:00Z')}).state,'overdue');
- const late=data({finishedAt:'2026-12-02T16:17:00Z',sourceAt:'2026-12-02T16:16:20Z'});
- assert.equal(gexScheduleState({...late,now:at('2026-12-02T16:18:00Z')}).state,'late');
+ const late=data({slotKey:'2026-12-02/rth-1126',finishedAt:'2026-12-02T16:37:00Z',sourceAt:'2026-12-02T16:36:20Z'});
+ assert.equal(gexScheduleState({...late,now:at('2026-12-02T16:38:00Z')}).state,'late');
 });
 test('A fresh manual call can meet the data requirement without claiming the schedule ran',()=>{
  const args=data({outcome:'error'});
