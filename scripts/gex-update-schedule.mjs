@@ -1,10 +1,10 @@
 import {isUsMarketTradingDay} from '../netflow-stumpy/market-calendar.mjs';
 import {closeMinute} from '../netflow-stumpy/rth-structure.mjs';
-// Thirteen five-minute opening slots and ten half-hour slots: 46 exposure requests/day.
+// 12 five-minute, 6 ten-minute, then 3 twenty-minute slots: 42 exposure requests/day.
 export const GEX_SCHEDULE_MARKER='active-market-check';
-export const GEX_SCHEDULE_CRONS=['2-59/5 9 * * 1-5','2-32/5 10 * * 1-5','2,32 11-15 * * 1-5'];
-const session=minute=>{const hhmm=String(Math.floor(minute/60)).padStart(2,'0')+String(minute%60).padStart(2,'0');return {id:minute===570?'rth-open':minute===630?'opening-range':'rth-'+hhmm,minute,label:'RTH '+hhmm.slice(0,2)+':'+hhmm.slice(2)+' ET'};};
-export const GEX_SESSIONS=[...Array.from({length:13},(_,i)=>session(570+i*5)),...Array.from({length:10},(_,i)=>session(660+i*30))];
+export const GEX_SCHEDULE_CRONS=['2-57/5 9-11 * * 1-5','7,27 12 * * 1-5'];
+const session=minute=>{const hhmm=String(Math.floor(minute/60)).padStart(2,'0')+String(minute%60).padStart(2,'0');return {id:minute===571?'rth-open-plus-1':'rth-'+hhmm,minute,label:'RTH '+hhmm.slice(0,2)+':'+hhmm.slice(2)+' ET'};};
+export const GEX_SESSIONS=[...Array.from({length:12},(_,i)=>session(571+i*5)),...Array.from({length:6},(_,i)=>session(636+i*10)),...Array.from({length:3},(_,i)=>session(706+i*20))];
 export function newYorkTime(time){
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(time)).map(p=>[p.type,p.value]));
   return {day:`${parts.year}-${parts.month}-${parts.day}`,minute:Number(parts.hour)*60+Number(parts.minute)};
