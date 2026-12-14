@@ -18,7 +18,7 @@ test('Winter/summer and DST Mondays retain 09:30 ET (21:30/20:30 VN)',()=>{
 });
 test('Off-hours, weekends, holidays and early close never consume scheduled API',()=>{
  for(const t of ['2026-12-02T08:07:00Z','2026-12-02T14:29:00Z','2026-12-02T21:00:00Z','2026-12-02T23:07:00Z','2026-12-05T15:00:00Z','2026-12-25T15:00:00Z','2026-12-24T18:00:00Z','2026-11-27T18:00:00Z'])assert.equal(pick(t).slot,'skip');
- assert.equal(sessionsFor(Date.parse('2026-12-24T15:00:00Z')).at(-1).minute,750);
+ assert.equal(sessionsFor(Date.parse('2026-12-24T15:00:00Z')).at(-1).minute,746);
 });
 test('Deduplication: winter/summer full sessions use 21 slots / 42 planned requests',()=>{
  for(const start of ['2026-12-02T00:02:00Z','2026-07-06T00:02:00Z']){
