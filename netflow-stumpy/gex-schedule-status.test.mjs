@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {expectedGexSlot,gexScheduleState} from './gex-schedule-status.mjs';
-const at=s=>Date.parse(s),now=at('2026-12-02T16:03:00Z');
-function data({outcome='updated',sourceAt='2026-12-02T16:00:20Z',finishedAt='2026-12-02T16:02:00Z',slotKey='2026-12-02/rth-1100'}={}){
- return {collection:{version:1,lastScheduled:{mode:'schedule',slot:'rth-1100',slotKey,finishedAt,groups:{'5dte':{outcome,sourceAt}}}},snapshot:{snapshotAt:sourceAt},now};
+const at=s=>Date.parse(s),now=at('2026-12-02T16:09:00Z');
+function data({outcome='updated',sourceAt='2026-12-02T16:06:20Z',finishedAt='2026-12-02T16:08:00Z',slotKey='2026-12-02/rth-1106'}={}){
+ return {collection:{version:1,lastScheduled:{mode:'schedule',slot:'rth-1106',slotKey,finishedAt,groups:{'5dte':{outcome,sourceAt}}}},snapshot:{snapshotAt:sourceAt},now};
 }
 test('Expected plan matches winter/summer RTH and skips off-hours/holidays',()=>{
- assert.equal(expectedGexSlot(now).slotKey,'2026-12-02/rth-1100');
- assert.equal(expectedGexSlot(now).dueAt,at('2026-12-02T16:00:00Z'));
- assert.equal(expectedGexSlot(at('2026-07-06T14:03:00Z')).dueAt,at('2026-07-06T14:00:00Z'));
+ assert.equal(expectedGexSlot(now).slotKey,'2026-12-02/rth-1106');
+ assert.equal(expectedGexSlot(now).dueAt,at('2026-12-02T16:06:00Z'));
+ assert.equal(expectedGexSlot(at('2026-07-06T14:03:00Z')).dueAt,at('2026-07-06T14:01:00Z'));
  assert.equal(expectedGexSlot(at('2026-12-02T01:00:00Z')),null);
  assert.equal(expectedGexSlot(at('2026-12-02T14:29:00Z')),null);
  assert.equal(expectedGexSlot(at('2026-12-25T16:00:00Z')),null);
@@ -28,16 +28,16 @@ test('Unchanged is a successful check, never a fresh update; errors and waiting 
  assert.match(gexScheduleState(data({outcome:'unchanged'})).text,/chưa có bản mới/);
 });
 test('Missing latest slot allows ten minutes then marks overdue, while late completed updates stay marked late',()=>{
- const missing=data({slotKey:'2026-12-02/opening-range'});
+ const missing=data({slotKey:'2026-12-02/rth-1056'});
  assert.equal(gexScheduleState(missing).state,'pending');
- assert.equal(gexScheduleState({...missing,now:at('2026-12-02T16:11:00Z')}).state,'overdue');
- const late=data({finishedAt:'2026-12-02T16:12:00Z',sourceAt:'2026-12-02T16:10:20Z'});
- assert.equal(gexScheduleState({...late,now:at('2026-12-02T16:13:00Z')}).state,'late');
+ assert.equal(gexScheduleState({...missing,now:at('2026-12-02T16:17:00Z')}).state,'overdue');
+ const late=data({finishedAt:'2026-12-02T16:17:00Z',sourceAt:'2026-12-02T16:16:20Z'});
+ assert.equal(gexScheduleState({...late,now:at('2026-12-02T16:18:00Z')}).state,'late');
 });
 test('A fresh manual call can meet the data requirement without claiming the schedule ran',()=>{
  const args=data({outcome:'error'});
- args.collection.lastManual={mode:'manual',finishedAt:'2026-12-02T16:02:30Z',groups:{'5dte':{outcome:'updated',sourceAt:'2026-12-02T16:01:00Z'}}};
- args.snapshot.snapshotAt='2026-12-02T16:01:00Z';
+ args.collection.lastManual={mode:'manual',finishedAt:'2026-12-02T16:08:30Z',groups:{'5dte':{outcome:'updated',sourceAt:'2026-12-02T16:07:00Z'}}};
+ args.snapshot.snapshotAt='2026-12-02T16:07:00Z';
  assert.equal(gexScheduleState(args).state,'manual');
  delete args.collection.lastScheduled;assert.equal(gexScheduleState(args).state,'manual');
  args.collection.lastManual.groups['5dte'].sourceAt='2026-12-02T14:00:00Z';assert.notEqual(gexScheduleState(args).state,'manual');
@@ -63,7 +63,7 @@ test('Chart source retires the vertical manual marker and exposes schedule text 
 });
 
 test('Missing multiple five-minute slots cannot keep resetting the late-check grace',()=>{
- const now=at('2026-12-02T15:12:00Z');
+ const now=at('2026-12-02T15:17:00Z');
  const collection={version:1,lastScheduled:{mode:'schedule',slot:'rth-open',slotKey:'2026-12-02/rth-open',finishedAt:'2026-12-02T14:32:00Z',groups:{'5dte':{outcome:'updated',sourceAt:'2026-12-02T14:31:00Z'}}}};
  assert.equal(gexScheduleState({now,collection,snapshot:{snapshotAt:'2026-12-02T14:31:00Z'}}).state,'overdue');
 });
