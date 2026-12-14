@@ -53,9 +53,9 @@ export function mountGex({chart,price,context}){
   }catch{}
   let autoLayer=null;
   function dynamic(state,snapshot){
-    if(!dotsToggle.checked||!lineToggle.checked||state.live===false||!isGexRth(state.now??Date.now()))return null;
+    if(!dotsToggle.checked||!lineToggle.checked||state.symbol!=='SPYUSDT')return null;
     const time=state.now??Date.now(),bar=state.bars?.at(-1);
-    if(!bar||!Number.isFinite(state.step)||bar.t>time||time-bar.t>state.step+30000)return null;
+    if(!bar||!Number.isFinite(bar.c)||!Number.isFinite(state.step))return null;
     if(snapshot?.revision!==lastRevision){previousStrike=null;lastRevision=snapshot?.revision;}
     const marks=gexDynamicMarks({profile:snapshot?.profile,mapping:snapshot?.mapping,price:bar.c,m5:m5Rows.map(r=>({time:Number(r[6])+1,c:Number(r[4])})),now:time,snapshotAt:snapshot?.snapshotAt,spyV:state.spyV,takerNf:state.takerNf,signalAt:state.signalAt,previousStrike});
     previousStrike=marks.target?.strike??null;dotStatus.textContent=marks.reason;return marks;
@@ -105,7 +105,7 @@ export function mountGex({chart,price,context}){
     dotsToggle.disabled=!lineToggle.checked;
     if(!lineToggle.checked)dotStatus.textContent='Bật line thế năng để xem chấm động';
     else if(!dotsToggle.checked)dotStatus.textContent='Chấm động đang tắt';
-    else if(!isGexRth(context().now??Date.now()))dotStatus.textContent='Chấm động theo dõi trong RTH';
+    
     if(refresh)void refreshDots();panelToggle.checked=toggle.checked;
     const plan=autoLayer?.selection().planStatus,summary=settings.querySelector('summary');
     summary.textContent='GEX '+(autoLayer?.selection().group==='eow'?'EOW':'5DTE')+' · '+(toggle.checked?'BẬT':'TẮT')+(plan?' · '+plan.short:'');
