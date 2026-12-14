@@ -18,16 +18,17 @@ test('Only one nearby positive GEX well becomes solid after three approaching M5
   const m=gexDynamicMarks({...args(),...extra});assert.equal(m.target.confirmed,false);assert.ok(m.target.alpha<1);
  }
 });
-test('Diverging, gapped, stale or unfinished M5 data cannot confirm a target',()=>{
+test('Diverging, gapped, stale or unfinished M5 data keep the reference dot but cannot confirm it',()=>{
  const m5=cs=>cs.map((c,i)=>({c,time:now-(2-i)*300000}));
  assert.equal(gexDynamicMarks({...args(),m5:m5([100.8,101.3,101.2])}).target.confirmed,false);
  for(const bars of [[],m5([100.8,101,101.2]).map(r=>({...r,time:r.time-600000})),m5([100.8,101,101.2]).map((r,i)=>({...r,time:r.time+(i===1?1:0)})),m5([100.8,101,101.2]).map(r=>({...r,time:r.time+1}))]){
-  assert.equal(gexDynamicMarks({...args(),m5:bars}).target,null);
+  const target=gexDynamicMarks({...args(),m5:bars}).target;assert.ok(target);assert.equal(target.confirmed,false);
  }
 });
-test('Negative GEX barriers and distant wells do not create target dots',()=>{
+test('No positive GEX trough means no target; distant troughs remain visible as references',()=>{
  assert.equal(gexDynamicMarks({...args(),profile:{potential:{points:points.map(p=>({...p,value:Math.abs(p.value)}))}}}).target,null);
- assert.equal(gexDynamicMarks({...args(),price:99,m5:[97,98,98.5].map((c,i)=>({c,time:now-(2-i)*300000}))}).target,null);
+ const distant=gexDynamicMarks({...args(),price:99,m5:[97,98,98.5].map((c,i)=>({c,time:now-(2-i)*300000}))}).target;
+ assert.ok(distant);assert.equal(distant.strike,100);
 });
 test('Two dots render at curve coordinates on mobile and desktop, and disappear with line disabled',()=>{
  for(const width of [320,900]){

@@ -15,7 +15,7 @@ export function sessionsFor(now){
 }
 export function scheduledCollection(now,previous={}){
   const local=newYorkTime(now);
-  if(!isUsMarketTradingDay(local.day)||local.minute<570||local.minute>=closeMinute(local.day))return {slot:'skip'};
+  if(!isUsMarketTradingDay(local.day)||local.minute<GEX_SESSIONS[0].minute||local.minute>=closeMinute(local.day))return {slot:'skip'};
   const session=sessionsFor(now).filter(s=>s.minute<=local.minute).at(-1);
   const slotKey=local.day+'/'+session.id;
   if(previous.lastScheduled?.slotKey===slotKey)return {slot:'skip',slotKey};
