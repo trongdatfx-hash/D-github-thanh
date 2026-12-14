@@ -108,7 +108,7 @@ let nfSmoothRows=[],nfSmoothMap=new Map();
 const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 
-const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','pivot-zones','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency'];
+const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','pivot-zones','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency'];
 let statsMap=new Map(),pivotZoneState={ready:false,reason:'history',support:null,resistance:null},pivotZoneKey='',inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
 let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null;
@@ -225,12 +225,14 @@ function setupChartActions(){
   const phaseLabel=$('phase-width')?.closest('label');if(phaseLabel){phaseLabel.hidden=true;const button=document.createElement('button');button.id='wlr-width-mode';button.type='button';button.className='display-mode-button';phaseLabel.insertAdjacentElement('afterend',button);}
   if(!$('wlr-soft-colors')){const input=document.createElement('input');input.id='wlr-soft-colors';input.type='checkbox';input.checked=true;input.hidden=true;const button=document.createElement('button');button.id='wlr-soft-color-mode';button.type='button';button.className='display-mode-button';button.append(input,document.createElement('span'));$('wlr-width-mode').insertAdjacentElement('afterend',button);}
   if(!$('candle-h1-box-color')){const input=document.createElement('input');input.id='candle-h1-box-color';input.type='checkbox';input.checked=true;input.hidden=true;const button=document.createElement('button');button.id='h1-box-candle-mode';button.type='button';button.className='display-mode-button';button.append(input,'Nến theo Hộp H1: TẮT');$('wlr-soft-color-mode').insertAdjacentElement('afterend',button);}
+  if(!$('wlr-band-colors')){const input=document.createElement('input');input.id='wlr-band-colors';input.type='checkbox';input.checked=true;input.hidden=true;const button=document.createElement('button');button.id='wlr-band-color-mode';button.type='button';button.className='display-mode-button';button.append(input,document.createElement('span'));$('h1-box-candle-mode').insertAdjacentElement('afterend',button);}
 
   const spySessionChange=$('spyusdt-session-change');if(spySessionChange)live.insertAdjacentElement('afterend',spySessionChange);
   const hint=document.querySelector('.hint');if(hint)hint.textContent='Tuổi H1 và trạng thái ΔOI hiển thị trên chart. Màu nến theo SPY V thân nến; nến đồng thuận OI dùng màu riêng.';
 }
 function syncDisplayModeButtons(){
   const soft=$('wlr-soft-color-mode');if(soft){const on=$('wlr-soft-colors').checked,h1=usesH1WlrStyle();soft.querySelector('span').textContent=`Màu WLR ${h1?'theo H1':'dốc + SPY V'}: ${on?'BẬT':'TẮT'}`;soft.setAttribute('aria-pressed',String(on));soft.title=h1?'SPY M15: hướng theo màu H1 đã khóa. Màu theo hộp điểm: điểm dương xanh, âm đỏ, 0 hoặc thiếu điểm xám. Lịch sử tô đúng hộp sau khi H1 đóng, không phải tín hiệu đã biết ở đầu hộp. Tạm 3/4 chỉ đổi phần đang chạy và theo màu hộp xem trước. Tắt để về màu C×V.':'Dốc WLR/σ và SPY V, Composite làm khóa mềm; tắt để về màu C×V. Chế độ điểm H1 áp dụng trên SPY M15.';}
+  const wlrBandButton=$('wlr-band-color-mode');if(wlrBandButton){const on=Boolean($('wlr-band-colors')?.checked);wlrBandButton.querySelector('span').textContent=`Màu biên WLR: ${on?'BẬT':'TẮT'}`;wlrBandButton.setAttribute('aria-pressed',String(on));wlrBandButton.title='Bật để tô hai biên WLR theo hướng dốc; tắt để dùng màu trung tính.';}
   const width=$('wlr-width-mode'),h1Candle=$('h1-box-candle-mode'),trendWidth=$('phase-width').checked,h1BoxColor=$('candle-h1-box-color')?.checked;
   if(width){const h1=usesH1WlrStyle(),soft=$('wlr-soft-colors').checked&&$('symbol').value==='SPYUSDT';width.textContent=`Độ dày WLR: ${h1?(trendWidth?'Điểm H1':'Cố định 3'):soft?(trendWidth?'Dốc/σ + khóa mềm':'Cố định 3'):(trendWidth?'Dốc·R² + V×C':'C×V')}`;width.title=h1?'SPY M15: 2 + |điểm H1| = 2–7 px. Màu lấy dấu điểm; thiếu dữ liệu giữ 2 px. Không thêm EWMA. Đoạn lịch sử căn đúng hộp tạo điểm sau khi H1 đóng. Điểm tạm 3/4 chỉ cho nến đang chạy, nhạt và tối đa 3 px. Tắt: cố định 3 px. Điểm mô tả đồng thuận, không phải xác suất.':soft?'Độ dày theo dốc/σ + khóa mềm, tối đa 8; tắt dùng nét cố định 3.':trendWidth?'Độ dày 2–10 theo dốc/R² và V×C.':'Độ dày theo đồng thuận Composite × SPY V';width.setAttribute('aria-pressed',String(trendWidth));}
   if(h1Candle){h1Candle.lastChild.textContent=`Dải H1/H4 và nến H1: ${h1BoxColor?'BẬT':'TẮT'}`;h1Candle.title='Hiện dải hộp và điểm H1 trên SPY M15, dải hộp và màu nến trên SPY H1. Bao gồm cuối tuần khi có dữ liệu. Xanh = UP, đỏ = DOWN, xám = WAIT. Lớp hộp được ưu tiên hơn màu tuổi trend và cụm Giá×SPY V.';h1Candle.setAttribute('aria-pressed',String(Boolean(h1BoxColor)));}
@@ -547,7 +549,8 @@ function scheduleAbaBandColors(){
   if(abaBandFrame)return;
   abaBandFrame=requestAnimationFrame(()=>{abaBandFrame=0;updateAbaBandColors();});
 }
-function wlrBandColor(field,slope,muted){
+function wlrBandColor(field,slope,muted,enabled=true){
+  if(!enabled)return 'rgba(145,165,189,.35)';
   if(field==='lower'&&slope>0)return muted?'rgba(8,232,169,.55)':'#08e8a9';
   if(field==='upper'&&slope<0)return muted?'rgba(255,65,99,.55)':'#ff4163';
   return 'rgba(145,165,189,.35)';
@@ -557,9 +560,9 @@ function updateAbaBandColors(){
  const bands=[...priceBandMap.values()],enabled=false;
  const mode=$('wlr-band-shape')?.value??'original',step=STEPS[$('interval').value];
  const shaped=shapeWlrBands(bands,{mode,step,now:cache?.serverTime??Date.now()+serverOffsetMs,atrByTime:priorBandAtr(rows[$('symbol').value]??[],step)});
- const context=[$('symbol').value,$('interval').value,enabled,$('wlr-soft-colors').checked,mode].join('|');
+ const wlrBandColors=$('wlr-band-colors')?.checked??true,context=[$('symbol').value,$('interval').value,enabled,$('wlr-soft-colors').checked,mode,wlrBandColors].join('|');
  for(const [name,field] of [['priceUpper','upper'],['priceLower','lower']]){
-   const color=r=>wlrBandColor(field,r.slope,false);
+   const color=r=>wlrBandColor(field,r.slope,false,wlrBandColors);
    setOptions(series[name],{visible:$('price-bands').checked,lineStyle:mode==='original'?L.LineStyle.Dashed:L.LineStyle.Solid});
    writeSeries(name,series[name],wlrBandPlotData(shaped.rows,field,{step,color}),context);
    setOptions(series[name+'Preview'],{visible:$('price-bands').checked&&mode!=='original'});
@@ -1085,6 +1088,7 @@ if(init()){
   for(const id of ['symbol','signal'])$(id).onchange=()=>{syncDisplayModeButtons();resetStudies();render(false);setLive();};
   for(const id of ['composite','alignment','price-bands','pivot-zones','markers'])$(id).onchange=toggle;
   $('wlr-soft-color-mode').onclick=()=>{const input=$('wlr-soft-colors');input.checked=!input.checked;syncDisplayModeButtons();render(false);};
+  $('wlr-band-color-mode').onclick=()=>{$('wlr-band-colors').checked=!$('wlr-band-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
   $('wlr-width-mode').onclick=()=>{$('phase-width').checked=!$('phase-width').checked;syncDisplayModeButtons();render(false);};
   $('h1-box-candle-mode').onclick=()=>{$('candle-h1-box-color').checked=!$('candle-h1-box-color').checked;syncDisplayModeButtons();render(false);};
   $('fit').onclick=()=>fitChart();$('chart-fit').onclick=()=>fitChart();$('chart-fit-half').onclick=()=>fitChart(FIT_HALF_WINDOW_MS);$('chart-save').onclick=saveChartSetup;$('fullscreen').onclick=toggleFullChart;
