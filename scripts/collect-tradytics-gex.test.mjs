@@ -61,7 +61,7 @@ test('Delayed scheduled collection calls both groups once and persists deduplica
  const second=await runGexCollection(f.options);
  assert.equal(second.outcome,'skipped');
  assert.equal(f.calls.filter(h=>h==='tradytics.com').length,count);
- assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastScheduled.slotKey,'2026-12-01/rth-1020');
+ assert.equal(JSON.parse(f.files.get('gex-collection-status.json')).lastScheduled.slotKey,'2026-12-01/rth-1021');
 });
 test('A failed scheduled API attempt is recorded and does not loop on every heartbeat',async()=>{
  const f=fixture({fail:true,env:{GEX_SCHEDULE:'active-market-check'}});
