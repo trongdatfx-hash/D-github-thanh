@@ -15,31 +15,34 @@ export function gexDynamicMarks({profile,mapping,price,m5=[],now,snapshotAt,spyV
  if(!current)return {current:null,target:null,reason:'Chờ giá live và line GEX'};
  const closed=m5.filter(r=>Number.isFinite(r.time)&&Number.isFinite(r.c)&&r.c>0&&r.time<=now&&isGexRth(r.time-1)).sort((a,b)=>a.time-b.time).slice(-3);
  const fresh=closed.length===3&&now-closed[2].time<=330000&&closed[1].time-closed[0].time===300000&&closed[2].time-closed[1].time===300000;
- if(!fresh)return {current,target:null,reason:'Chờ đủ 3 nến M5 đóng mới'};
- const move=Math.sign(closed[2].c-closed[0].c);
  const candidates=[];
+ const makeCandidate=p=>{
+  if(!p||p.value>=-.1)return null;
+  const targetPrice=p.strike*mapping.ratio+mapping.offset;
+  if(!Number.isFinite(targetPrice))return null;
+  const distance=Math.abs(targetPrice-price),direction=Math.sign(targetPrice-price);
+  const strength=Math.min(1,-p.value),score=strength/(1+distance/(price*.0025));
+  return {...p,price:targetPrice,strength,score,direction};
+ };
  for(let i=1;i<points.length-1;i++){
   const p=points[i];
-  if(p.value>=-.1||p.value>points[i-1].value||p.value>=points[i+1].value)continue;
-  const targetPrice=p.strike*mapping.ratio+mapping.offset,distance=Math.abs(targetPrice-price);
-  if(!Number.isFinite(targetPrice)||distance>price*.01)continue;
-  const direction=Math.sign(targetPrice-price);
-  if(move&&direction&&move!==direction)continue;
-  const strength=Math.min(1,-p.value),score=strength/(1+distance/(price*.0025));
-  candidates.push({...p,price:targetPrice,strength,score,direction});
+  if(p.value>points[i-1].value||p.value>=points[i+1].value)continue;
+  const candidate=makeCandidate(p);if(candidate)candidates.push(candidate);
  }
+ // Keep a visible reference dot even when the current curve has no local trough.
+ if(!candidates.length)for(const p of points){const candidate=makeCandidate(p);if(candidate)candidates.push(candidate);}
  candidates.sort((a,b)=>b.score-a.score||Math.abs(a.price-price)-Math.abs(b.price-price));
  let target=candidates[0];
  const prior=candidates.find(c=>c.strike===previousStrike);
  if(prior&&target&&prior.score>=target.score*.8)target=prior;
- if(!target)return {current,target:null,reason:'Chưa có vùng GEX dương phù hợp gần giá'};
- const distances=closed.map(r=>Math.abs(target.price-r.c));
- const approach=distances[0]>distances[1]&&distances[1]>distances[2]&&closed.every(r=>Math.sign(target.price-r.c)===target.direction);
+ if(!target)return {current,target:null,reason:'Line GEX chưa có vùng dương để đánh dấu'};
+ const distances=fresh?closed.map(r=>Math.abs(target.price-r.c)):[];
+ const approach=fresh&&distances[0]>distances[1]&&distances[1]>distances[2]&&closed.every(r=>Math.sign(target.price-r.c)===target.direction);
  const sourceTime=Date.parse(snapshotAt),sourceFresh=Number.isFinite(sourceTime)&&now>=sourceTime&&now-sourceTime<=3600000;
  const flowFresh=Number.isFinite(signalAt)&&now>=signalAt&&now-signalAt<=1200000;
  const confirmed=Boolean(approach&&target.direction&&sourceFresh&&flowFresh&&Number.isFinite(spyV)&&Number.isFinite(takerNf)&&Math.sign(spyV)===target.direction&&Math.sign(takerNf)===target.direction);
  target={...target,confirmed,approach,alpha:confirmed?1:approach?.65:.35,radius:4+target.strength*3};
- return {current,target,reason:(confirmed?'Đang tiến về vùng GEX ':approach?'Đang tiếp cận, chờ đồng thuận: ':'Vùng GEX tham chiếu: ')+target.price.toFixed(2)+(!sourceFresh?' · chờ GEX mới':!flowFresh?' · chờ xác nhận M15':'')};
+ return {current,target,reason:(confirmed?'Đang tiến về vùng GEX ':approach?'Đang tiếp cận, chờ đồng thuận: ':'Vùng GEX tham chiếu: ')+target.price.toFixed(2)+(!fresh?' · chờ 3 M5 để xác nhận':!sourceFresh?' · chờ GEX mới':!flowFresh?' · chờ xác nhận M15':'')};
 }
 export function createGexM5Feed({fetcher=fetch,now=Date.now}={}){
  let cached=[],next=0,pending=null;
