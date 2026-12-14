@@ -553,19 +553,20 @@ function scheduleAbaBandColors(){
   if(abaBandFrame)return;
   abaBandFrame=requestAnimationFrame(()=>{abaBandFrame=0;updateAbaBandColors();});
 }
+const WLR_INVERSE_CORR_WINDOW=24,WLR_INVERSE_CORR_THRESHOLD=-.70;
 function wlrBandColor(field,slope,muted,enabled=true){
   if(!enabled)return 'rgba(145,165,189,.35)';
   if(field==='lower'&&slope>0)return muted?'rgba(8,232,169,.55)':'#08e8a9';
   if(field==='upper'&&slope<0)return muted?'rgba(255,65,99,.55)':'#ff4163';
   return 'rgba(145,165,189,.35)';
 }
-function rollingInverseReturnCorrelation(spyBars,qqqBars,step,window=24){
+function rollingInverseReturnCorrelation(spyBars,qqqBars,step,window=WLR_INVERSE_CORR_WINDOW){
   const qqqByTime=new Map(qqqBars.map(bar=>[bar.t,bar])),out=new Map(),history=[];
   let previousTime=null,previousSpy=null,previousQqq=null;
   for(const spy of spyBars){
     const qqq=qqqByTime.get(spy.t);
     if(!qqq||!Number.isFinite(spy.c)||!Number.isFinite(qqq.c)||spy.c<=0||qqq.c<=0){history.length=0;previousTime=null;previousSpy=null;previousQqq=null;continue;}
-    if(previousTime!==null&&spy.t-previousTime!==step)history.length=0;
+    if(previousTime!==null&&spy.t-previousTime!==step){history.length=0;previousTime=null;previousSpy=null;previousQqq=null;}
     if(previousTime!==null){history.push({t:spy.t,spy:spy.c/previousSpy-1,qqq:qqq.c/previousQqq-1});if(history.length>window)history.shift();}
     if(history.length===window){
       const meanSpy=history.reduce((sum,row)=>sum+row.spy,0)/window,meanQqq=history.reduce((sum,row)=>sum+row.qqq,0)/window;
@@ -584,13 +585,13 @@ function updateAbaBandColors(){
  const shaped=shapeWlrBands(bands,{mode,step,now:cache?.serverTime??Date.now()+serverOffsetMs,atrByTime:priorBandAtr(rows[$('symbol').value]??[],step)});
  const wlrBandColors=$('wlr-band-colors')?.checked??true,followSpyV=$('wlr-band-spy-v-colors')?.checked??false,inverseMode=$('wlr-band-inverse-correlation-colors')?.checked??false,context=[$('symbol').value,$('interval').value,enabled,$('wlr-soft-colors').checked,mode,wlrBandColors,followSpyV,inverseMode].join('|');
  for(const [name,field] of [['priceUpper','upper'],['priceLower','lower']]){
-   const color=r=>!wlrBandColors?'rgba(145,165,189,.35)':inverseMode&&wlrInverseCorrelationMap.get(r.t)<=-.70?'#f6c85f':followSpyV?(spyBodyColorMap.get(r.t)??'#68778a'):wlrBandColor(field,r.slope,false,true);
+   const color=r=>!wlrBandColors?'rgba(145,165,189,.35)':inverseMode&&wlrInverseCorrelationMap.get(r.t)<=WLR_INVERSE_CORR_THRESHOLD?'#f6c85f':followSpyV?(spyBodyColorMap.get(r.t)??'#68778a'):wlrBandColor(field,r.slope,false,true);
    setOptions(series[name],{visible:$('price-bands').checked,lineStyle:mode==='original'?L.LineStyle.Dashed:L.LineStyle.Solid});
    writeSeries(name,series[name],wlrBandPlotData(shaped.rows,field,{step,color}),context);
    setOptions(series[name+'Preview'],{visible:$('price-bands').checked&&mode!=='original'});
    writeSeries(name+'Preview',series[name+'Preview'],wlrBandPlotData(shaped.rows,field,{step,color,preview:true}),context);
  }
- $('chart').dataset.wlrBandShape=mode;$('chart').dataset.wlrBandLockedSegments=String(shaped.segments.length);$('chart').dataset.wlrBandInverseCorrModel='pearson-close-return-window24-threshold-minus-0.70';$('chart').dataset.wlrBandInverseCorrSamples=String([...wlrInverseCorrelationMap.values()].filter(value=>value<=-.70).length);
+ $('chart').dataset.wlrBandShape=mode;$('chart').dataset.wlrBandLockedSegments=String(shaped.segments.length);$('chart').dataset.wlrBandInverseCorrModel='pearson-close-return-window24-threshold-minus-0.70';$('chart').dataset.wlrBandInverseCorrSamples=String([...wlrInverseCorrelationMap.values()].filter(value=>value<=WLR_INVERSE_CORR_THRESHOLD).length);
 }
 
 
