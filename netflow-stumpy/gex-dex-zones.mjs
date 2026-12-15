@@ -1,5 +1,4 @@
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
-const breakMemory=new Map();
 
 function median(values){
   const rows=values.filter(v=>finite(v)&&v>0).sort((a,b)=>a-b);
@@ -21,7 +20,8 @@ export function gexDexZones({gex,dex,spot,bars=[],step,now=Date.now(),maxPerSide
   const prices=visible.map(r=>targetPrice(r.strike)).sort((a,b)=>a-b),gaps=[];
   for(let i=1;i<prices.length;i++)if(prices[i]>prices[i-1])gaps.push(prices[i]-prices[i-1]);
   const strikeGap=median(gaps)??spot*.001;
-  const ranges=(bars??[]).filter(b=>[b.h,b.l,b.c].every(finite)).slice(-15).map((b,i,a)=>i?Math.max(b.h-b.l,Math.abs(b.h-a[i-1].c),Math.abs(b.l-a[i-1].c)):b.h-b.l);
+  const history=(bars??[]).filter(b=>[b.t,b.h,b.l,b.c].every(finite)).sort((a,b)=>a.t-b.t);
+  const ranges=history.slice(-15).map((b,i,a)=>i?Math.max(b.h-b.l,Math.abs(b.h-a[i-1].c),Math.abs(b.l-a[i-1].c)):b.h-b.l);
   const atr=ranges.length>=5?ranges.reduce((s,v)=>s+v,0)/ranges.length:spot*.004;
   const spacing=Math.max(strikeGap*1.5,atr*.22,spot*.001);
   const halfWidth=Math.max(strikeGap*.65,atr*.12,spot*.00035);
@@ -38,22 +38,25 @@ export function gexDexZones({gex,dex,spot,bars=[],step,now=Date.now(),maxPerSide
     selected.push(candidate);
     if(selected.filter(r=>r.kind==='support').length>=maxPerSide&&selected.filter(r=>r.kind==='resistance').length>=maxPerSide)break;
   }
-  const closed=(bars??[]).filter(b=>[b.t,b.c].every(finite)&&(!finite(step)||b.t+step<=now));
-  const lastClosed=closed.at(-1),forming=(bars??[]).at(-1),livePrice=finite(forming?.c)?forming.c:spot;
+  const closed=history.filter(b=>!finite(step)||b.t+step<=now);
+  const lastClosed=closed.at(-1),forming=history.at(-1);
   const buffer=Math.max(atr*.04,strikeGap*.15,spot*.00015);
-  const watchBuffer=Math.max(atr*.28,strikeGap*.4,spot*.0005);
   return selected.map(zone=>{
-    let memory=breakMemory.get(zone.key)??{broken:false,reclaimed:0};
-    const confirmsBreak=zone.kind==='support'?lastClosed?.c<zone.low-buffer:lastClosed?.c>zone.high+buffer;
-    if(confirmsBreak){memory={broken:true,reclaimed:0};breakMemory.set(zone.key,memory);}
-    else if(memory.broken&&lastClosed&&lastClosed.c>=zone.low&&lastClosed.c<=zone.high){
-      const inside=closed.slice(-2).length===2&&closed.slice(-2).every(b=>b.c>=zone.low&&b.c<=zone.high);
-      memory={broken:!inside,reclaimed:inside?2:memory.reclaimed+1};breakMemory.set(zone.key,memory);
+    let lastBreak=null,previous=null;
+    for(const bar of closed){
+      if(previous){
+        if(previous.c<=zone.high+buffer&&bar.c>zone.high+buffer)lastBreak={time:bar.t,direction:1};
+        else if(previous.c>=zone.low-buffer&&bar.c<zone.low-buffer)lastBreak={time:bar.t,direction:-1};
+      }
+      previous=bar;
     }
-    const broken=memory.broken;
-    const near=zone.kind==='support'?livePrice<=zone.high+watchBuffer&&livePrice>=zone.low-watchBuffer:livePrice>=zone.low-watchBuffer&&livePrice<=zone.high+watchBuffer;
-    const probing=zone.kind==='support'?livePrice<zone.low-buffer:livePrice>zone.high+buffer;
-    return {...zone,status:broken?'broken':near||probing?'watch':'active',direction:zone.kind==='support'?'down':'up',buffer};
+    const remainsBeyond=lastBreak&&(lastBreak.direction>0?lastClosed?.c>zone.high+buffer:lastClosed?.c<zone.low-buffer);
+    const retesting=lastBreak&&lastClosed?.c>=zone.low-buffer&&lastClosed?.c<=zone.high+buffer;
+    const formingLive=forming&&finite(step)&&forming.t+step>now;
+    const liveTouches=Boolean(formingLive&&forming.h>=zone.low-buffer&&forming.l<=zone.high+buffer);
+    const broken=Boolean(remainsBeyond&&!liveTouches);
+    return {...zone,status:liveTouches?'watch':broken?'broken':retesting?'watch':'active',
+      breakDirection:lastBreak?.direction??0,breakTime:lastBreak?.time??null,buffer};
   }).sort((a,b)=>a.center-b.center);
 }
 
@@ -65,13 +68,15 @@ export function drawGexDexZones({context:ctx,mediaSize:{width,height},zones=[],p
     if(!finite(y1)||!finite(y2))continue;
     const top=Math.max(0,Math.min(y1,y2)),bottom=Math.min(height,Math.max(y1,y2));if(bottom<0||top>height)continue;
     const strength=Math.max(0,Math.min(1,zone.score)),length=width*(.13+.27*strength),x=width-length-8,h=Math.max(5,bottom-top);
-    const base=zone.status==='broken'?(zone.direction==='down'?'#ff5263':'#36e6ad'):zone.status==='watch'?'#ffd166':zone.kind==='support'?'#38d9c0':'#ff917c';
+    const base=zone.status==='broken'?(zone.breakDirection>0?'#36e6ad':'#ff5263'):zone.status==='watch'?'#ffd166':zone.kind==='support'?'#38d9c0':'#ff917c';
     ctx.globalAlpha=zone.status==='broken'?.30:zone.status==='watch'?.24:.11+.12*strength;
     ctx.fillStyle=base;ctx.fillRect(x,top,length,h);
     ctx.globalAlpha=zone.status==='broken'?.92:zone.status==='watch'?.78:.30+.35*strength;
     ctx.lineWidth=zone.status==='broken'?1.6:1;ctx.strokeStyle=base;
     ctx.setLineDash(zone.status==='watch'?[4,3]:[]);ctx.strokeRect(x,top,length,h);ctx.setLineDash([]);
-    const title=zone.status==='broken'?(zone.kind==='support'?'HT ĐÃ PHÁ ↓':'KC ĐÃ PHÁ ↑'):zone.status==='watch'?(zone.kind==='support'?'HT · ĐANG XUYÊN?':'KC · ĐANG XUYÊN?'):(zone.kind==='support'?'HT':'KC');
+    const arrow=zone.breakDirection>0?'↑':zone.breakDirection<0?'↓':'';
+    const zoneName=zone.kind==='support'?'HT':'KC';
+    const title=zone.status==='broken'?zoneName+' ĐÃ PHÁ '+arrow:zone.status==='watch'?zoneName+' · ĐANG KIỂM TRA':zoneName;
     const label=`${title} · ${Math.round(strength*100)}%`;
     ctx.globalAlpha=.96;ctx.fillStyle=base;ctx.textAlign='right';ctx.fillText(label,width-10,Math.max(7,Math.min(height-7,(top+bottom)/2)));
   }
