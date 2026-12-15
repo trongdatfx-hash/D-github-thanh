@@ -44,14 +44,14 @@ export function gexDexZones({gex,dex,spot,bars=[],step,now=Date.now(),maxPerSide
   return selected.map(zone=>{
     let lastBreak=null,previous=null;
     for(const bar of closed){
-      if(previous){
+      if(previous&&(!finite(step)||bar.t-previous.t===step)){
         if(previous.c<=zone.high+buffer&&bar.c>zone.high+buffer)lastBreak={time:bar.t,direction:1};
         else if(previous.c>=zone.low-buffer&&bar.c<zone.low-buffer)lastBreak={time:bar.t,direction:-1};
       }
       previous=bar;
     }
     const remainsBeyond=lastBreak&&(lastBreak.direction>0?lastClosed?.c>zone.high+buffer:lastClosed?.c<zone.low-buffer);
-    const retesting=lastBreak&&lastClosed?.c>=zone.low-buffer&&lastClosed?.c<=zone.high+buffer;
+    const retesting=lastClosed?.c>=zone.low-buffer&&lastClosed?.c<=zone.high+buffer;
     const formingLive=forming&&finite(step)&&forming.t+step>now;
     const liveTouches=Boolean(formingLive&&forming.h>=zone.low-buffer&&forming.l<=zone.high+buffer);
     const broken=Boolean(remainsBeyond&&!liveTouches);
