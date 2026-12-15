@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-13T05:56:39.177Z",
+  "updatedAt": "2026-12-15T06:57:40.014Z",
   "events": [
     {
       "title": "BusinessNZ Services Index",
@@ -66,8 +66,8 @@
     {
       "title": "M2 Money Supply y/y",
       "country": "CNY",
-      "date": "2026-12-14T09:03:00.000Z",
-      "timestamp": 1797238980000,
+      "date": "2026-12-14T09:02:00.000Z",
+      "timestamp": 1797238920000,
       "impact": "Low",
       "actual": "",
       "forecast": "7.1%",
@@ -76,22 +76,12 @@
     {
       "title": "New Loans",
       "country": "CNY",
-      "date": "2026-12-14T09:03:00.000Z",
-      "timestamp": 1797238980000,
+      "date": "2026-12-14T09:02:00.000Z",
+      "timestamp": 1797238920000,
       "impact": "Low",
       "actual": "",
       "forecast": "220B",
       "previous": "-100B"
-    },
-    {
-      "title": "Common CPI y/y",
-      "country": "CAD",
-      "date": "2026-12-14T13:30:00.000Z",
-      "timestamp": 1797255000000,
-      "impact": "Medium",
-      "actual": "",
-      "forecast": "2.6%",
-      "previous": "2.5%"
     },
     {
       "title": "Core CPI m/m",
@@ -210,7 +200,7 @@
       "timestamp": 1797300000000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-8.3%",
+      "forecast": "-8.4%",
       "previous": "-8.1%"
     },
     {
@@ -220,7 +210,7 @@
       "timestamp": 1797300000000,
       "impact": "Low",
       "actual": "",
-      "forecast": "4.9%",
+      "forecast": "5.0%",
       "previous": "4.8%"
     },
     {
@@ -310,7 +300,7 @@
       "timestamp": 1797319800000,
       "impact": "Low",
       "actual": "",
-      "forecast": "0.8%",
+      "forecast": "0.4%",
       "previous": "0.9%"
     },
     {
@@ -320,7 +310,7 @@
       "timestamp": 1797328800000,
       "impact": "Low",
       "actual": "",
-      "forecast": "31.2",
+      "forecast": "31.5",
       "previous": "35.6"
     },
     {
@@ -330,7 +320,7 @@
       "timestamp": 1797328800000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.3%",
+      "forecast": "-0.1%",
       "previous": "0.2%"
     },
     {
@@ -340,7 +330,7 @@
       "timestamp": 1797328800000,
       "impact": "Low",
       "actual": "",
-      "forecast": "23.5",
+      "forecast": "23.3",
       "previous": "26.5"
     },
     {
@@ -360,7 +350,7 @@
       "timestamp": 1797340500000,
       "impact": "Low",
       "actual": "",
-      "forecast": "245K",
+      "forecast": "248K",
       "previous": "245K"
     },
     {
@@ -380,7 +370,7 @@
       "timestamp": 1797341400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-1.8%",
+      "forecast": "-1.7%",
       "previous": "0.7%"
     },
     {
@@ -400,7 +390,7 @@
       "timestamp": 1797341400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "10.3",
+      "forecast": "10.4",
       "previous": "7.8"
     },
     {
@@ -410,7 +400,7 @@
       "timestamp": 1797341400000,
       "impact": "High",
       "actual": "",
-      "forecast": "-0.2%",
+      "forecast": "-0.1%",
       "previous": "0.3%"
     },
     {
@@ -480,7 +470,7 @@
       "timestamp": 1797368400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "164.2B",
       "previous": "155.3B"
     },
     {
@@ -500,7 +490,7 @@
       "timestamp": 1797371100000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-9.30B",
+      "forecast": "-9.14B",
       "previous": "-1.67B"
     },
     {
@@ -550,7 +540,7 @@
       "timestamp": 1797378600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.81T",
+      "forecast": "-0.78T",
       "previous": "-0.77T"
     },
     {
@@ -630,7 +620,7 @@
       "timestamp": 1797408900000,
       "impact": "Medium",
       "actual": "",
-      "forecast": "48.0",
+      "forecast": "47.9",
       "previous": "47.9"
     },
     {
@@ -660,7 +650,7 @@
       "timestamp": 1797409800000,
       "impact": "Medium",
       "actual": "",
-      "forecast": "54.7",
+      "forecast": "54.6",
       "previous": "54.0"
     },
     {
@@ -720,7 +710,7 @@
       "timestamp": 1797415200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "3.22B",
+      "forecast": "2.87B",
       "previous": "2.08B"
     },
     {
@@ -780,7 +770,7 @@
       "timestamp": 1797430500000,
       "impact": "Low",
       "actual": "",
-      "forecast": "76.8%",
+      "forecast": "76.7%",
       "previous": "76.4%"
     },
     {
@@ -820,7 +810,7 @@
       "timestamp": 1797433200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "0.6%",
+      "forecast": "0.7%",
       "previous": "0.5%"
     },
     {
@@ -830,7 +820,7 @@
       "timestamp": 1797433200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "25",
+      "forecast": "26",
       "previous": "25"
     },
     {
@@ -870,7 +860,7 @@
       "timestamp": 1797467400000,
       "impact": "High",
       "actual": "",
-      "forecast": "20.5K",
+      "forecast": "23.0K",
       "previous": "-43.5K"
     },
     {
@@ -950,7 +940,7 @@
       "timestamp": 1797508800000,
       "impact": "High",
       "actual": "",
-      "forecast": "6-0-3",
+      "forecast": "5-0-4",
       "previous": "9-0-0"
     },
     {
@@ -990,7 +980,7 @@
       "timestamp": 1797514200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "15.48B",
       "previous": "19.46B"
     },
     {
@@ -1000,7 +990,7 @@
       "timestamp": 1797514200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.2%",
+      "forecast": "-0.1%",
       "previous": "0.3%"
     },
     {
@@ -1020,7 +1010,7 @@
       "timestamp": 1797514200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-2.2%",
+      "forecast": "-2.3%",
       "previous": "-1.0%"
     },
     {
@@ -1060,7 +1050,7 @@
       "timestamp": 1797514200000,
       "impact": "Medium",
       "actual": "",
-      "forecast": "11.8",
+      "forecast": "12.3",
       "previous": "6.3"
     },
     {
@@ -1090,7 +1080,7 @@
       "timestamp": 1797519600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "1.0%",
+      "forecast": "-0.1%",
       "previous": "-4.7%"
     },
     {
@@ -1220,7 +1210,7 @@
       "timestamp": 1797577200000,
       "impact": "Medium",
       "actual": "",
-      "forecast": "-0.2%",
+      "forecast": "-0.3%",
       "previous": "0.7%"
     },
     {
@@ -1270,7 +1260,7 @@
       "timestamp": 1797600600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-1.2%",
+      "forecast": "-1.4%",
       "previous": "0.8%"
     },
     {
@@ -1280,7 +1270,7 @@
       "timestamp": 1797600600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-324B",
+      "forecast": "-327B",
       "previous": "-246B"
     },
     {
