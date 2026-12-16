@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-16T02:51:33.608Z",
+  "updatedAt": "2026-12-16T21:57:10.081Z",
   "events": [
     {
       "title": "BusinessNZ Services Index",
@@ -860,7 +860,7 @@
       "timestamp": 1797467400000,
       "impact": "High",
       "actual": "",
-      "forecast": "23.0K",
+      "forecast": "21.5K",
       "previous": "-43.5K"
     },
     {
@@ -890,7 +890,7 @@
       "timestamp": 1797498000000,
       "impact": "Low",
       "actual": "",
-      "forecast": "90.7",
+      "forecast": "90.9",
       "previous": "90.6"
     },
     {
