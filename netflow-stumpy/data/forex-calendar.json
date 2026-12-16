@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-15T06:57:40.014Z",
+  "updatedAt": "2026-12-16T02:51:33.608Z",
   "events": [
     {
       "title": "BusinessNZ Services Index",
@@ -404,6 +404,16 @@
       "previous": "0.3%"
     },
     {
+      "title": "GDT Price Index",
+      "country": "NZD",
+      "date": "2026-12-15T14:13:00.000Z",
+      "timestamp": 1797343980000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": "-3.6%"
+    },
+    {
       "title": "FOMC Member Bowman Speaks",
       "country": "USD",
       "date": "2026-12-15T15:00:00.000Z",
@@ -412,16 +422,6 @@
       "actual": "",
       "forecast": "",
       "previous": ""
-    },
-    {
-      "title": "GDT Price Index",
-      "country": "NZD",
-      "date": "2026-12-15T15:50:00.000Z",
-      "timestamp": 1797349800000,
-      "impact": "Low",
-      "actual": "",
-      "forecast": "",
-      "previous": "-3.6%"
     },
     {
       "title": "G20 Meetings",
@@ -514,16 +514,6 @@
       "previous": "46.2"
     },
     {
-      "title": "MI Leading Index m/m",
-      "country": "AUD",
-      "date": "2026-12-15T23:30:00.000Z",
-      "timestamp": 1797377400000,
-      "impact": "Low",
-      "actual": "",
-      "forecast": "",
-      "previous": "0.0%"
-    },
-    {
       "title": "Core Machinery Orders m/m",
       "country": "JPY",
       "date": "2026-12-15T23:50:00.000Z",
@@ -542,6 +532,16 @@
       "actual": "",
       "forecast": "-0.78T",
       "previous": "-0.77T"
+    },
+    {
+      "title": "MI Leading Index m/m",
+      "country": "AUD",
+      "date": "2026-12-16T00:02:00.000Z",
+      "timestamp": 1797379320000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": "0.0%"
     },
     {
       "title": "Flash Manufacturing PMI",
@@ -800,7 +800,7 @@
       "timestamp": 1797432300000,
       "impact": "Low",
       "actual": "",
-      "forecast": "54.4",
+      "forecast": "54.5",
       "previous": "54.7"
     },
     {
@@ -820,7 +820,7 @@
       "timestamp": 1797433200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "26",
+      "forecast": "25",
       "previous": "25"
     },
     {
@@ -830,7 +830,7 @@
       "timestamp": 1797435000000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "2.1M",
       "previous": "2.4M"
     },
     {
@@ -924,6 +924,16 @@
       "previous": ""
     },
     {
+      "title": "BOE Inflation Letter",
+      "country": "GBP",
+      "date": "2026-12-17T12:00:00.000Z",
+      "timestamp": 1797508800000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": ""
+    },
+    {
       "title": "Monetary Policy Summary",
       "country": "GBP",
       "date": "2026-12-17T12:00:00.000Z",
@@ -1000,7 +1010,7 @@
       "timestamp": 1797514200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "-0.1%",
       "previous": "-0.2%"
     },
     {
@@ -1080,7 +1090,7 @@
       "timestamp": 1797519600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.1%",
+      "forecast": "0.2%",
       "previous": "-4.7%"
     },
     {
@@ -1090,7 +1100,7 @@
       "timestamp": 1797521400000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "-43B",
       "previous": "-23B"
     },
     {
@@ -1270,7 +1280,7 @@
       "timestamp": 1797600600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-327B",
+      "forecast": "-328B",
       "previous": "-246B"
     },
     {
