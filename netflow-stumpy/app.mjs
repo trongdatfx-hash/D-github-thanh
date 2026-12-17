@@ -7,7 +7,7 @@ import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
 import {mountGex} from './gex-ui.mjs?v=20261215-gex-dex-break-history2';
 let gexLayer;let gexFlowState={};
-import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261125-cluster-live1';
+import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261217-taker-price-confirm1';
 let takerNfClusterRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261125-cluster-live1';
 let oiBottomLayer;
@@ -793,7 +793,7 @@ function render(fit=false){
   wlrThicknessMap=trendThickness;const currentThickness=trendThickness.get(p.at(-1)?.t);$('chart').dataset.wlrThicknessModel='slope-r2-flow-noise';$('chart').dataset.wlrThicknessMax=String(WLR_SLOPE_DEFAULTS.maxWidth);$('chart').dataset.wlrThicknessTrendWeight=String(WLR_SLOPE_DEFAULTS.trendWeight);$('chart').dataset.wlrThicknessWindow=String(WLR_SLOPE_DEFAULTS.window);$('chart').dataset.wlrThicknessPairs=String(currentThickness?.pairs??0);
   writeSeries('priceMid',series.priceMid,priceLineData(priceBands,maps.COMPOSITE??new Map(),wlrVolumeStrengthMap,trendThickness),seriesContext);updateAbaBandColors();
   const takerSource=$('signal').value,takerRows=rows[takerSource]??[];
-  takerNfClusterRows=clusterTakerNf(takerRows,new Map(takerRows.map(row=>[row.t,row])),bodyVolumeByTime,STEPS[$('interval').value],cache?.serverTime??0);
+  takerNfClusterRows=clusterTakerNf(takerRows,new Map(takerRows.map(row=>[row.t,row])),bodyVolumeByTime,STEPS[$('interval').value],cache?.serverTime??0,new Map(p.map(row=>[row.t,row])));
   const mirrorCompositeNf=$('composite-nf-mirror')?.checked??false;
   const displayTakerNfRows=mirrorCompositeNf?takerNfClusterRows.map(point=>Number.isFinite(point.value)?{...point,value:-point.value,color:point.value>0?'#ff4163':point.value<0?'#08e8a9':'#68778a'}:point):takerNfClusterRows;
   writeSeries('COMPOSITE',series.COMPOSITE,displayTakerNfRows,seriesContext+'|'+takerSource+'|spy-body-clusters|mirror:'+mirrorCompositeNf);
@@ -867,7 +867,7 @@ function updateFixedPaneReadouts(){
     `NF(${sourceName(takerSource)}) = taker buy quote − taker sell quote = 2 × taker buy quote − tổng quote volume. Composite = NF(SPY) + NF(QQQ); SPY hoặc QQQ dùng NF riêng theo Nguồn Strength.`,
     'Đơn vị USDT; K = nghìn, M = triệu. Dương: tổng mua chủ động trội trong cụm; âm: tổng bán chủ động trội. Màu cột theo dấu tổng NF: dương xanh, âm đỏ, bằng 0 xám.',
     mirrored?'Đang bật gương: đảo dấu giá trị và màu cột hiển thị; dữ liệu NF gốc không đổi.':'Gương tắt: hiển thị dấu và màu theo NF gốc.',
-    'Đổi màu SPY V hoặc thiếu dữ liệu thì bắt đầu lại. Cập nhật cả nến live khoảng 3 giây; luôn tính lại từ dữ liệu để không cộng trùng. Không phải dòng tiền ròng vào/ra thị trường và không xác định chắc mở/đóng Long–Short.'
+    'Chỉ cộng NF cùng dấu với thân nến giá đang xem; NF ngược chiều không được cộng, doji hoặc thiếu dữ liệu để trống. Tích lũy bắt đầu lại khi đổi màu SPY V, đổi hướng thân nến hoặc có khoảng trống dữ liệu. Nến live tính lại khoảng 3 giây để không cộng trùng. NF gốc không đổi và vẫn dùng cho các phân tích khác.'
   ].join('\n');
   requestAnimationFrame(positionFixedPaneReadouts);
 }
