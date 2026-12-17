@@ -108,7 +108,7 @@ let nfSmoothRows=[],nfSmoothMap=new Map();
 const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 
-const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','wlr-band-inverse-correlation-colors','wlr-band-inverse-correlation-threshold','pivot-zones','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency'];
+const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','wlr-band-inverse-correlation-colors','wlr-band-inverse-correlation-threshold','pivot-zones','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror'];
 let statsMap=new Map(),pivotZoneState={ready:false,reason:'history',support:null,resistance:null},pivotZoneKey='',inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
 let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null;
@@ -794,7 +794,9 @@ function render(fit=false){
   writeSeries('priceMid',series.priceMid,priceLineData(priceBands,maps.COMPOSITE??new Map(),wlrVolumeStrengthMap,trendThickness),seriesContext);updateAbaBandColors();
   const takerSource=$('signal').value,takerRows=rows[takerSource]??[];
   takerNfClusterRows=clusterTakerNf(takerRows,new Map(takerRows.map(row=>[row.t,row])),bodyVolumeByTime,STEPS[$('interval').value],cache?.serverTime??0);
-  writeSeries('COMPOSITE',series.COMPOSITE,takerNfClusterRows,seriesContext+'|'+takerSource+'|spy-body-clusters');
+  const mirrorCompositeNf=$('composite-nf-mirror')?.checked??false;
+  const displayTakerNfRows=mirrorCompositeNf?takerNfClusterRows.map(point=>Number.isFinite(point.value)?{...point,value:-point.value,color:point.value>0?'#ff4163':point.value<0?'#08e8a9':'#68778a'}:point):takerNfClusterRows;
+  writeSeries('COMPOSITE',series.COMPOSITE,displayTakerNfRows,seriesContext+'|'+takerSource+'|spy-body-clusters|mirror:'+mirrorCompositeNf);
   const step=STEPS[$('interval').value];
   writeSeries('alignment',series.alignment,volumeDeltaBandData(spyVolumeDeltaRows,bodyVolumeByTime),seriesContext);
   oiBottomLayer?.update({bars:p,oiByTime:oiWidths,spyVByTime:bodyVolumeByTime,step,now:cache?Date.now()+serverOffsetMs:0,symbol:$('symbol').value,interval:$('interval').value,oiInterval:oiStamp,liveSample:currentOiLoader.error?null:currentOiLoader.sample});
@@ -859,11 +861,12 @@ function positionFixedPaneReadouts(){
 }
 function latestFiniteValue(data,key){for(let i=data.length-1;i>=0;i--)if(Number.isFinite(data[i]?.[key]))return data[i][key];return null;}
 function updateFixedPaneReadouts(){
-  const takerSource=$('signal').value,takerValue=latestFiniteValue(takerNfClusterRows,'value'),compositeNode=$('composite-flow-fixed');compositeNode.textContent=`Σ C Taker NF · ${sourceName(takerSource)} ${fmtK(takerValue)}`;compositeNode.className=`pane-fixed-readout ${Number.isFinite(takerValue)?takerValue>=0?'positive':'negative':'missing'}`;compositeNode.style.display=$('composite').checked?'block':'none';
+  const takerSource=$('signal').value,rawTakerValue=latestFiniteValue(takerNfClusterRows,'value'),mirrored=$('composite-nf-mirror')?.checked??false,takerValue=Number.isFinite(rawTakerValue)&&mirrored?-rawTakerValue:rawTakerValue,compositeNode=$('composite-flow-fixed');compositeNode.textContent=`Σ C Taker NF · ${sourceName(takerSource)} ${fmtK(takerValue)}`;compositeNode.className=`pane-fixed-readout ${Number.isFinite(takerValue)?takerValue>=0?'positive':'negative':'missing'}`;compositeNode.style.display=$('composite').checked?'block':'none';
   compositeNode.title=[
     `Σ C Taker NF · ${sourceName(takerSource)} — cộng dồn NF có dấu trong từng cụm màu SPY V thân nến.`,
     `NF(${sourceName(takerSource)}) = taker buy quote − taker sell quote = 2 × taker buy quote − tổng quote volume. Composite = NF(SPY) + NF(QQQ); SPY hoặc QQQ dùng NF riêng theo Nguồn Strength.`,
     'Đơn vị USDT; K = nghìn, M = triệu. Dương: tổng mua chủ động trội trong cụm; âm: tổng bán chủ động trội. Màu cột theo dấu tổng NF: dương xanh, âm đỏ, bằng 0 xám.',
+    mirrored?'Đang bật gương: đảo dấu giá trị và màu cột hiển thị; dữ liệu NF gốc không đổi.':'Gương tắt: hiển thị dấu và màu theo NF gốc.',
     'Đổi màu SPY V hoặc thiếu dữ liệu thì bắt đầu lại. Cập nhật cả nến live khoảng 3 giây; luôn tính lại từ dữ liệu để không cộng trùng. Không phải dòng tiền ròng vào/ra thị trường và không xác định chắc mở/đóng Long–Short.'
   ].join('\n');
   requestAnimationFrame(positionFixedPaneReadouts);
@@ -1113,6 +1116,7 @@ if(init()){
   $('refresh').onclick=()=>refresh();$('interval').onchange=()=>{syncChartFrameButtons();syncDisplayModeButtons();updateH1TrendAgeReadout();refresh(true);};$('days').onchange=()=>refresh(true);
   for(const id of ['symbol','signal'])$(id).onchange=()=>{syncDisplayModeButtons();resetStudies();render(false);setLive();};
   for(const id of ['composite','alignment','price-bands','pivot-zones','markers'])$(id).onchange=toggle;
+  $('composite-nf-mirror').onchange=()=>render(false);
   $('wlr-soft-color-mode').onclick=()=>{const input=$('wlr-soft-colors');input.checked=!input.checked;syncDisplayModeButtons();render(false);};
   $('wlr-band-color-mode').onclick=()=>{$('wlr-band-colors').checked=!$('wlr-band-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
   $('wlr-band-spy-v-color-mode').onclick=()=>{$('wlr-band-spy-v-colors').checked=!$('wlr-band-spy-v-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
