@@ -106,6 +106,36 @@ const writeSeries=createSeriesWriter();
 const optionCache=new WeakMap(),markerCache=new WeakMap();
 function setOptions(target,options){const key=JSON.stringify(options);if(optionCache.get(target)===key)return;target.applyOptions(options);optionCache.set(target,key);}
 function setMarkers(target,data){const key=JSON.stringify(data);if(markerCache.get(target)===key)return;target.setMarkers(data);markerCache.set(target,key);}
+function layoutCBodyOiMarkers(markers,occupied=[]){
+  const host=$('chart'),timeScale=chart?.timeScale?.();if(!host||!timeScale)return markers;
+  const axisWidth=chart.priceScale('right',0)?.width?.()??56,right=host.clientWidth-axisWidth,barSpacing=Math.max(1,Number(timeScale.options?.().barSpacing)||6);
+  const lanes={aboveBar:[],belowBar:[]};
+  const intervalFor=marker=>{
+    const x=timeScale.timeToCoordinate(Number(marker.time));if(!Number.isFinite(x)||x<0||x>right)return null;
+    const text=String(marker.text??''),width=Math.min(150,Math.max(32,text.length*6.2+16));
+    return {left:x-width/2-4,right:x+width/2+4};
+  };
+  const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left));
+  for(const marker of occupied){
+    const lane=marker.position==='belowBar'?'belowBar':'aboveBar',range=intervalFor(marker);
+    if(range)lanes[lane].push(range);
+  }
+  let visible=0,moved=0;
+  const ordered=markers.map((marker,index)=>({marker,index,range:intervalFor(marker)})).sort((a,b)=>(Number(a.marker.time)||0)-(Number(b.marker.time)||0));
+  const result=markers.slice();
+  for(const item of ordered){
+    const {marker,range}=item;if(!range)continue;
+    visible++;
+    const preferred=marker.position==='belowBar'?'belowBar':'aboveBar',alternate=preferred==='aboveBar'?'belowBar':'aboveBar';
+    const score=lane=>lanes[lane].reduce((sum,other)=>sum+overlap(range,other),0);
+    const position=score(alternate)<score(preferred)?alternate:preferred;
+    if(position!==preferred)moved++;
+    lanes[position].push(range);
+    result[item.index]={...marker,position};
+  }
+  host.dataset.cBodyOiVisibleLabels=String(visible);host.dataset.cBodyOiMovedLabels=String(moved);host.dataset.cBodyOiLabelLayout='collision-aware-above-below';
+  return result;
+}
 let studiesWorker=null,studyKey='',studyResultKey='',statsWorker=null,statsRequest=0,statsData=null,statsContext='';
 const CALENDAR_REFRESH_MS=5*60*1000;
 const FIT_WINDOW_MS=36*60*60*1000,FIT_HALF_WINDOW_MS=12*60*60*1000,DOUBLE_TAP_MS=360,DOUBLE_TAP_DISTANCE=28,TAP_MOVE_TOLERANCE=14;
@@ -877,7 +907,7 @@ function render(fit=false){
   });
   $('chart').dataset.rthMarkerCount=String(dayMarkers.filter(marker=>marker.text==='RTH').length);
   $('chart').dataset.rthMarkerClosedOnly='true';
-  const cBodySignalsOn=$('c-body-oi-signals-toggle')?.getAttribute('aria-pressed')==='true';setMarkers(marks,[...dayMarkers,...(cBodySignalsOn?cBodyOiSignalState.markers:[])]);
+  const cBodySignalsOn=$('c-body-oi-signals-toggle')?.getAttribute('aria-pressed')==='true',cBodyMarkers=cBodySignalsOn?layoutCBodyOiMarkers(cBodyOiSignalState.markers,dayMarkers):[];setMarkers(marks,[...dayMarkers,...cBodyMarkers]);
   toggle();
   if(fit){if(!applySavedTimeRange(p))fitChart();}
   if(fit)requestAnimationFrame(restoreSavedPriceRanges);
