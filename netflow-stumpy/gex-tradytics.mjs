@@ -26,9 +26,9 @@ export function eowDte(day){
 }
 export const TRADYTICS_RANGE_KEY='netflow:gex:tradytics:range';
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
-export function normalizeExposure(body,symbol='SPX'){
-  const expected=tradyticsSource(symbol),d=body?.data,t=Date.parse(d?.time);
-  if(d?.symbol!==expected||d.greek!=='gamma'||d.unit!=='usd_per_1pct_move'||!finite(d.spot)||d.spot<=0||!Number.isFinite(t)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date??'')||!finite(d.total)||!Array.isArray(d.rows)||!d.rows.length||d.next_cursor)throw Error('Snapshot '+expected+' GEX không đầy đủ hoặc sai đơn vị.');
+export function normalizeExposure(body,symbol='SPX',spotFallback=null){
+  const expected=tradyticsSource(symbol),d=body?.data,t=Date.parse(d?.time),spot=finite(d?.spot)&&d.spot>0?d.spot:expected==='SPY'&&finite(spotFallback)&&spotFallback>0?spotFallback:null;
+  if(d?.symbol!==expected||d.greek!=='gamma'||d.unit!=='usd_per_1pct_move'||!finite(spot)||spot<=0||!Number.isFinite(t)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date??'')||!finite(d.total)||!Array.isArray(d.rows)||!d.rows.length||d.next_cursor)throw Error('Snapshot '+expected+' GEX không đầy đủ hoặc sai đơn vị.');
   if(d.rows.length>5000)throw Error('Quá nhiều strike trong snapshot.');
   const seen=new Set();
   const rows=d.rows.map(r=>{
@@ -37,7 +37,7 @@ export function normalizeExposure(body,symbol='SPX'){
   }).sort((a,b)=>a.strike-b.strike);
   const sum=rows.reduce((s,r)=>s+r.net,0),gross=rows.reduce((s,r)=>s+Math.abs(r.net),0);
   if(Math.abs(sum-d.total)>Math.max(100,gross*0.0001))throw Error('Tổng GEX không khớp các strike; giữ snapshot cũ.');
-  return {date:d.date,snapshotAt:new Date(t).toISOString(),spot:d.spot,total:d.total,unit:d.unit,model:String(d.model??''),levels:{call_wall:finite(d.levels?.call_wall)?d.levels.call_wall:null,put_wall:finite(d.levels?.put_wall)?d.levels.put_wall:null,flip:finite(d.levels?.flip)&&d.levels.flip>0?d.levels.flip:null},rows};
+  return {date:d.date,snapshotAt:new Date(t).toISOString(),spot,total:d.total,unit:d.unit,model:String(d.model??''),levels:{call_wall:finite(d.levels?.call_wall)?d.levels.call_wall:null,put_wall:finite(d.levels?.put_wall)?d.levels.put_wall:null,flip:finite(d.levels?.flip)&&d.levels.flip>0?d.levels.flip:null},rows};
 }
 export function targetReference(trades,sourceTime){
   const time=Date.parse(sourceTime);
@@ -48,7 +48,7 @@ export function targetReference(trades,sourceTime){
 }
 export function buildTradyticsSnapshot(body,reference=null,now=Date.now(),{dte=null,group=null,symbol=null}={}){
   if(dte!==null&&(!Number.isInteger(dte)||dte<0||dte>365))throw Error('Kỳ hạn GEX không hợp lệ.');
-  const expected=tradyticsSource(symbol??body?.data?.symbol),d=normalizeExposure(body,expected),time=Date.parse(d.snapshotAt);
+  const expected=tradyticsSource(symbol??body?.data?.symbol),d=normalizeExposure(body,expected,reference?.price),time=Date.parse(d.snapshotAt);
   if(group!==null&&!['5dte','eow'].includes(group))throw Error('Nhóm GEX không hợp lệ.');
   if(group==='eow'&&dte!==eowDte(d.date))throw Error('Kỳ hạn EOW không khớp tuần của phiên nguồn.');
   if(group==='5dte'&&dte!==5)throw Error('Kỳ hạn 5DTE không hợp lệ.');
@@ -65,6 +65,16 @@ export function validateTradyticsSnapshot(s){
   const validMapping=s.mapping&&(s.mapping.source===s.spot&&s.mapping.referenceTime===Date.parse(s.snapshotAt)&&(symbol==='SPX'?s.mapping.scale===10&&s.mapping.mode==='PAIR_SHIFT':s.mapping.scale===1&&s.mapping.mode==='PAIR_RATIO'));
   if(rebuilt.text!==s.text||(s.mapping&&!validMapping))throw Error('Phổ GEX hoặc hiệu chỉnh sai.');
   return {...s,profile:parseGex(s.text),mapping:s.mapping?gexMapping(s.mapping):null};
+}
+export async function fetchTargetReference(sourceTime,fetcher=fetch){
+  const time=Date.parse(sourceTime);
+  for(const host of ['https://fapi.binance.com','https://fapi1.binance.com'])try{
+    const r=await fetcher(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{signal:AbortSignal.timeout(15000),cache:'no-store'});
+    if(!r.ok)continue;
+    const rows=await r.json();
+    return {...targetReference(rows.map(r=>({T:r[6],p:r[4]})),sourceTime),kind:'m1-close'};
+  }catch{}
+  throw Error('Chưa lấy được close SPYUSDT trước mốc nguồn; giữ phổ trước đó.');
 }
 export async function calibrateTradyticsSnapshot(s,fetcher=fetch){
   if(s.mapping)return s;
