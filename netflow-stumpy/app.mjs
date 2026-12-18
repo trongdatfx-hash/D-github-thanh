@@ -7,8 +7,8 @@ import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
 import {mountGex} from './gex-ui.mjs?v=20261215-gex-dex-break-history2';
 let gexLayer;let gexFlowState={};
-import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261218-candle-body-live1';
-import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live1';
+import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261218-candle-body-live2';
+import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live2';
 let takerNfClusterRows=[],compositePaneRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261125-cluster-live1';
 let oiBottomLayer;
@@ -810,7 +810,6 @@ function render(fit=false){
     compositePaneFormatMode=compositePaneMode;
   }
   writeSeries('COMPOSITE',series.COMPOSITE,displayCompositePaneRows,seriesContext+'|'+takerSource+'|mode:'+compositePaneMode+'|spy-v-clusters|mirror:'+mirrorCompositeNf);
-  const step=STEPS[$('interval').value];
   writeSeries('alignment',series.alignment,volumeDeltaBandData(spyVolumeDeltaRows,bodyVolumeByTime),seriesContext);
   oiBottomLayer?.update({bars:p,oiByTime:oiWidths,spyVByTime:bodyVolumeByTime,step,now:cache?Date.now()+serverOffsetMs:0,symbol:$('symbol').value,interval:$('interval').value,oiInterval:oiStamp,liveSample:currentOiLoader.error?null:currentOiLoader.sample});
   const oiBarsEnabled=$('oi-candle-bars-toggle')?.checked&&$('symbol').value==='SPYUSDT';
