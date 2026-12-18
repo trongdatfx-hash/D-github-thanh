@@ -1,6 +1,6 @@
-import {fetchPublishedExposure} from './exposure-published.mjs?v=20261218-spx-spy-gex1';
+import {fetchPublishedExposure} from './exposure-published.mjs?v=20261218-spy-nullspot2';
 import {drawDexPotential} from './dex-potential.mjs?v=20261202-dex-potential1';
-import {targetReference} from './gex-tradytics.mjs?v=20261218-spx-spy-gex1';
+import {targetReference} from './gex-tradytics.mjs?v=20261218-spy-nullspot2';
 import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
 export const DEX_CACHE_KEY='netflow:dex:tradytics:5dte:v1';
 export function dexCacheKey(symbol='SPX'){return symbol==='SPY'?'netflow:dex:tradytics:spy:5dte:v1':DEX_CACHE_KEY;}
