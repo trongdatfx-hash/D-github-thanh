@@ -1,6 +1,6 @@
-import {buildTradyticsSnapshot,calibrateTradyticsSnapshot,shouldReplaceTradytics} from './gex-tradytics.mjs?v=20261218-spx-spy-gex1';
-import {buildDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261218-spx-spy-gex1';
-import {fetchTargetReference} from './gex-tradytics.mjs?v=20261218-spx-spy-gex1';
+import {buildTradyticsSnapshot,calibrateTradyticsSnapshot,shouldReplaceTradytics} from './gex-tradytics.mjs?v=20261218-spy-nullspot2';
+import {buildDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261218-spy-nullspot2';
+import {fetchTargetReference} from './gex-tradytics.mjs?v=20261218-spy-nullspot2';
 export async function loadPublicTradyticsKey(fetcher=fetch){
   const filename='tradytics-public-config.json';
   const urls=[
