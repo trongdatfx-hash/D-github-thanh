@@ -768,7 +768,6 @@ function drawDaySeparators(){
   const bitmapWidth=Math.round(width*dpr),bitmapHeight=Math.round(height*dpr);if(canvas.width!==bitmapWidth||canvas.height!==bitmapHeight){canvas.width=bitmapWidth;canvas.height=bitmapHeight;}
   const context=canvas.getContext('2d');context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
   canvas.dataset.count=String(dayBoundaries.length);
-  canvas.dataset.rthLabels='0';
   if(!$('markers').checked||!dayBoundaries.length)return;
   const scaleWidth=chart.priceScale('right',0)?.width?.()??56,right=width-scaleWidth,bottom=height-26;
   context.save();context.strokeStyle='rgba(126,154,188,.38)';context.lineWidth=1;
@@ -776,21 +775,6 @@ function drawDaySeparators(){
     const x=chart.timeScale().timeToCoordinate(time/1000);if(!Number.isFinite(x)||x<0||x>right)continue;
     const crisp=Math.round(x)+.5;context.beginPath();context.moveTo(crisp,0);context.lineTo(crisp,bottom);context.stroke();
   }
-  const bars=rows[$('symbol').value]??[],rthStarts=[];let previousDay=null,previousSession=null;
-  for(const bar of bars){
-    if(bar.session==='RTH'&&(previousSession!=='RTH'||bar.day!==previousDay))rthStarts.push(bar);
-    previousDay=bar.day;previousSession=bar.session;
-  }
-  context.font='700 10px system-ui,sans-serif';context.textBaseline='middle';
-  let visibleRth=0;
-  for(const bar of rthStarts){
-    const x=chart.timeScale().timeToCoordinate(bar.t/1000);if(!Number.isFinite(x)||x<0||x>right)continue;
-    const labelWidth=30,labelHeight=17,labelX=Math.min(right-labelWidth,Math.max(2,Math.round(x+4))),labelY=5;
-    context.fillStyle='rgba(248,188,98,.94)';context.fillRect(labelX,labelY,labelWidth,labelHeight);
-    context.fillStyle='#17202b';context.fillText('RTH',labelX+6,labelY+labelHeight/2);
-    visibleRth++;
-  }
-  canvas.dataset.rthLabels=String(visibleRth);
   context.restore();
 }
 
@@ -884,7 +868,15 @@ function render(fit=false){
   writeSeries('h1ScorePreview',series.h1ScorePreview,h1ScoreLineState.preview,seriesContext+'|h1-score-preview');
   $('chart').dataset.h1ScoreLineSource='H1_BOX_SCORE';$('chart').dataset.h1ScoreLinePreview=String(!!h1ScoreLineState.previewMeta);updateH1ScoreLineReadout(inspectedTime);
   let previousDay=null,previousSession=null;
-  const dayMarkers=p.flatMap(x=>{let text=null;if(x.session==='RTH'&&previousSession!=='RTH')text='RTH';else if(x.day!==previousDay)text=x.day.slice(5);previousDay=x.day;previousSession=x.session;return text?[{time:x.t/1000,position:'aboveBar',color:text==='RTH'?'#f8bc62':'#788ca5',shape:'circle',text}]:[];});
+  const markerStep=STEPS[$('interval').value],dayMarkers=p.flatMap(x=>{
+    let text=null;
+    if($('interval').value==='15m'&&x.session==='RTH'&&previousSession!=='RTH'&&x.t+markerStep<=closedBefore)text='RTH';
+    else if(x.day!==previousDay)text=x.day.slice(5);
+    previousDay=x.day;previousSession=x.session;
+    return text?[{time:x.t/1000,position:'aboveBar',color:text==='RTH'?'#f8bc62':'#788ca5',shape:'circle',text}]:[];
+  });
+  $('chart').dataset.rthMarkerCount=String(dayMarkers.filter(marker=>marker.text==='RTH').length);
+  $('chart').dataset.rthMarkerClosedOnly='true';
   const cBodySignalsOn=$('c-body-oi-signals-toggle')?.getAttribute('aria-pressed')==='true';setMarkers(marks,[...dayMarkers,...(cBodySignalsOn?cBodyOiSignalState.markers:[])]);
   toggle();
   if(fit){if(!applySavedTimeRange(p))fitChart();}
