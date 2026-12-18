@@ -45,7 +45,7 @@ import {OiHistory} from './oi-history.mjs?v=20261104-oi-stale-fast2';
 
 import {OiBoldCandles} from './oi-bold-candles.mjs?v=20261129-oi-border2';
 import {oiCandleBars,OI_GROUP_LABELS} from './oi-candle-bars.mjs?v=20261104-oi-p62-1';
-import {cBodyOiSignals} from './c-body-oi-signals.mjs?v=20261218-oi-cbody-signal2';
+import {cBodyOiSignals} from './c-body-oi-signals.mjs?v=20261218-oi-cbody-signal3';
 
 import {closedColorSourceKey,readH1ColorCache,saveH1ColorCache,archiveColorRevision} from './h1-color-cache.mjs?v=20261108-matrix-trend-no-oi1';
 import {h1StripCell} from './h1-h4-strip.mjs?v=20261101-h1h4-align1';
@@ -141,7 +141,7 @@ function updateCBodyOiSignalOverlay(){
   const p=cBodyOiSignalState.position,last=cBodyOiSignalState.events.at(-1),format=x=>Number.isFinite(x)?x.toFixed(2):'—';
   const oi=cBodyOiSignalState.oiPct,cs=cBodyOiSignalState.cSum;
   node.hidden=false;
-  node.textContent=(p?`MÔ PHỎNG ${p.side} · vào ${format(p.entry)} · SL ${format(p.stop)} · vùng ${format(p.zoneLow)}–${format(p.zoneHigh)}`:last?`${last.type.replace('_',' ')} · ${last.reason??'đã khớp'} · ${format(last.price)}`:'ĐANG CHỜ ĐIỀU KIỆN')+` · C ${format(cs)} ATR · ΔOI ${finite(oi)?(100*oi).toFixed(3)+'%':'chờ nền'}`;
+  node.textContent=(p?`MÔ PHỎNG ${p.side} · vào ${format(p.entry)} · SL ${format(p.stop)} · vùng ${format(p.zoneLow)}–${format(p.zoneHigh)}`:last?`${last.type.replace('_',' ')} · ${last.reason??'đã khớp'} · ${format(last.price)}`:'ĐANG CHỜ ĐIỀU KIỆN')+` · C ${format(cs)} ATR · ΔOI ${Number.isFinite(oi)?(100*oi).toFixed(3)+'%':'chờ nền'}`;
   node.style.color=p?(p.side==='LONG'?'#1ae0a3':'#ff4d70'):'#c7d4e4';
   if(p){
     cBodyOiPriceLines.push(price.createPriceLine({price:p.stop,color:'#ffb454',lineWidth:2,lineStyle:L.LineStyle.Dashed,axisLabelVisible:true,title:`SL mô phỏng ${p.side}`}));
