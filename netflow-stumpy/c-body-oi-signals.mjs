@@ -90,10 +90,11 @@ export function cBodyOiSignals({
         continue;
       }
     }
-    if (!position && i + 1 < features.length) {
+    const formingNext = bars.find(x => x.t === b.t + step && finite(x.o));
+    if (!position && (i + 1 < features.length || formingNext)) {
       const side = f.longSetup ? 'LONG' : f.shortSetup ? 'SHORT' : null;
       if (!side) continue;
-      const next = features[i + 1].b;
+      const next = features[i + 1]?.b ?? formingNext;
       if ((next.day ?? b.day) !== (b.day ?? next.day)) continue;
       const entry = next.o, stop = side === 'LONG' ? b.l - f.atr * stopAtr : b.h + f.atr * stopAtr;
       position = { side, entry, stop, entryTime: next.t, zoneLow: side === 'LONG' ? f.resistance - .1 * f.atr : f.support - .1 * f.atr,
