@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-17T15:14:16.674Z",
+  "updatedAt": "2026-12-18T08:28:50.951Z",
   "events": [
     {
       "title": "BusinessNZ Services Index",
@@ -1156,8 +1156,8 @@
     {
       "title": "BOJ Policy Rate",
       "country": "JPY",
-      "date": "2026-12-18T03:30:00.000Z",
-      "timestamp": 1797564600000,
+      "date": "2026-12-18T02:53:00.000Z",
+      "timestamp": 1797562380000,
       "impact": "High",
       "actual": "",
       "forecast": "<1.50%",
@@ -1166,8 +1166,8 @@
     {
       "title": "Monetary Policy Statement",
       "country": "JPY",
-      "date": "2026-12-18T03:30:00.000Z",
-      "timestamp": 1797564600000,
+      "date": "2026-12-18T02:53:00.000Z",
+      "timestamp": 1797562380000,
       "impact": "High",
       "actual": "",
       "forecast": "",
