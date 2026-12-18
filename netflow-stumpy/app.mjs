@@ -7,8 +7,9 @@ import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
 import {mountGex} from './gex-ui.mjs?v=20261215-gex-dex-break-history2';
 let gexLayer;let gexFlowState={};
-import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261217-taker-restore1';
-let takerNfClusterRows=[];
+import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261218-candle-body-live1';
+import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live1';
+let takerNfClusterRows=[],compositePaneRows=[];
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261125-cluster-live1';
 let oiBottomLayer;
 import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRatios,restorePaneHeightRatios} from './chart-setup-state.mjs?v=20261129-pane-setup2';
@@ -96,6 +97,9 @@ const flowColors={
   COMPOSITE:{up:'rgba(39,211,164,.82)',down:'rgba(255,91,116,.82)'}
 };
 const LIVE_REFRESH_MS=3000;
+const COMPOSITE_PANE_MODE_KEY='netflow:composite-pane-mode:v1';
+let compositePaneMode='taker',compositePaneFormatMode='';
+try{if(globalThis.localStorage?.getItem(COMPOSITE_PANE_MODE_KEY)==='body')compositePaneMode='body';}catch{}
 const writeSeries=createSeriesWriter();
 const optionCache=new WeakMap(),markerCache=new WeakMap();
 function setOptions(target,options){const key=JSON.stringify(options);if(optionCache.get(target)===key)return;target.applyOptions(options);optionCache.set(target,key);}
@@ -115,6 +119,10 @@ let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRa
 const sourceName=key=>({SPYUSDT:'SPY',QQQUSDT:'QQQ',COMPOSITE:'Composite'}[key]);
 const signed=x=>Number.isFinite(x)?`${x>0?'+':''}${fmt(x)}`:'—';
 const signLabel=x=>x>0?'+':x<0?'−':'0';
+function syncCompositePaneModeButton(){
+  const bodyMode=compositePaneMode==='body',button=$('composite-nf-mode');
+  if(button){button.textContent=bodyMode?'Pane C: Thân nến':'Pane C: Taker NF';button.setAttribute('aria-pressed',String(bodyMode));button.title=bodyMode?'Đang hiển thị tổng độ dài thân nến giá có dấu, cập nhật theo nến live. Nhấn để chuyển về Taker NF.':'Đang hiển thị Taker NF tích lũy. Nhấn để chuyển sang tổng độ dài thân nến giá live.';}
+}
 const symmetricAutoscale=original=>{const info=original();return info?.priceRange?{...info,priceRange:symmetricPriceRange(info.priceRange)}:info;};
 const LOWER_PANE_SCALE_MARGINS={top:.08,bottom:.08};
 const tone=x=>x>0?'positive':x<0?'negative':'neutral';
@@ -792,11 +800,16 @@ function render(fit=false){
   wlrH1StyleMap=new Map((h1Wlr?wlrH1Styles(priceBands,h1ScoreRecords,{now:cache?.serverTime??Date.now(),alignment:'box',boxStates:h1CandleMap,scoreColor:true}):[]).map(x=>[x.t,x]));
   wlrThicknessMap=trendThickness;const currentThickness=trendThickness.get(p.at(-1)?.t);$('chart').dataset.wlrThicknessModel='slope-r2-flow-noise';$('chart').dataset.wlrThicknessMax=String(WLR_SLOPE_DEFAULTS.maxWidth);$('chart').dataset.wlrThicknessTrendWeight=String(WLR_SLOPE_DEFAULTS.trendWeight);$('chart').dataset.wlrThicknessWindow=String(WLR_SLOPE_DEFAULTS.window);$('chart').dataset.wlrThicknessPairs=String(currentThickness?.pairs??0);
   writeSeries('priceMid',series.priceMid,priceLineData(priceBands,maps.COMPOSITE??new Map(),wlrVolumeStrengthMap,trendThickness),seriesContext);updateAbaBandColors();
-  const takerSource=$('signal').value,takerRows=rows[takerSource]??[];
-  takerNfClusterRows=clusterTakerNf(takerRows,new Map(takerRows.map(row=>[row.t,row])),bodyVolumeByTime,STEPS[$('interval').value],cache?.serverTime??0,new Map(p.map(row=>[row.t,row])));
+  const takerSource=$('signal').value,takerRows=rows[takerSource]??[],paneBodyMode=compositePaneMode==='body',step=STEPS[$('interval').value],now=cache?.serverTime??0;
+  takerNfClusterRows=clusterTakerNf(takerRows,new Map(takerRows.map(row=>[row.t,row])),bodyVolumeByTime,step,now);
+  compositePaneRows=paneBodyMode?clusterCandleBody(p,bodyVolumeByTime,step,now):takerNfClusterRows;
   const mirrorCompositeNf=$('composite-nf-mirror')?.checked??false;
-  const displayTakerNfRows=mirrorCompositeNf?takerNfClusterRows.map(point=>Number.isFinite(point.value)?{...point,value:-point.value,color:point.value>0?'#ff4163':point.value<0?'#08e8a9':'#68778a'}:point):takerNfClusterRows;
-  writeSeries('COMPOSITE',series.COMPOSITE,displayTakerNfRows,seriesContext+'|'+takerSource+'|spy-body-clusters|mirror:'+mirrorCompositeNf);
+  const displayCompositePaneRows=mirrorCompositeNf?compositePaneRows.map(point=>Number.isFinite(point.value)?{...point,value:-point.value,color:point.value>0?'#ff4163':point.value<0?'#08e8a9':'#68778a'}:point):compositePaneRows;
+  if(compositePaneFormatMode!==compositePaneMode){
+    series.COMPOSITE.applyOptions({priceFormat:{type:'custom',formatter:paneBodyMode?fmt:fmtK}});
+    compositePaneFormatMode=compositePaneMode;
+  }
+  writeSeries('COMPOSITE',series.COMPOSITE,displayCompositePaneRows,seriesContext+'|'+takerSource+'|mode:'+compositePaneMode+'|spy-v-clusters|mirror:'+mirrorCompositeNf);
   const step=STEPS[$('interval').value];
   writeSeries('alignment',series.alignment,volumeDeltaBandData(spyVolumeDeltaRows,bodyVolumeByTime),seriesContext);
   oiBottomLayer?.update({bars:p,oiByTime:oiWidths,spyVByTime:bodyVolumeByTime,step,now:cache?Date.now()+serverOffsetMs:0,symbol:$('symbol').value,interval:$('interval').value,oiInterval:oiStamp,liveSample:currentOiLoader.error?null:currentOiLoader.sample});
@@ -861,13 +874,25 @@ function positionFixedPaneReadouts(){
 }
 function latestFiniteValue(data,key){for(let i=data.length-1;i>=0;i--)if(Number.isFinite(data[i]?.[key]))return data[i][key];return null;}
 function updateFixedPaneReadouts(){
-  const takerSource=$('signal').value,rawTakerValue=latestFiniteValue(takerNfClusterRows,'value'),mirrored=$('composite-nf-mirror')?.checked??false,takerValue=Number.isFinite(rawTakerValue)&&mirrored?-rawTakerValue:rawTakerValue,compositeNode=$('composite-flow-fixed');compositeNode.textContent=`Σ C Taker NF · ${sourceName(takerSource)} ${fmtK(takerValue)}`;compositeNode.className=`pane-fixed-readout ${Number.isFinite(takerValue)?takerValue>=0?'positive':'negative':'missing'}`;compositeNode.style.display=$('composite').checked?'block':'none';
-  compositeNode.title=[
-    `Σ C Taker NF · ${sourceName(takerSource)} — cộng dồn NF có dấu trong từng cụm màu SPY V thân nến.`,
+  const bodyMode=compositePaneMode==='body',takerSource=$('signal').value,priceSource=$('symbol').value,source=bodyMode?priceSource:takerSource,rawValue=latestFiniteValue(compositePaneRows,'value'),mirrored=$('composite-nf-mirror')?.checked??false,value=Number.isFinite(rawValue)&&mirrored?-rawValue:rawValue;
+  const label=bodyMode?`Σ C Thân nến · ${sourceName(source)}`:`Σ C Taker NF · ${sourceName(source)}`,valueText=bodyMode?(Number.isFinite(value)?fmt(value)+' điểm':'—'):(Number.isFinite(value)?fmtK(value):'—'),compositeNode=$('composite-flow-fixed');
+  compositeNode.textContent=`${label} ${valueText}`;compositeNode.className=`pane-fixed-readout ${Number.isFinite(value)?value>=0?'positive':'negative':'missing'}`;compositeNode.style.display=$('composite').checked?'block':'none';
+  const checkboxLabel=$('composite')?.closest('label'),labelNode=$('composite-pane-label');
+  if(labelNode)labelNode.textContent=bodyMode?`C Thân nến Σ · ${sourceName(priceSource)}`:`C Taker NF · ${sourceName(takerSource)}`;
+  if(checkboxLabel)checkboxLabel.title=bodyMode?'Tích lũy độ dài thân nến giá (close − open), chia cụm theo dấu SPY V thân nến. Giá live được tính lại theo mỗi lần cập nhật; không cộng trùng.':'Tích lũy Taker NF thô từ Nguồn Strength đang chọn, chia cụm theo dấu SPY V thân nến. Cập nhật nến live; không lọc NF theo hướng giá.';
+  $('chart').dataset.compositeStrengthOverlayLabel=bodyMode?'Cumulative signed candle body':'C Taker NF';
+  syncCompositePaneModeButton();
+  compositeNode.title=bodyMode?[
+    `${label} — tổng thân nến có dấu trong từng cụm SPY V cùng dấu.`,
+    'Mỗi nến giá đóng góp close − open; thân tăng cộng, thân giảm trừ, doji bằng 0. Dấu của thân giá tự quyết định dấu đóng góp; dấu SPY V chỉ chia cụm và reset khi đổi dấu, thiếu dữ liệu hoặc có khoảng trống.',
+    'Đơn vị điểm giá. Nến live được tính lại từ open tới giá hiện tại mỗi lần tải lại khoảng 3 giây; giá trị có thể đổi chiều trước khi nến đóng.',
+    mirrored?'Đang bật gương: đảo dấu và màu hiển thị.':'Gương tắt: hiển thị dấu và màu gốc.'
+  ].join('\n'):[
+    `${label} — cộng NF có dấu trong từng cụm SPY V thân nến.`,
     `NF(${sourceName(takerSource)}) = taker buy quote − taker sell quote = 2 × taker buy quote − tổng quote volume. Composite = NF(SPY) + NF(QQQ); SPY hoặc QQQ dùng NF riêng theo Nguồn Strength.`,
-    'Đơn vị USDT; K = nghìn, M = triệu. Dương: tổng mua chủ động trội trong cụm; âm: tổng bán chủ động trội. Màu cột theo dấu tổng NF: dương xanh, âm đỏ, bằng 0 xám.',
-    mirrored?'Đang bật gương: đảo dấu giá trị và màu cột hiển thị; dữ liệu NF gốc không đổi.':'Gương tắt: hiển thị dấu và màu theo NF gốc.',
-    'Chỉ cộng NF cùng dấu với thân nến giá đang xem; NF ngược chiều không được cộng, doji hoặc thiếu dữ liệu để trống. Tích lũy bắt đầu lại khi đổi màu SPY V, đổi hướng thân nến hoặc có khoảng trống dữ liệu. Nến live tính lại khoảng 3 giây để không cộng trùng. NF gốc không đổi và vẫn dùng cho các phân tích khác.'
+    'Đơn vị USDT; K = nghìn, M = triệu. Dương: net taker buy; âm: net taker sell. Màu cột theo dấu tổng; scale đối xứng quanh 0.',
+    mirrored?'Đang bật gương: đảo dấu và màu hiển thị.':'Gương tắt: hiển thị dấu và màu gốc.',
+    'Cộng toàn bộ NF thô, không lọc theo hướng giá. Tích lũy reset khi dấu SPY V đổi, thiếu dữ liệu hoặc có khoảng trống.'
   ].join('\n');
   requestAnimationFrame(positionFixedPaneReadouts);
 }
@@ -1130,6 +1155,12 @@ if(init()){
   chartCard.classList.add('fullscreen-fallback');syncFullChart();
   restoreSavedPaneLayout();
   $('export').onclick=exportCSV;
+  syncCompositePaneModeButton();
+  $('composite-nf-mode').onclick=()=>{
+    compositePaneMode=compositePaneMode==='taker'?'body':'taker';
+    try{globalThis.localStorage?.setItem(COMPOSITE_PANE_MODE_KEY,compositePaneMode);}catch{}
+    render(false);
+  };
   const changeCalendarFilter=()=>{delete $('calendar-list').dataset.positioned;renderCalendar();};$('calendar-impact').onchange=changeCalendarFilter;$('calendar-currency').onchange=changeCalendarFilter;$('calendar-refresh').onclick=refreshCalendar;
   ensureStudiesWorker();studiesWorker.postMessage({type:'prefetch'});
   void refreshOiWidths($('interval').value);
