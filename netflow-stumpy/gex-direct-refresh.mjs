@@ -1,5 +1,5 @@
-import {buildTradyticsSnapshot,calibrateTradyticsSnapshot,shouldReplaceTradytics} from './gex-tradytics.mjs?v=20261130-gex-eow1';
-import {buildDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261201-dex1';
+import {buildTradyticsSnapshot,calibrateTradyticsSnapshot,shouldReplaceTradytics} from './gex-tradytics.mjs?v=20261218-spx-spy-gex1';
+import {buildDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261218-spx-spy-gex1';
 export async function loadPublicTradyticsKey(fetcher=fetch){
   const filename='tradytics-public-config.json';
   const urls=[
@@ -15,9 +15,9 @@ export async function loadPublicTradyticsKey(fetcher=fetch){
   }catch{}
   throw Error('Chưa tải được cấu hình gọi API trực tiếp; bản cấu hình đang chờ hệ thống xuất bản.');
 }
-async function exposure(key,greek,fetcher,onApiResponse){
+async function exposure(key,symbol,greek,fetcher,onApiResponse){
   const url=new URL('https://tradytics.com/api/public/v1/options/exposure');
-  for(const [name,value] of Object.entries({symbol:'SPX',greek,by:'strike',dte:5,apiKey:key}))url.searchParams.set(name,value);
+  for(const [name,value] of Object.entries({symbol,greek,by:'strike',dte:5,apiKey:key}))url.searchParams.set(name,value);
   let response;
   try{response=await fetcher(url.href,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)});}
   catch{onApiResponse?.(null);throw Error('Không kết nối được Tradytics (mạng, CORS hoặc hết thời gian chờ).');}
@@ -25,17 +25,18 @@ async function exposure(key,greek,fetcher,onApiResponse){
   if(!response.ok)throw Error('Tradytics HTTP '+response.status+(response.status===429?' · đã chạm giới hạn API.':response.status===401||response.status===403?' · khóa chưa được cấp quyền truy cập.':'.'));
   try{return await response.json();}catch{throw Error('Tradytics chưa trả về JSON hợp lệ.');}
 }
-export async function fetchDirectTradytics({fetcher=fetch,currentGex=null,currentDex=null,now=Date.now(),onApiResponse=null}={}){
+export async function fetchDirectTradytics({fetcher=fetch,currentGex=null,currentDex=null,now=Date.now(),onApiResponse=null,symbol='SPX'}={}){
+  const source=symbol==='SPY'?'SPY':'SPX';
   const key=await loadPublicTradyticsKey(fetcher);
   const results=await Promise.allSettled([
     (async()=>{
-      const raw=buildTradyticsSnapshot(await exposure(key,'gamma',fetcher,onApiResponse),null,now,{dte:5,group:'5dte'});
+      const raw=buildTradyticsSnapshot(await exposure(key,source,'gamma',fetcher,onApiResponse),null,now,{dte:5,group:'5dte',symbol:source});
       if(currentGex?.mapping&&!shouldReplaceTradytics(currentGex,raw))return {outcome:'unchanged',snapshot:currentGex,sourceAt:raw.snapshotAt,sourceDate:raw.date};
       const snapshot=await calibrateTradyticsSnapshot(raw,fetcher);
       return {outcome:'updated',snapshot,sourceAt:raw.snapshotAt,sourceDate:raw.date};
     })(),
     (async()=>{
-      const raw=buildDexSnapshot(await exposure(key,'delta',fetcher,onApiResponse),null,now);
+      const raw=buildDexSnapshot(await exposure(key,source,'delta',fetcher,onApiResponse),null,now,source);
       if(currentDex?.mapping&&Date.parse(currentDex.snapshotAt)>=Date.parse(raw.snapshotAt))return {outcome:'unchanged',snapshot:currentDex,sourceAt:raw.snapshotAt,sourceDate:raw.date};
       const snapshot=await calibrateDexSnapshot(raw,fetcher);
       return {outcome:'updated',snapshot,sourceAt:raw.snapshotAt,sourceDate:raw.date};

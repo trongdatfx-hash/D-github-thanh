@@ -1,12 +1,13 @@
-import {fetchPublishedExposure} from './exposure-published.mjs?v=20261203-gex-sync1';
+import {fetchPublishedExposure} from './exposure-published.mjs?v=20261218-spx-spy-gex1';
 import {drawDexPotential} from './dex-potential.mjs?v=20261202-dex-potential1';
-import {targetReference} from './gex-tradytics.mjs?v=20261203-gex-sync1';
+import {targetReference} from './gex-tradytics.mjs?v=20261218-spx-spy-gex1';
 import {gexMapping} from './gex-calibration.mjs?v=20261126-gex3';
 export const DEX_CACHE_KEY='netflow:dex:tradytics:5dte:v1';
+export function dexCacheKey(symbol='SPX'){return symbol==='SPY'?'netflow:dex:tradytics:spy:5dte:v1':DEX_CACHE_KEY;}
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
-export function buildDexSnapshot(body,reference=null,now=Date.now()){
-  const d=body?.data,time=Date.parse(d?.time);
-  if(d?.symbol!=='SPX'||d.greek!=='delta'||d.unit!=='shares'||!finite(d.spot)||d.spot<=0||!finite(d.total)||!Number.isFinite(time)||time>now+60000||!/^\d{4}-\d{2}-\d{2}$/.test(d.date??'')||!Array.isArray(d.rows)||!d.rows.length||d.rows.length>5000||d.next_cursor)throw Error('DEX 5DTE không đầy đủ hoặc sai đơn vị shares.');
+export function buildDexSnapshot(body,reference=null,now=Date.now(),symbol=null){
+  const expected=symbol==='SPY'||body?.data?.symbol==='SPY'?'SPY':'SPX',d=body?.data,time=Date.parse(d?.time);
+  if(d?.symbol!==expected||d.greek!=='delta'||d.unit!=='shares'||!finite(d.spot)||d.spot<=0||!finite(d.total)||!Number.isFinite(time)||time>now+60000||!/^\d{4}-\d{2}-\d{2}$/.test(d.date??'')||!Array.isArray(d.rows)||!d.rows.length||d.rows.length>5000||d.next_cursor)throw Error('DEX 5DTE không đầy đủ hoặc sai đơn vị shares.');
   const seen=new Set(),rows=d.rows.map(r=>{
     if(!finite(r.strike)||r.strike<=0||seen.has(r.strike)||![r.call,r.put,r.net].every(finite)||Math.abs(r.call+r.put-r.net)>Math.max(.01,(Math.abs(r.call)+Math.abs(r.put))*1e-4))throw Error('Strike DEX không hợp lệ.');
     seen.add(r.strike);return {strike:r.strike,call:r.call,put:r.put,net:r.net};
@@ -14,12 +15,14 @@ export function buildDexSnapshot(body,reference=null,now=Date.now()){
   const sum=rows.reduce((s,r)=>s+r.net,0),gross=rows.reduce((s,r)=>s+Math.abs(r.net),0);
   if(Math.abs(sum-d.total)>Math.max(.01,gross*1e-4))throw Error('Tổng DEX không khớp các strike.');
   if(reference&&(!finite(reference.price)||reference.price<=0||!finite(reference.time)||reference.time>time||time-reference.time>60000))throw Error('Thiếu giá hiệu chỉnh tại snapshot DEX.');
-  return {version:1,source:'TRADYTICS',symbol:'SPX',targetSymbol:'SPYUSDT',greek:'delta',unit:'shares',dte:5,group:'5dte',date:d.date,snapshotAt:new Date(time).toISOString(),collectedAt:new Date(now).toISOString(),spot:d.spot,total:d.total,model:String(d.model??''),rows,mapping:reference?{mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time}:null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,targetReferenceKind:reference?(reference.kind??'trade'):null,revision:'dex:5dte:'+new Date(time).toISOString()+':'+rows.length+':'+d.total};
+  return {version:1,source:'TRADYTICS',symbol:expected,targetSymbol:'SPYUSDT',greek:'delta',unit:'shares',dte:5,group:'5dte',date:d.date,snapshotAt:new Date(time).toISOString(),collectedAt:new Date(now).toISOString(),spot:d.spot,total:d.total,model:String(d.model??''),rows,mapping:reference?(expected==='SPX'?{mode:'PAIR_SHIFT',source:d.spot,target:reference.price,scale:10,referenceTime:time}:{mode:'PAIR_RATIO',source:d.spot,target:reference.price,scale:1,referenceTime:time}):null,targetReferenceAt:reference?new Date(reference.time).toISOString():null,targetReferenceKind:reference?(reference.kind??'trade'):null,revision:'dex:'+expected+':5dte:'+new Date(time).toISOString()+':'+rows.length+':'+d.total};
 }
 export function validateDexSnapshot(s){
-  if(s?.version!==1||s.source!=='TRADYTICS'||s.targetSymbol!=='SPYUSDT'||s.greek!=='delta'||s.dte!==5||s.group!=='5dte')throw Error('Chỉ dùng DEX 5DTE.');
-  const rebuilt=buildDexSnapshot({data:{...s,time:s.snapshotAt}},s.mapping?{price:s.mapping.target,time:Date.parse(s.targetReferenceAt),kind:s.targetReferenceKind}:null,Date.parse(s.collectedAt));
-  if(s.mapping&&(s.mapping.source!==s.spot||s.mapping.scale!==10||s.mapping.mode!=='PAIR_SHIFT'||s.mapping.referenceTime!==Date.parse(s.snapshotAt)))throw Error('Hiệu chỉnh DEX không hợp lệ.');
+  const symbol=s?.symbol==='SPY'?'SPY':'SPX';
+  if(s?.version!==1||s.source!=='TRADYTICS'||s.symbol!==symbol||s.targetSymbol!=='SPYUSDT'||s.greek!=='delta'||s.dte!==5||s.group!=='5dte')throw Error('Chỉ dùng DEX 5DTE.');
+  const rebuilt=buildDexSnapshot({data:{...s,time:s.snapshotAt}},s.mapping?{price:s.mapping.target,time:Date.parse(s.targetReferenceAt),kind:s.targetReferenceKind}:null,Date.parse(s.collectedAt),symbol);
+  const validMapping=s.mapping&&(s.mapping.source===s.spot&&s.mapping.referenceTime===Date.parse(s.snapshotAt)&&(symbol==='SPX'?s.mapping.scale===10&&s.mapping.mode==='PAIR_SHIFT':s.mapping.scale===1&&s.mapping.mode==='PAIR_RATIO'));
+  if(s.mapping&&!validMapping)throw Error('Hiệu chỉnh DEX không hợp lệ.');
   return {...rebuilt,mapping:rebuilt.mapping?gexMapping(rebuilt.mapping):null};
 }
 export async function calibrateDexSnapshot(s,fetcher=fetch){
@@ -29,12 +32,13 @@ export async function calibrateDexSnapshot(s,fetcher=fetch){
     const r=await fetcher(host+'/fapi/v1/klines?symbol=SPYUSDT&interval=1m&startTime='+(time-120000)+'&endTime='+time+'&limit=3',{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!r.ok)continue;
     const rows=await r.json(),reference={...targetReference(rows.map(r=>({T:r[6],p:r[4]})),s.snapshotAt),kind:'m1-close'};
-    return validateDexSnapshot(buildDexSnapshot({data:{...s,time:s.snapshotAt}},reference,Date.parse(s.collectedAt)));
+    return validateDexSnapshot(buildDexSnapshot({data:{...s,time:s.snapshotAt}},reference,Date.parse(s.collectedAt),s.symbol));
   }catch{}
   throw Error('Chờ giá SPYUSDT tại snapshot DEX.');
 }
-export async function fetchDexSnapshot(fetcher=fetch){
-  return fetchPublishedExposure('dex-tradytics.json',validateDexSnapshot,fetcher);
+export async function fetchDexSnapshot(fetcher=fetch,symbol='SPX'){
+  const source=symbol==='SPY'?'SPY':'SPX';
+  return fetchPublishedExposure(source==='SPX'?'dex-tradytics.json':'dex-tradytics-spy.json',validateDexSnapshot,fetcher);
 }
 
 export function selectDexRows(s,range=3){return s.rows.filter(r=>!Number(range)||Math.abs(r.strike/s.spot-1)<=Number(range)/100);}

@@ -1,7 +1,7 @@
 import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20261203-gex-sync1';
 import {gexDynamicMarks,createGexM5Feed} from './gex-dynamic.mjs?v=20261130-gex-dots1';
 import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261214-auto-gex-fallback1';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261218-spx-spy-gex1';
 import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {gexAccelerationZones} from './gex-acceleration-zones.mjs?v=20261216-rth-zones2';
@@ -117,7 +117,7 @@ export function mountGex({chart,price,context}){
     const selection=autoLayer?.selection();
     try{globalThis.localStorage.setItem(RTH_ZONES_KEY,String(rthZonesToggle.checked));}catch{}
     try{globalThis.localStorage.setItem(GEX_DEX_ZONES_KEY,String(srZonesToggle.checked));}catch{}
-    return {version:7,source:'TRADYTICS',group:selection?.group??'5dte',dte:selection?.snapshot?.dte??null,enabled:toggle.checked,dexEnabled:dexToggle.checked,dexLineEnabled:dexLineToggle.checked,lineEnabled:lineToggle.checked,dotsEnabled:dotsToggle.checked,rthZonesEnabled:rthZonesToggle.checked,srZonesEnabled:srZonesToggle.checked};
+    return {version:8,source:'TRADYTICS',symbol:selection?.symbol??'SPX',group:selection?.group??'5dte',dte:selection?.snapshot?.dte??null,enabled:toggle.checked,dexEnabled:dexToggle.checked,dexLineEnabled:dexLineToggle.checked,lineEnabled:lineToggle.checked,dotsEnabled:dotsToggle.checked,rthZonesEnabled:rthZonesToggle.checked,srZonesEnabled:srZonesToggle.checked};
   }
   dexLineToggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
   dexToggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});

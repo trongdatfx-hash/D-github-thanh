@@ -1,5 +1,5 @@
-import {gexCacheKey,requireTradyticsScope} from './gex-tradytics.mjs?v=20261203-gex-sync1';
-import {DEX_CACHE_KEY,validateDexSnapshot} from './dex-tradytics.mjs?v=20261203-gex-sync1';
+import {gexCacheKey,requireTradyticsScope} from './gex-tradytics.mjs?v=20261218-spx-spy-gex1';
+import {DEX_CACHE_KEY,dexCacheKey,validateDexSnapshot} from './dex-tradytics.mjs?v=20261218-spx-spy-gex1';
 
 export const GEX_DEVICE_KEY=gexCacheKey('5dte');
 export const DEX_DEVICE_KEY=DEX_CACHE_KEY;
@@ -9,7 +9,7 @@ const DEVICE_STORE='snapshots';
 
 function normalizeGex(value){
   const {profile,...persist}=value;
-  const {profile:ignored,...validated}=requireTradyticsScope(persist,'5dte');
+  const {profile:ignored,...validated}=requireTradyticsScope(persist,'5dte',persist.symbol);
   return validated;
 }
 function normalizeDex(value){return validateDexSnapshot(value);}
@@ -100,14 +100,14 @@ async function load(storage,indexedDB,key,validate){
 }
 
 export function saveGexDeviceSnapshot(storage,snapshot,indexedDB=globalThis.indexedDB){
-  return save(storage,indexedDB,GEX_DEVICE_KEY,snapshot,normalizeGex,'GEX');
+  return save(storage,indexedDB,gexCacheKey('5dte',snapshot?.symbol),snapshot,normalizeGex,'GEX');
 }
 export function saveDexDeviceSnapshot(storage,snapshot,indexedDB=globalThis.indexedDB){
-  return save(storage,indexedDB,DEX_DEVICE_KEY,snapshot,normalizeDex,'DEX');
+  return save(storage,indexedDB,dexCacheKey(snapshot?.symbol),snapshot,normalizeDex,'DEX');
 }
-export function loadGexDeviceSnapshot(storage,indexedDB=globalThis.indexedDB){
-  return load(storage,indexedDB,GEX_DEVICE_KEY,normalizeGex);
+export function loadGexDeviceSnapshot(storage,indexedDB=globalThis.indexedDB,symbol='SPX'){
+  return load(storage,indexedDB,gexCacheKey('5dte',symbol),normalizeGex);
 }
-export function loadDexDeviceSnapshot(storage,indexedDB=globalThis.indexedDB){
-  return load(storage,indexedDB,DEX_DEVICE_KEY,normalizeDex);
+export function loadDexDeviceSnapshot(storage,indexedDB=globalThis.indexedDB,symbol='SPX'){
+  return load(storage,indexedDB,dexCacheKey(symbol),normalizeDex);
 }
