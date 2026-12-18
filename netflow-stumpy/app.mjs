@@ -331,12 +331,12 @@ function saveChartSetup(){
     const controls={};for(const id of SETUP_CONTROL_IDS){const node=$(id);if(node)controls[id]=node.type==='checkbox'?node.checked:node.value;}
     const visible=chart.timeScale().getVisibleRange(),timeRange=visible&&Number.isFinite(Number(visible.from))&&Number.isFinite(Number(visible.to))?{from:Number(visible.from),to:Number(visible.to)}:null;
     const logicalRange=chart.timeScale().getVisibleLogicalRange(),priceRanges=capturePriceRanges();
-    if(daoV2Stats&&!daoV2Stats.saveSetup())throw Error('Không lưu được setup TK V₂; kiểm tra phí hoặc quyền lưu trữ');
+    const tkV2Saved=daoV2Stats?daoV2Stats.saveSetup():true;
     localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...readChartSetup(),version:1,savedAt:Date.now(),controls:{...controls,...(gex?{'gex-spectrum-toggle':gex.enabled}:{})},timeRange,logicalRange,priceRanges,...(paneHeightRatios?{paneHeightRatios}:{}),...(gex?{gex}:{})}));
     const verified=readChartSetup()?.paneHeightRatios;
     if(!verified||verified.length!==paneHeightRatios.length||verified.some((ratio,index)=>ratio!==paneHeightRatios[index]))throw Error('Chưa xác nhận được tỷ lệ pane đã lưu; hãy thử lại');
     button.textContent='✓ '+paneHeightRatios.map(ratio=>Math.round(ratio*100)).join('/')+'%';
-    button.title='Đã lưu tỷ lệ pane Giá / SPY V / C Taker NF: '+paneHeightRatios.map(ratio=>(ratio*100).toFixed(1)+'%').join(' / ');
+    button.title='Đã lưu setup chart trên trình duyệt này · tỷ lệ pane Giá / SPY V / C Taker NF: '+paneHeightRatios.map(ratio=>(ratio*100).toFixed(1)+'%').join(' / ')+(tkV2Saved?'':' · Phần setup TK V₂ chưa lưu được; xem trạng thái riêng của TK V₂.');
   }catch(error){button.textContent='Không lưu được';button.title=error.message;}
   clearTimeout(saveSetupTimer);saveSetupTimer=setTimeout(()=>{button.textContent='Lưu setup';button.title='Lưu toàn bộ lựa chọn, tỷ lệ kích thước các pane và vùng thời gian đang xem trên trình duyệt này';},1800);
 }
@@ -768,6 +768,7 @@ function drawDaySeparators(){
   const bitmapWidth=Math.round(width*dpr),bitmapHeight=Math.round(height*dpr);if(canvas.width!==bitmapWidth||canvas.height!==bitmapHeight){canvas.width=bitmapWidth;canvas.height=bitmapHeight;}
   const context=canvas.getContext('2d');context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
   canvas.dataset.count=String(dayBoundaries.length);
+  canvas.dataset.rthLabels='0';
   if(!$('markers').checked||!dayBoundaries.length)return;
   const scaleWidth=chart.priceScale('right',0)?.width?.()??56,right=width-scaleWidth,bottom=height-26;
   context.save();context.strokeStyle='rgba(126,154,188,.38)';context.lineWidth=1;
@@ -775,6 +776,21 @@ function drawDaySeparators(){
     const x=chart.timeScale().timeToCoordinate(time/1000);if(!Number.isFinite(x)||x<0||x>right)continue;
     const crisp=Math.round(x)+.5;context.beginPath();context.moveTo(crisp,0);context.lineTo(crisp,bottom);context.stroke();
   }
+  const bars=rows[$('symbol').value]??[],rthStarts=[];let previousDay=null,previousSession=null;
+  for(const bar of bars){
+    if(bar.session==='RTH'&&(previousSession!=='RTH'||bar.day!==previousDay))rthStarts.push(bar);
+    previousDay=bar.day;previousSession=bar.session;
+  }
+  context.font='700 10px system-ui,sans-serif';context.textBaseline='middle';
+  let visibleRth=0;
+  for(const bar of rthStarts){
+    const x=chart.timeScale().timeToCoordinate(bar.t/1000);if(!Number.isFinite(x)||x<0||x>right)continue;
+    const labelWidth=30,labelHeight=17,labelX=Math.min(right-labelWidth,Math.max(2,Math.round(x+4))),labelY=5;
+    context.fillStyle='rgba(248,188,98,.94)';context.fillRect(labelX,labelY,labelWidth,labelHeight);
+    context.fillStyle='#17202b';context.fillText('RTH',labelX+6,labelY+labelHeight/2);
+    visibleRth++;
+  }
+  canvas.dataset.rthLabels=String(visibleRth);
   context.restore();
 }
 
