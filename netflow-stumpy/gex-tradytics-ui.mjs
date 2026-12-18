@@ -1,10 +1,10 @@
 import {GEX_API_USAGE_KEY,recordApiResponse,apiUsageText} from './gex-api-usage.mjs?v=20261202-auto2';
-import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261218-spx-spy-gex1';
+import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261218-spy-nullspot2';
 import {GEX_PLAN_GRACE_MS,gexScheduleState} from './gex-schedule-status.mjs?v=20261214-staged-rth-cadence1';
-import {DEX_CACHE_KEY,dexCacheKey,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261218-spx-spy-gex1';
-import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261218-spx-spy-gex1';
-import {TRADYTICS_GROUP_KEY,TRADYTICS_SOURCE_KEY,tradyticsSource,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261218-spx-spy-gex1';
-import {saveGexDeviceSnapshot,saveDexDeviceSnapshot,loadGexDeviceSnapshot,loadDexDeviceSnapshot} from './gex-device-save.mjs?v=20261218-spx-spy-gex1';
+import {DEX_CACHE_KEY,dexCacheKey,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261218-spy-nullspot2';
+import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261218-spy-nullspot2';
+import {TRADYTICS_GROUP_KEY,TRADYTICS_SOURCE_KEY,tradyticsSource,gexGroupLabel,gexCacheKey,TRADYTICS_RANGE_KEY,selectTradyticsProfile,fetchTradyticsSnapshot,calibrateTradyticsSnapshot,requireTradyticsScope,shouldReplaceTradytics,tradyticsStatus} from './gex-tradytics.mjs?v=20261218-spy-nullspot2';
+import {saveGexDeviceSnapshot,saveDexDeviceSnapshot,loadGexDeviceSnapshot,loadDexDeviceSnapshot} from './gex-device-save.mjs?v=20261218-spy-nullspot2';
 export function mountTradyticsGex({panel,onChange,onDisplayChange=onChange,show,context=()=>({}),getM5=null}){
   let snapshot=null,message='',rangePct=3,group='5dte',sourceLabel='Bản lưu trên thiết bị';
   const storage=globalThis.localStorage;let symbol='SPX';
