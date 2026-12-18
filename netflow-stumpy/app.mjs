@@ -108,7 +108,7 @@ function setOptions(target,options){const key=JSON.stringify(options);if(optionC
 function setMarkers(target,data){const key=JSON.stringify(data);if(markerCache.get(target)===key)return;target.setMarkers(data);markerCache.set(target,key);}
 function layoutCBodyOiMarkers(markers,occupied=[]){
   const host=$('chart'),timeScale=chart?.timeScale?.();if(!host||!timeScale)return markers;
-  const axisWidth=chart.priceScale('right',0)?.width?.()??56,right=host.clientWidth-axisWidth,barSpacing=Math.max(1,Number(timeScale.options?.().barSpacing)||6);
+  const axisWidth=chart.priceScale('right',0)?.width?.()??56,right=host.clientWidth-axisWidth;
   const lanes={aboveBar:[],belowBar:[]};
   const intervalFor=marker=>{
     const x=timeScale.timeToCoordinate(Number(marker.time));if(!Number.isFinite(x)||x<0||x>right)return null;
