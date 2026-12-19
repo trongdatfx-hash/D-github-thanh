@@ -1,9 +1,8 @@
 import {loadPublicTradyticsKey} from './gex-direct-refresh.mjs?v=20261219-spx-0dte-pair5';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-spx-0dte-pair5';
 import {sessionsFor,newYorkTime} from '../scripts/gex-update-schedule.mjs?v=20261214-staged-rth-cadence1';
-const AUTO_SLOT_KEY=CACHE_KEY+':auto-slot:v1';
-
 const CACHE_KEY='netflow:gex:spx0dte-spy5dte-pair:v3';
+const AUTO_SLOT_KEY=CACHE_KEY+':auto-slot:v1';
 const finite=value=>Number.isFinite(Number(value));
 function findRows(body){
   const data=body?.data??body;
