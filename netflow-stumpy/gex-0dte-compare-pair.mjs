@@ -80,25 +80,44 @@ async function fetchFlow(key,previous,day,onApiResponse){
   const body=await request(url,fetch,'SPY Δ Flow',onApiResponse);
   return mergeDeltaFlow(previous,body,day);
 }
-export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true}={}){
+export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true,isLeftEnabled=()=>true}={}){
   const section=document.createElement('section');section.className='gex-0dte-compare';
-  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-refresh">Cập nhật phổ đang chọn</button><button type="button" class="profile-save">Lưu phổ đang chọn</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc tối đa một lượt Tradytics cho chế độ đang chọn. Đổi chế độ sẽ dùng bản lưu tại mốc đó hoặc cập nhật ngay. Cập nhật thủ công tính thêm một lượt.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
+  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-refresh">Cập nhật phổ đang chọn</button><button type="button" class="profile-save">Lưu phổ đang chọn</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ bên phải sẽ dùng bản lưu tại mốc đó hoặc cập nhật ngay. Cập nhật thủ công tính thêm một lượt.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
   const style=document.createElement('style');
   style.textContent='.gex-0dte-compare{padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27;margin:8px 0;white-space:normal}.gex-0dte-compare h3{font-size:14px;margin:0 0 8px}.gex-0dte-compare small{display:block;font-size:11px;line-height:1.45;color:#bac7d5;margin:6px 0}.gex-0dte-compare select,.gex-0dte-compare button{width:100%;min-height:36px;margin:4px 0}.gex-0dte-compare .profile-status{color:#ffe4a0}.gex-0dte-compare .profile-schedule{color:#9be9ff}';
   section.append(style);field.prepend(section);
   const select=section.querySelector('.profile-mode'),button=section.querySelector('.profile-refresh'),status=section.querySelector('.profile-status'),schedule=section.querySelector('.profile-schedule');
+  const leftStatus=section.querySelector('.profile-left-status');
   let mode=readLocal(MODE_KEY,'gex');if(!['gex','flow'].includes(mode))mode='gex';
   select.value=mode;
   let cache=readLocal(STATE_KEY,{}),busy=new Set(),attempted=readLocal(STATE_KEY+':attempted',{});
   let range=readLocal(RANGE_KEY,5);if(![0,1,2,5].includes(range))range=5;
   const rangeSelect=section.querySelector('.profile-range');rangeSelect.value=String(range);
-  const publish=()=>eventPair({mode,spx0dte:cache.gex?.series,spyDeltaFlow:cache.flow?.series},range);
+  const publish=()=>eventPair({mode,spy5dte:cache.left?.series,spx0dte:cache.gex?.series,spyDeltaFlow:cache.flow?.series},range);
+  if(!cache.left){const prior=readLocal(CACHE_KEY,{});if(prior.spy5dte?.rows?.length)cache={...cache,left:{series:prior.spy5dte,slot:null}};}
+  leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
   const label=m=>m==='gex'?'SPX 0DTE GEX':'SPY 0DTE Δ Flow';
   function show(){
     const entry=cache[mode];
     status.textContent=label(mode)+(entry?.series?.snapshotAt?' · '+stamp(entry.series.snapshotAt):' · chưa có dữ liệu')+(entry?.raw?.partial?' · còn giao dịch chờ lấy':'');
     button.disabled=busy.has(mode);
     publish();
+  }
+  async function updateLeft({manual=false}={}){
+    const slot=currentSlot(Date.now());
+    if(!isLeftEnabled()||busy.has('left')||(!manual&&(!slot||cache.left?.slot===slot||attempted.left===slot)))return;
+    if(!manual){attempted={...attempted,left:slot};writeLocal(STATE_KEY+':attempted',attempted);}
+    busy.add('left');
+    try{
+      const key=await loadPublicTradyticsKey(),url=new URL('https://tradytics.com/api/public/v1/options/exposure');
+      for(const [n,v] of Object.entries({symbol:'SPY',greek:'gamma',by:'strike',dte:5,apiKey:key}))url.searchParams.set(n,v);
+      let series=readSeries(await request(url,fetch,'SPY 5DTE',onApiResponse),'SPY','gamma');
+      const target=await fetchTargetReference(series.snapshotAt,fetch);
+      series=mapSeries(series,target);
+      cache={...cache,left:{slot,series}};writeLocal(STATE_KEY,cache);publish();
+      leftStatus.textContent='SPY GEX 5DTE · '+stamp(series.snapshotAt);
+    }catch(error){leftStatus.textContent='SPY GEX 5DTE · '+(error?.message??'Chưa cập nhật được.')+' · giữ bản lưu nếu có.';}
+    finally{busy.delete('left');}
   }
   async function update({manual=false}={}){
     const selected=mode,now=Date.now(),slot=currentSlot(now);
@@ -134,26 +153,26 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   rangeSelect.addEventListener('change',()=>{range=Number(rangeSelect.value);writeLocal(RANGE_KEY,range);publish();});
   section.querySelector('.profile-save').addEventListener('click',()=>{
     if(!cache[mode]?.series){status.textContent='Chưa có phổ để lưu.';return;}
-    writeLocal(SAVED_KEY,{mode,entry:cache[mode]});status.textContent='Đã lưu phổ '+label(mode)+' trên thiết bị.';
+    writeLocal(SAVED_KEY,{mode,entry:cache[mode],left:cache.left});status.textContent='Đã lưu phổ '+label(mode)+' trên thiết bị.';
   });
   section.querySelector('.profile-restore').addEventListener('click',()=>{
     const saved=readLocal(SAVED_KEY,null);
     if(!saved?.entry?.series||!['gex','flow'].includes(saved.mode)){status.textContent='Chưa có bản lưu hợp lệ.';return;}
     mode=saved.mode;select.value=mode;writeLocal(MODE_KEY,mode);
-    cache={...cache,[mode]:{...saved.entry,slot:null}};writeLocal(STATE_KEY,cache);show();
+    cache={...cache,...(saved.left?.series?{left:{...saved.left,slot:null}}:{}),[mode]:{...saved.entry,slot:null}};writeLocal(STATE_KEY,cache);if(cache.left?.series)leftStatus.textContent='SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt);show();
     status.textContent='Đã khôi phục '+label(mode)+' · '+stamp(saved.entry.series.snapshotAt);
   });
   select.addEventListener('change',()=>{mode=select.value;writeLocal(MODE_KEY,mode);show();void update();});
-  button.addEventListener('click',()=>void update({manual:true}));
+  button.addEventListener('click',()=>{void update({manual:true});void updateLeft({manual:true});});
   function tick(){
     if(document.hidden)return;
     const slot=currentSlot(Date.now());
     schedule.textContent=slot?'Lịch RTH · '+(cache[mode]?.slot===slot?'đã cập nhật mốc hiện tại':'mốc hiện tại')+' · '+label(mode):'Ngoài các mốc cập nhật RTH.';
-    void update();
+    void update();void updateLeft();
   }
   show();setInterval(tick,15000);
   document.addEventListener('visibilitychange',tick);
   for(const name of ['pageshow','focus','online'])globalThis.addEventListener?.(name,tick);
   tick();
-  return {refresh:()=>void update()};
+  return {refresh:()=>void update(),refreshLeft:()=>void updateLeft()};
 }
