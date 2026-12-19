@@ -3,7 +3,7 @@ import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {sessionsFor,newYorkTime} from '../scripts/gex-update-schedule.mjs?v=20261214-staged-rth-cadence1';
 import {mergeDeltaFlow,deltaFlowSeries,flowSession} from './spy-0dte-delta-flow.mjs?v=20261219-delta1';
 import {closeMinute} from './rth-structure.mjs';
-import {fetchPairSnapshot} from './gex-pair-data.mjs?v=20261219-gex-auto1';
+import {fetchPairSnapshot} from './gex-pair-data.mjs?v=20261219-spy5dte2';
 const CACHE_KEY='netflow:gex:spx0dte-spy5dte-pair:v3';
 const AUTO_SLOT_KEY=CACHE_KEY+':auto-slot:v1';
 const SAVED_PAIR_KEY=CACHE_KEY+':saved-copy:v1';
@@ -83,7 +83,7 @@ async function fetchFlow(key,previous,day,onApiResponse){
 }
 export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true,isLeftEnabled=()=>true}={}){
   const section=document.createElement('section');section.className='gex-0dte-compare';
-  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-refresh">Gọi thủ công hai phổ</button><button type="button" class="profile-save">Lưu phổ đang chọn</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-retry-status" role="status" aria-live="polite"></small><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPX GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ chỉ hiển thị bản đã lưu. Δ Flow dùng tối đa 40 lượt API mỗi ngày trên thiết bị.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
+  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-refresh">Gọi thủ công hai phổ</button><button type="button" class="profile-save">Lưu phổ đang chọn</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-retry-status" role="status" aria-live="polite"></small><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ chỉ hiển thị bản đã lưu. Δ Flow dùng tối đa 40 lượt API mỗi ngày trên thiết bị.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
   const style=document.createElement('style');
   style.textContent='.gex-0dte-compare{padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27;margin:8px 0;white-space:normal}.gex-0dte-compare h3{font-size:14px;margin:0 0 8px}.gex-0dte-compare small{display:block;font-size:11px;line-height:1.45;color:#bac7d5;margin:6px 0}.gex-0dte-compare select,.gex-0dte-compare button{width:100%;min-height:36px;margin:4px 0}.gex-0dte-compare .profile-status{color:#ffe4a0}.gex-0dte-compare .profile-schedule{color:#9be9ff}';
   section.append(style);field.prepend(section);
@@ -94,9 +94,9 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   let cache=readLocal(STATE_KEY,{}),busy=new Set(),attempted=readLocal(STATE_KEY+':attempted',{});
   let range=readLocal(RANGE_KEY,5);if(![0,1,2,5].includes(range))range=5;
   const rangeSelect=section.querySelector('.profile-range');rangeSelect.value=String(range);
-  const publish=()=>eventPair({mode,spx5dte:cache.left?.series,spx0dte:cache.gex?.series,spyDeltaFlow:cache.flow?.series},range);
-  if(cache.left?.series?.symbol!=='SPX')delete cache.left;
-  leftStatus.textContent=cache.left?.series?'SPX GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPX GEX 5DTE · chưa có dữ liệu';
+  const publish=()=>eventPair({mode,spy5dte:cache.left?.series,spx0dte:cache.gex?.series,spyDeltaFlow:cache.flow?.series},range);
+  if(cache.left?.series?.symbol!=='SPY')delete cache.left;
+  leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
   const label=m=>m==='gex'?'SPX 0DTE GEX':'SPY 0DTE Δ Flow';
   function show(){
     const entry=cache[mode];
@@ -115,9 +115,9 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
       const target=await fetchTargetReference(series.snapshotAt,fetch);
       series=mapSeries(series,target);
       cache={...cache,left:{slot,series}};writeLocal(STATE_KEY,cache);publish();
-      leftStatus.textContent='SPX GEX 5DTE · '+stamp(series.snapshotAt);
+      leftStatus.textContent='SPY GEX 5DTE · '+stamp(series.snapshotAt);
       return true;
-    }catch(error){leftStatus.textContent='SPX GEX 5DTE · '+(error?.message??'Chưa cập nhật được.')+' · giữ bản lưu nếu có.';return false;}
+    }catch(error){leftStatus.textContent='SPY GEX 5DTE · '+(error?.message??'Chưa cập nhật được.')+' · giữ bản lưu nếu có.';return false;}
     finally{busy.delete('left');}
   }
   async function update({force=false,selected=mode}={}){
@@ -161,7 +161,7 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
     const saved=readLocal(SAVED_KEY,null);
     if(!saved?.entry?.series||!['gex','flow'].includes(saved.mode)){status.textContent='Chưa có bản lưu hợp lệ.';return;}
     mode=saved.mode;select.value=mode;writeLocal(MODE_KEY,mode);
-    cache={...cache,...(saved.left?.series?.symbol==='SPX'?{left:{...saved.left,slot:null}}:{}),[mode]:{...saved.entry,slot:null}};writeLocal(STATE_KEY,cache);if(cache.left?.series)leftStatus.textContent='SPX GEX 5DTE · '+stamp(cache.left.series.snapshotAt);show();
+    cache={...cache,...(saved.left?.series?.symbol==='SPY'?{left:{...saved.left,slot:null}}:{}),[mode]:{...saved.entry,slot:null}};writeLocal(STATE_KEY,cache);if(cache.left?.series)leftStatus.textContent='SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt);show();
     status.textContent='Đã khôi phục '+label(mode)+' · '+stamp(saved.entry.series.snapshotAt);
   });
   select.addEventListener('change',()=>{mode=select.value;writeLocal(MODE_KEY,mode);show();});
@@ -239,11 +239,11 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
         if(result.status!=='fulfilled')return;
         const s=result.value,key=i===0?'left':'gex';
         if(cache[key]?.series&&Date.parse(cache[key].series.snapshotAt)>=Date.parse(s.snapshotAt))return;
-        const series=mapSeries(s,{price:s.spot/10,time:Date.parse(s.snapshotAt)});
+        const series=mapSeries(s,{price:s.spot/(s.symbol==='SPX'?10:1),time:Date.parse(s.snapshotAt)});
         cache={...cache,[key]:{series,slot:null}};
       });
       writeLocal(STATE_KEY,cache);
-      leftStatus.textContent=cache.left?.series?'SPX GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPX GEX 5DTE · chưa có dữ liệu';
+      leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
       show();
       if(force)retryStatus.textContent=results.some(r=>r.status==='rejected')
         ?'Chưa tải đủ bản GEX công khai · giữ dữ liệu hiện có.':'Đã kiểm tra bản GEX công khai mới nhất.';

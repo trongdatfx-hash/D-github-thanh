@@ -34,11 +34,11 @@ export async function collect({now=Date.now(), key=process.env.TRADYTICS_API_KEY
   await ensure(folder,{recursive:true});
   const results = {};
   for (const dte of [5,0]) {
-    const dest = new URL('gex-spx-'+dte+'dte.json',folder);
+    const dest = new URL(dte===5?'gex-spy-5dte.json':'gex-spx-0dte.json',folder);
     try {
       const url = new URL('https://tradytics.com/api/public/v1/options/exposure'+(dte===0?'/0dte':''));
       const params=dte===0?{symbol:'SPX',view:'strikes',apiKey:key.trim()}
-        :{symbol:'SPX',greek:'gamma',by:'strike',dte,apiKey:key.trim()};
+        :{symbol:'SPY',greek:'gamma',by:'strike',dte,apiKey:key.trim()};
       for (const [k,v] of Object.entries(params))
         url.searchParams.set(k,String(v));
       if (slot&&dte!==0) url.searchParams.set('date',slot.slice(0,10));

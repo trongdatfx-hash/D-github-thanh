@@ -1,7 +1,7 @@
 // Shared format for published SPX gamma snapshots.
 const finite = Number.isFinite;
 export function validatePairSnapshot(s, dte) {
-  if (!s || s.symbol !== 'SPX' || s.greek !== 'gamma' || s.dte !== dte ||
+  if (!s || s.symbol !== (dte===5?'SPY':'SPX') || s.greek !== 'gamma' || s.dte !== dte ||
       !finite(s.spot) || s.spot <= 0 || !finite(Date.parse(s.snapshotAt)) ||
       !Array.isArray(s.rows) || !s.rows.length || s.rows.length > 5000)
     throw Error('Phổ SPX không hợp lệ.');
@@ -15,14 +15,14 @@ export function validatePairSnapshot(s, dte) {
 }
 export function fromTradytics(body, dte, now = Date.now()) {
   const d = body?.data;
-  if (d?.symbol !== 'SPX' || d.greek !== 'gamma' || d.unit !== 'usd_per_1pct_move' ||
+  if (d?.symbol !== 'SPY' || d.greek !== 'gamma' || d.unit !== 'usd_per_1pct_move' ||
       d.next_cursor || !finite(d.total) || !Array.isArray(d.rows))
     throw Error('Nguồn GEX chưa đầy đủ hoặc sai đơn vị.');
   const time = Date.parse(d.time);
   if (!finite(time) || time > now + 60000) throw Error('Thời gian nguồn không hợp lệ.');
   const rows = d.rows.map(r => ({strike:r.strike, call:r.call, put:r.put, net:r.net}));
   if (rows.some(r => !finite(r.call) || !finite(r.put))) throw Error('Thiếu Call hoặc Put.');
-  const s = validatePairSnapshot({version:1, source:'TRADYTICS', symbol:'SPX',
+  const s = validatePairSnapshot({version:1, source:'TRADYTICS', symbol:'SPY',
     greek:'gamma', dte, spot:d.spot, snapshotAt:new Date(time).toISOString(),
     date:d.date, unit:d.unit, total:d.total, rows,
     levels: d.levels ?? null, collectedAt:new Date(now).toISOString()}, dte);
@@ -56,7 +56,7 @@ export function fromTradytics0dte(body, now = Date.now()) {
     unit:'usd_per_1pct_move',rows,collectedAt:new Date(now).toISOString()},0);
 }
 export async function fetchPairSnapshot(dte, fetcher = fetch) {
-  const file = 'gex-spx-'+dte+'dte.json';
+  const file = dte===5?'gex-spy-5dte.json':'gex-spx-0dte.json';
   const urls = [];
   // Read the branch directly on GitHub Pages so new data appears even when
   // a workflow commit does not trigger a new Pages build.
