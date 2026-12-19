@@ -1,6 +1,6 @@
 import {GEX_API_USAGE_KEY,recordApiResponse,apiUsageText} from './gex-api-usage.mjs?v=20261202-auto2';
 import {fetchDirectTradytics} from './gex-direct-refresh.mjs?v=20261218-spy-nullspot2';
-import {mountGex0dteCompare} from './gex-0dte-compare.mjs?v=20261219-spx-0dte-pair5';
+import {mountGex0dteCompare} from './gex-0dte-compare.mjs?v=20261219-spx-0dte-pair11';
 import {GEX_PLAN_GRACE_MS,gexScheduleState} from './gex-schedule-status.mjs?v=20261214-staged-rth-cadence1';
 import {DEX_CACHE_KEY,dexCacheKey,validateDexSnapshot,fetchDexSnapshot,calibrateDexSnapshot} from './dex-tradytics.mjs?v=20261218-spy-nullspot2';
 import {GEX_COLLECTION_CACHE_KEY,validateCollectionStatus,fetchCollectionStatus,collectionStatusLines} from './gex-collection-status.mjs?v=20261218-spy-nullspot2';
