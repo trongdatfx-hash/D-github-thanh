@@ -1,8 +1,8 @@
-import {exposureLayouts} from './dex-tradytics.mjs?v=20261219-spx-0dte-pair5';
 import {gexDynamicMarks,createGexM5Feed} from './gex-dynamic.mjs?v=20261130-gex-dots1';
 import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261219-spx-0dte-pair5';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261219-spx-0dte-pair6';
 import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
+import {gexPotentialCurve} from './gex-potential.mjs?v=20261130-gex-auto8';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {gexAccelerationZones} from './gex-acceleration-zones.mjs?v=20261216-rth-zones2';
 import {gexDexZones,drawGexDexZones} from './gex-dex-zones.mjs?v=20261215-gex-dex-break-history2';
@@ -42,7 +42,7 @@ export function mountGex({chart,price,context}){
     const savedDots=globalThis.localStorage.getItem(DOTS_KEY);
     dotsToggle.checked=savedDots!==null&&savedDots!==undefined?savedDots!=='false':setup?.gex?.dotsEnabled??true;
     const savedLine=globalThis.localStorage.getItem(LINE_KEY);
-    lineToggle.checked=savedLine!==null&&savedLine!==undefined?savedLine==='true':Boolean(setup?.gex?.lineEnabled);
+    lineToggle.checked=savedLine!==null&&savedLine!==undefined?savedLine==='true':setup?.gex?.lineEnabled??true;
   }catch{}
   let autoLayer=null;
   function dynamic(state,snapshot){
@@ -71,7 +71,14 @@ export function mountGex({chart,price,context}){
     const rows=rangePct===0?series.rows:series.rows.filter(row=>Math.abs(row.mapped-series.mappedSpot)<=series.mappedSpot*rangePct/100);
     if(!rows.length)return null;
     const peak=Math.max(1,...rows.map(row=>Math.abs(row.net)));
-    return {mapping:overlayMapping(series),snapshotAt:series.snapshotAt,symbol:series.symbol,profile:{label,bins:rows.map(row=>({strike:row.strike,force:Math.abs(row.net)/peak,sign:Math.sign(row.net)}))}};
+    const potential=gexPotentialCurve(series.rows,series.sourceSpot,{rangePct:7});
+    return {mapping:overlayMapping(series),snapshotAt:series.snapshotAt,symbol:series.symbol,profile:{label,bins:rows.map(row=>({strike:row.strike,force:10*Math.abs(row.net)/peak,sign:Math.sign(row.net)})),potential}};
+  }
+  function pairedGexLayouts(width,anchor){
+    const mobile=width<600,half=Math.min(width*(mobile?.16:.15),mobile?46:92),gap=Math.max(10,half*.2),total=half*4+gap;
+    const start=Math.max(8,Math.min(width-total-8,anchor+12));
+    const layout=x=>({x,half,mobile,rowPixels:mobile?3:2,font:mobile?10:12});
+    return {left:layout(start+half),right:layout(start+half*3+gap)};
   }
   const primitive=new SpectrumPrimitive(scope=>{
     const state=context();
@@ -80,10 +87,10 @@ export function mountGex({chart,price,context}){
     if(!Number.isFinite(anchor))return;
     const left=toggle.checked?overlayGex(zeroDtePair?.spx0dte,zeroDteRange,'SPX GEX 0DTE'):null;
     const right=spy5Toggle.checked?overlayGex(zeroDtePair?.spy5dte,zeroDteRange,'SPY GEX 5DTE'):null;
-    const layouts=exposureLayouts(scope.mediaSize.width,anchor,Boolean(left&&right));
-    const priceToY=v=>price.priceToCoordinate(v);
-    if(left)drawGex({...scope,layout:layouts?.gex,profile:left.profile,mapping:left.mapping,anchor,priceToY,lineProfile:false,markers:null});
-    if(right){const solo=exposureLayouts(scope.mediaSize.width,anchor,true)?.gex;drawGex({...scope,layout:layouts?.dex??solo,profile:right.profile,mapping:right.mapping,anchor,priceToY,lineProfile:false,markers:null});}
+    const layouts=pairedGexLayouts(scope.mediaSize.width,anchor);
+    const priceToY=v=>price.priceToCoordinate(v),lineProfile=lineToggle.checked;
+    if(left)drawGex({...scope,layout:layouts.left,profile:left.profile,mapping:left.mapping,anchor,priceToY,lineProfile,markers:null});
+    if(right)drawGex({...scope,layout:layouts.right,profile:right.profile,mapping:right.mapping,anchor,priceToY,lineProfile,markers:null});
   });price.attachPrimitive(primitive);
   let accelerationLines=[];
   function syncAccelerationLines(){
