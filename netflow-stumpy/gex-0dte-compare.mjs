@@ -1,5 +1,5 @@
-import {loadPublicTradyticsKey} from './gex-direct-refresh.mjs?v=20261219-spx-0dte-pair4';
-import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-spx-0dte-pair4';
+import {loadPublicTradyticsKey} from './gex-direct-refresh.mjs?v=20261219-spx-0dte-pair5';
+import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-spx-0dte-pair5';
 
 const CACHE_KEY='netflow:gex:spx0dte-spy5dte-pair:v3';
 const finite=value=>Number.isFinite(Number(value));
