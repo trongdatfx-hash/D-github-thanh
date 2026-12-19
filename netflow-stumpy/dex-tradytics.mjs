@@ -70,7 +70,7 @@ export function drawDex({context:ctx,mediaSize:{width,height},snapshot,range=3,l
   if(lineProfile)drawDexPotential({context:ctx,snapshot,layout,priceToY});
   const titleY=Math.max(font+2,top-3);
   ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12);
-  ctx.font='600 '+font+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#9be9ff';ctx.fillText('DEX 5DTE',x,titleY);
+  ctx.font='600 '+font+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#9be9ff';ctx.fillText('DEX '+(snapshot.symbol==='SPY'?'SPY ':'')+(snapshot.dte??5)+'DTE',x,titleY);
   ctx.fillStyle='#41c9ed';ctx.fillText('Net +',x-half*.5,titleY+font+4);
   ctx.fillStyle='#ffb454';ctx.fillText('Net −',x+half*.5,titleY+font+4);
   if(lineProfile){ctx.fillStyle='#c8edfa';ctx.fillText('UΔ · thế năng',x,titleY+font*2+8);}
