@@ -1,5 +1,7 @@
 import {loadPublicTradyticsKey} from './gex-direct-refresh.mjs?v=20261219-spx-0dte-pair5';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-spx-0dte-pair5';
+import {sessionsFor,newYorkTime} from '../scripts/gex-update-schedule.mjs?v=20261214-staged-rth-cadence1';
+const AUTO_SLOT_KEY=CACHE_KEY+':auto-slot:v1';
 
 const CACHE_KEY='netflow:gex:spx0dte-spy5dte-pair:v3';
 const finite=value=>Number.isFinite(Number(value));
@@ -73,20 +75,22 @@ function regimeText(series){
 function stamp(value){return value?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'chưa có';}
 export function mountGex0dteCompare(field,{onApiResponse=null}={}){
   const section=document.createElement('section');section.className='gex-0dte-compare';
-  section.innerHTML='<div class="gex-0dte-heading"><h3>GEX trái: SPX 0DTE · GEX phải: SPY 5DTE</h3><label>Phạm vi<select class="gex-0dte-range"><option value="1">±1% · sát giá</option><option value="2">±2%</option><option value="5">±5% · cấu trúc</option><option value="0">Toàn bộ</option></select></label></div><p>Hai phổ GEX nằm hai bên cùng trục giá SPYUSDT. SPX 0DTE chia strike cho 10 rồi neo theo spot cùng thời điểm; SPY 5DTE dùng strike USD và cũng neo vào SPYUSDT.</p><button type="button" class="gex-0dte-refresh">Cập nhật hai phổ GEX · SPX 0DTE + SPY 5DTE</button><small class="gex-0dte-status" role="status" aria-live="polite">Cập nhật thủ công · chưa có phổ trên thiết bị này.</small><strong class="gex-0dte-regime" role="status" aria-live="polite"></strong><small class="gex-0dte-sources">Bên trái là tín hiệu SPX 0DTE; bên phải là cấu trúc SPY 5DTE. Từng strike được giữ nguyên sau quy đổi.</small><small>Độ rộng được chuẩn hóa riêng trong mỗi phổ để so hình dạng; không cộng hai nguồn và không dùng độ rộng để so quy mô tuyệt đối. Cả hai đều là gamma exposure USD trên mỗi biến động 1%.</small>';
+  section.innerHTML='<div class="gex-0dte-heading"><h3>GEX trái: SPX 0DTE · GEX phải: SPY 5DTE</h3><label>Phạm vi<select class="gex-0dte-range"><option value="1">±1% · sát giá</option><option value="2">±2%</option><option value="5">±5% · cấu trúc</option><option value="0">Toàn bộ</option></select></label></div><p>Hai phổ GEX nằm hai bên cùng trục giá SPYUSDT. SPX 0DTE chia strike cho 10 rồi neo theo spot cùng thời điểm; SPY 5DTE dùng strike USD và cũng neo vào SPYUSDT.</p><button type="button" class="gex-0dte-refresh">Cập nhật hai phổ GEX · SPX 0DTE + SPY 5DTE</button><small class="gex-0dte-status" role="status" aria-live="polite">Đang chờ phổ GEX.</small><small class="gex-auto-schedule" role="status" aria-live="polite"></small><strong class="gex-0dte-regime" role="status" aria-live="polite"></strong><small class="gex-0dte-sources">Bên trái là tín hiệu SPX 0DTE; bên phải là cấu trúc SPY 5DTE. Từng strike được giữ nguyên sau quy đổi.</small><small>Độ rộng được chuẩn hóa riêng trong mỗi phổ để so hình dạng; không cộng hai nguồn và không dùng độ rộng để so quy mô tuyệt đối. Cả hai đều là gamma exposure USD trên mỗi biến động 1%.</small>';
   const style=document.createElement('style');
-  style.textContent='.gex-0dte-compare{margin:10px 0 14px;padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27}.gex-0dte-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.gex-0dte-compare h3{margin:0 0 5px;font-size:14px}.gex-0dte-heading label{display:flex;align-items:center;gap:4px;font-size:10px}.gex-0dte-range{max-width:110px;padding:4px;font-size:11px}.gex-0dte-compare p,.gex-0dte-compare small{display:block;margin:5px 0 9px;color:#bac7d5;font-size:11px;line-height:1.45}.gex-0dte-refresh{width:100%;min-height:38px}.gex-0dte-status{display:block;min-height:18px;margin:5px 0 8px;white-space:pre-line;color:#ffe4a0}.gex-0dte-regime{display:block;margin:4px 0 8px;color:#a7f3d0;font-size:12px;line-height:1.5}';
+  style.textContent='.gex-0dte-compare{margin:10px 0 14px;padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27}.gex-0dte-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.gex-0dte-compare h3{margin:0 0 5px;font-size:14px}.gex-0dte-heading label{display:flex;align-items:center;gap:4px;font-size:10px}.gex-0dte-range{max-width:110px;padding:4px;font-size:11px}.gex-0dte-compare p,.gex-0dte-compare small{display:block;margin:5px 0 9px;color:#bac7d5;font-size:11px;line-height:1.45}.gex-0dte-refresh{width:100%;min-height:38px}.gex-0dte-status{display:block;min-height:18px;margin:5px 0 8px;white-space:pre-line;color:#ffe4a0}.gex-auto-schedule{display:block;margin:4px 0 8px;color:#9be9ff;font-size:11px;line-height:1.45}.gex-0dte-regime{display:block;margin:4px 0 8px;color:#a7f3d0;font-size:12px;line-height:1.5}';
   section.append(style);field.insertBefore(section,field.children[1]??null);
-  const button=section.querySelector('.gex-0dte-refresh'),status=section.querySelector('.gex-0dte-status'),regime=section.querySelector('.gex-0dte-regime'),rangeSelect=section.querySelector('.gex-0dte-range');
+  const button=section.querySelector('.gex-0dte-refresh'),status=section.querySelector('.gex-0dte-status'),autoStatus=section.querySelector('.gex-auto-schedule'),regime=section.querySelector('.gex-0dte-regime'),rangeSelect=section.querySelector('.gex-0dte-range');
   let rangePct=5;try{const raw=globalThis.localStorage.getItem(CACHE_KEY+':range');if(raw!==null){const saved=Number(raw);if([0,1,2,5].includes(saved))rangePct=saved;}}catch{}
   rangeSelect.value=String(rangePct);
   let pair={};try{pair=JSON.parse(globalThis.localStorage.getItem(CACHE_KEY)||'{}');}catch{}
   regime.textContent=regimeText(pair.spx0dte);
   if(pair.spx0dte||pair.spy5dte){const stamps=[pair.spx0dte?.snapshotAt,pair.spy5dte?.snapshotAt].filter(Boolean);status.textContent='Đã nạp dữ liệu lưu trên thiết bị · SPX 0DTE '+stamp(stamps[0])+' · SPY 5DTE '+stamp(stamps[1])+'.';eventPair(pair,rangePct);}
   rangeSelect.addEventListener('change',()=>{const next=Number(rangeSelect.value);if(![0,1,2,5].includes(next))return;rangePct=next;try{globalThis.localStorage.setItem(CACHE_KEY+':range',String(next));}catch{}eventPair(pair,rangePct);});
-  async function update(){
+  async function update({automatic=false,slotKey=null}={}){
     if(button.disabled)return;
-    button.disabled=true;status.textContent='Đang gọi Tradytics: SPX GEX 0DTE + SPY GEX 5DTE (2 lượt API)…';
+    if(automatic&&slotKey){try{globalThis.localStorage.setItem(AUTO_SLOT_KEY,slotKey);}catch{}}
+
+    button.disabled=true;status.textContent=(automatic?'Tự động theo lịch: ':'Đang gọi Tradytics: ')+'SPX GEX 0DTE + SPY GEX 5DTE (2 lượt API)…';
     try{
       const apiKey=await loadPublicTradyticsKey();
       const results=await Promise.allSettled([fetchSpx0dte(apiKey,fetch,onApiResponse),fetchSpy5dte(apiKey,fetch,onApiResponse)]);
@@ -105,5 +109,19 @@ export function mountGex0dteCompare(field,{onApiResponse=null}={}){
     }catch(error){status.textContent=error?.message??'Không cập nhật được hai phổ GEX.';}
     finally{button.disabled=false;}
   }
-  button.addEventListener('click',()=>void update());
+    button.addEventListener('click',()=>void update());
+  function scheduleTick(){
+    if(document.hidden)return;
+    const now=Date.now(),ny=newYorkTime(now),sessions=sessionsFor(now),dueIndex=sessions.findLastIndex(slot=>slot.minute<=ny.minute);
+    if(dueIndex<0){autoStatus.textContent=sessions.length?'Lịch tự động: chờ RTH mở cửa + 1 phút.':'Lịch tự động: ngoài ngày giao dịch Mỹ.';return;}
+    const slot=sessions[dueIndex],slotKey=ny.day+'/'+slot.id;
+    let completed='';try{completed=globalThis.localStorage.getItem(AUTO_SLOT_KEY)||'';}catch{}
+    if(dueIndex===sessions.length-1&&completed===slotKey){autoStatus.textContent='Lịch RTH hoàn tất: đủ '+sessions.length+' mốc · đã dừng.';return;}
+    const next=sessions[dueIndex+1];autoStatus.textContent='Lịch RTH: '+(dueIndex+1)+'/'+sessions.length+' · '+slot.label+' · '+(completed===slotKey?'đã lấy dữ liệu':button.disabled?'đang cập nhật':'đến hạn')+(next?' · tiếp theo '+next.label:' · mốc cuối');
+    if(completed!==slotKey&&!button.disabled)void update({automatic:true,slotKey});
+  }
+  const autoTimer=setInterval(scheduleTick,15000);autoTimer?.unref?.();
+  document.addEventListener?.('visibilitychange',scheduleTick);
+  for(const event of ['pageshow','focus','online'])globalThis.addEventListener?.(event,scheduleTick);
+  scheduleTick();
 }
