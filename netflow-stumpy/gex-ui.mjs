@@ -94,8 +94,8 @@ export function mountGex({chart,price,context}){
     if(left)drawGex({...scope,layout:layouts.left,profile:left.profile,mapping:left.mapping,anchor,priceToY,lineProfile,markers:leftMarks});
     if(right)drawGex({...scope,layout:layouts.right,profile:right.profile,mapping:right.mapping,anchor,priceToY,lineProfile,markers:rightMarks});
     const spot=state.bars?.at(-1)?.c;
-    if(srZonesToggle.checked&&toggle.checked&&Number.isFinite(spot)){
-      const sources=[['SPX 0DTE',zeroDtePair?.spx0dte],['SPY 5DTE',zeroDtePair?.spy5dte]];
+    if(srZonesToggle.checked&&(toggle.checked||spy5Toggle.checked)&&Number.isFinite(spot)){
+      const sources=[['SPX 0DTE',zeroDtePair?.spx0dte,toggle.checked],['SPY 5DTE',zeroDtePair?.spy5dte,spy5Toggle.checked]].filter(([,series,enabled])=>series&&enabled);
       const zones=sources.flatMap(([source,series])=>series?gexDexZones({gex:{rows:series.rows,mapping:overlayMapping(series)},dex:null,spot,bars:state.bars??[],step:state.step,now:state.now??Date.now()}).map(zone=>({...zone,source})):[]);
       drawGexDexZones({...scope,zones,priceToY});
     }
@@ -104,9 +104,10 @@ export function mountGex({chart,price,context}){
   function syncAccelerationLines(){
     for(const line of accelerationLines)price.removePriceLine?.(line);accelerationLines=[];
     const state=context();
-    if(!toggle.checked||!rthZonesToggle.checked||state.symbol!=='SPYUSDT'||!zeroDtePair||typeof price.createPriceLine!=='function')return;
+    if(!(toggle.checked||spy5Toggle.checked)||!rthZonesToggle.checked||state.symbol!=='SPYUSDT'||!zeroDtePair||typeof price.createPriceLine!=='function')return;
     const closedBars=state.bars?.filter(bar=>Number.isFinite(state.step)&&bar.t+state.step<=(state.now??Date.now()))??[];
-    for(const [name,series] of [['SPX 0DTE',zeroDtePair.spx0dte],['SPY 5DTE',zeroDtePair.spy5dte]]){
+    for(const [name,series,enabled] of [['SPX 0DTE',zeroDtePair.spx0dte,toggle.checked],['SPY 5DTE',zeroDtePair.spy5dte,spy5Toggle.checked]]){
+      if(!enabled)continue;
       const profile=overlayGex(series,0,name);if(!profile)continue;
       for(const zone of gexAccelerationZones(closedBars,profile.profile,profile.mapping)){
         const color=zone.direction>0?'#35e5b1':'#ff7c70';
