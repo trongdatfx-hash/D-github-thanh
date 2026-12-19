@@ -1,0 +1,15 @@
+{
+  "slot": null,
+  "checkedAt": "2026-12-19T15:52:35.472Z",
+  "results": {
+    "0": {
+      "state": "error",
+      "message": "HTTP 429"
+    },
+    "5": {
+      "state": "error",
+      "message": "HTTP 429"
+    }
+  },
+  "complete": false
+}
