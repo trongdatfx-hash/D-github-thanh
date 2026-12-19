@@ -1,6 +1,6 @@
 import {gexDynamicMarks,createGexM5Feed} from './gex-dynamic.mjs?v=20261130-gex-dots1';
 import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261219-spx-0dte-pair6';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261219-spx-0dte-pair7';
 import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
 import {gexPotentialCurve} from './gex-potential.mjs?v=20261130-gex-auto8';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
@@ -17,7 +17,7 @@ export function mountGex({chart,price,context}){
   const anchor=document.getElementById('alignment')?.closest('label');
   if(anchor)anchor.after(label);else document.querySelector('.toggles').append(label);
   const toggle=label.querySelector('input'),settings=document.createElement('details');settings.id='gex-settings';
-  settings.innerHTML='<summary>GEX SPX 0DTE + SPY 5DTE</summary><div class="gex-panel"><label class="gex-switch"><input id="gex-panel-toggle" type="checkbox">Hiện phổ GEX</label><label class="gex-switch"><input id="gex-dex-zones-toggle" type="checkbox">Vùng HT / KC từ GEX + DEX</label><label class="gex-switch"><input id="gex-rth-zones-toggle" type="checkbox">Vùng thoát nén RTH → GEX</label><label class="gex-switch"><input id="gex-line-toggle" type="checkbox">Thế năng tổng hợp GEX</label><label class="gex-switch"><input id="gex-dots-toggle" type="checkbox">Chấm động trên line GEX</label><small id="gex-dynamic-status" role="status"></small><small>Thanh HT/KC gom các strike GEX nổi bật gần giá, DEX tăng/giảm độ mạnh khi cùng vùng strike; tối đa 3 vùng mỗi phía. Độ dài biểu thị điểm tương đối, vùng mờ theo khoảng strike và ATR. GEX là ước tính, không phải lệnh chờ thực tế.</small><small>Trạng thái phá lấy theo lịch sử nến đã đóng: đóng vượt mép trên + đệm là phá lên xanh ↑; đóng dưới mép dưới − đệm là phá xuống đỏ ↓. Áp dụng cả HT và KC. Nến live chạm vùng hoặc nến đóng quay lại kiểm tra vùng hiển thị vàng; màu phá cũ không giữ sau khi giá đảo chiều.</small><small>Vùng thoát nén chỉ nhận diện khi cả 8 nến co hẹp và nến phá đều là nến RTH New York liên tục cách nhau 15 phút; nến trước phá còn trong hộp, nến phá đóng vượt biên 0,25 ATR14. Đích là strike GEX cùng dấu gần nhất. Tối đa 3 vùng; các mức chỉ là tham chiếu, không phải xác suất.</small><small>Trắng: giá hiện tại. Vàng rỗng: vùng GEX dương gần giá, trong phạm vi 1%. Vàng đặc: tiến gần qua 3 M5 đóng, SPY V và C Taker NF M15 cùng hướng; GEX không quá 60 phút. Cỡ chấm = độ mạnh tương đối, không phải xác suất.</small><small>Đường U tổng hợp Net GEX của mọi strike: xanh = Net GEX dương, đỏ = âm, xám = gần 0 (1% biên độ cực đại). Màu theo Net GEX đã làm trơn, không phải Call/Put. U là thế năng tương đối; không dùng điểm U=0 thay cho Zero Gamma.</small></div>';
+  settings.innerHTML='<summary>GEX SPX 0DTE + SPY 5DTE</summary><div class="gex-panel"><label class="gex-switch"><input id="gex-panel-toggle" type="checkbox">Hiện phổ GEX</label><label class="gex-switch"><input id="gex-dex-zones-toggle" type="checkbox">Vùng HT / KC từ GEX + DEX</label><label class="gex-switch"><input id="gex-rth-zones-toggle" type="checkbox">Vùng thoát nén RTH → GEX</label><label class="gex-switch"><input id="gex-line-toggle" type="checkbox">Line thế năng GEX trên hai phổ</label><label class="gex-switch"><input id="gex-dots-toggle" type="checkbox">Chấm động trên line GEX</label><small id="gex-dynamic-status" role="status"></small><small>Thanh HT/KC gom các strike GEX nổi bật gần giá, DEX tăng/giảm độ mạnh khi cùng vùng strike; tối đa 3 vùng mỗi phía. Độ dài biểu thị điểm tương đối, vùng mờ theo khoảng strike và ATR. GEX là ước tính, không phải lệnh chờ thực tế.</small><small>Trạng thái phá lấy theo lịch sử nến đã đóng: đóng vượt mép trên + đệm là phá lên xanh ↑; đóng dưới mép dưới − đệm là phá xuống đỏ ↓. Áp dụng cả HT và KC. Nến live chạm vùng hoặc nến đóng quay lại kiểm tra vùng hiển thị vàng; màu phá cũ không giữ sau khi giá đảo chiều.</small><small>Vùng thoát nén chỉ nhận diện khi cả 8 nến co hẹp và nến phá đều là nến RTH New York liên tục cách nhau 15 phút; nến trước phá còn trong hộp, nến phá đóng vượt biên 0,25 ATR14. Đích là strike GEX cùng dấu gần nhất. Tối đa 3 vùng; các mức chỉ là tham chiếu, không phải xác suất.</small><small>Trắng: giá hiện tại. Vàng rỗng: vùng GEX dương gần giá, trong phạm vi 1%. Vàng đặc: tiến gần qua 3 M5 đóng, SPY V và C Taker NF M15 cùng hướng; GEX không quá 60 phút. Cỡ chấm = độ mạnh tương đối, không phải xác suất.</small><small>Mỗi phổ có một line U = −Net GEX đã làm trơn và chuẩn hóa riêng: xanh, đỏ hoặc xám gần 0. Đây là thế năng tương đối của từng nguồn, không phải Call/Put; không dùng U=0 thay Zero Gamma.</small></div>';
   const spy5Control=document.createElement('label');spy5Control.className='gex-switch';
   spy5Control.innerHTML='<input id="spy-5dte-gex-toggle" type="checkbox">Phổ GEX SPY 5DTE bên phải';
   settings.querySelector('.gex-panel').prepend(spy5Control);
@@ -33,7 +33,7 @@ export function mountGex({chart,price,context}){
   try{rthZonesToggle.checked=globalThis.localStorage.getItem(RTH_ZONES_KEY)!=='false';}catch{}
   const srZonesToggle=document.getElementById('gex-dex-zones-toggle');srZonesToggle.checked=true;
   try{srZonesToggle.checked=globalThis.localStorage.getItem(GEX_DEX_ZONES_KEY)!=='false';}catch{}
-  const getM5=createGexM5Feed();let m5Rows=[],dotFeedBusy=false,nextDotCheck=0,previousStrike=null,lastRevision=null;
+  const getM5=createGexM5Feed();let m5Rows=[],dotFeedBusy=false,nextDotCheck=0;const dynamicState=new Map();
   toggle.checked=true;
   try{
     const saved=globalThis.localStorage.getItem(VISIBLE_KEY);
@@ -49,9 +49,9 @@ export function mountGex({chart,price,context}){
     if(!dotsToggle.checked||!lineToggle.checked||state.symbol!=='SPYUSDT')return null;
     const time=state.now??Date.now(),bar=state.bars?.at(-1);
     if(!bar||!Number.isFinite(bar.c)||!Number.isFinite(state.step))return null;
-    if(snapshot?.revision!==lastRevision){previousStrike=null;lastRevision=snapshot?.revision;}
+    const key=snapshot?.symbol??'GEX',prior=dynamicState.get(key),previousStrike=prior?.revision===snapshot?.revision?prior.previousStrike:null;
     const marks=gexDynamicMarks({profile:snapshot?.profile,mapping:snapshot?.mapping,price:bar.c,m5:m5Rows.map(r=>({time:Number(r[6])+1,c:Number(r[4])})),now:time,snapshotAt:snapshot?.snapshotAt,spyV:state.spyV,takerNf:state.takerNf,signalAt:state.signalAt,previousStrike});
-    previousStrike=marks.target?.strike??null;dotStatus.textContent=marks.reason;return marks;
+    dynamicState.set(key,{revision:snapshot?.revision,previousStrike:marks.target?.strike??null});dotStatus.textContent=marks.reason;return marks;
   }
   async function refreshDots(){
     const state=context(),time=state.now??Date.now();
@@ -72,7 +72,7 @@ export function mountGex({chart,price,context}){
     if(!rows.length)return null;
     const peak=Math.max(1,...rows.map(row=>Math.abs(row.net)));
     const potential=gexPotentialCurve(series.rows,series.sourceSpot,{rangePct:7});
-    return {mapping:overlayMapping(series),snapshotAt:series.snapshotAt,symbol:series.symbol,profile:{label,bins:rows.map(row=>({strike:row.strike,force:10*Math.abs(row.net)/peak,sign:Math.sign(row.net)})),potential}};
+    return {mapping:overlayMapping(series),snapshotAt:series.snapshotAt,symbol:series.symbol,revision:series.snapshotAt+':'+series.rows.length,profile:{label,bins:rows.map(row=>({strike:row.strike,force:10*Math.abs(row.net)/peak,sign:Math.sign(row.net)})),potential}};
   }
   function pairedGexLayouts(width,anchor){
     const mobile=width<600,half=Math.min(width*(mobile?.16:.15),mobile?46:92),gap=Math.max(10,half*.2),total=half*4+gap;
@@ -89,8 +89,9 @@ export function mountGex({chart,price,context}){
     const right=spy5Toggle.checked?overlayGex(zeroDtePair?.spy5dte,zeroDteRange,'SPY GEX 5DTE'):null;
     const layouts=pairedGexLayouts(scope.mediaSize.width,anchor);
     const priceToY=v=>price.priceToCoordinate(v),lineProfile=lineToggle.checked;
-    if(left)drawGex({...scope,layout:layouts.left,profile:left.profile,mapping:left.mapping,anchor,priceToY,lineProfile,markers:null});
-    if(right)drawGex({...scope,layout:layouts.right,profile:right.profile,mapping:right.mapping,anchor,priceToY,lineProfile,markers:null});
+    const leftMarks=left?dynamic(state,left):null,rightMarks=right?dynamic(state,right):null;
+    if(left)drawGex({...scope,layout:layouts.left,profile:left.profile,mapping:left.mapping,anchor,priceToY,lineProfile,markers:leftMarks});
+    if(right)drawGex({...scope,layout:layouts.right,profile:right.profile,mapping:right.mapping,anchor,priceToY,lineProfile,markers:rightMarks});
   });price.attachPrimitive(primitive);
   let accelerationLines=[];
   function syncAccelerationLines(){
