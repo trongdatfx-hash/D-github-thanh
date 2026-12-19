@@ -86,7 +86,7 @@ export function mountGex0dteCompare(field,{onApiResponse=null}={}){
   const button=section.querySelector('.gex-0dte-refresh'),status=section.querySelector('.gex-0dte-status');
   const panels={SPX:section.querySelector('.gex-0dte-spx'),SPY:section.querySelector('.gex-0dte-spy')};
   const regime=section.querySelector('.gex-0dte-regime'),rangeSelect=section.querySelector('.gex-0dte-range');
-  let rangePct=5;try{const saved=Number(globalThis.localStorage.getItem(CACHE_KEY+':range'));if([0,1,2,5].includes(saved))rangePct=saved;}catch{}rangeSelect.value=String(rangePct);
+  let rangePct=5;try{const raw=globalThis.localStorage.getItem(CACHE_KEY+':range');if(raw!==null){const saved=Number(raw);if([0,1,2,5].includes(saved))rangePct=saved;}}catch{}rangeSelect.value=String(rangePct);
   let cached={};
   try{cached=JSON.parse(globalThis.localStorage.getItem(CACHE_KEY)||'{}');}catch{}
   function paintProfiles(){for(const symbol of ['SPX','SPY'])panels[symbol].innerHTML=drawPanel(cached[symbol]??null,rangePct);}
