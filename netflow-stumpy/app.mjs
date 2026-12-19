@@ -5,7 +5,7 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261129-bo
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui-pair.mjs?v=20261219-spx-gex-main1';
+import {mountGex} from './gex-ui-pair.mjs?v=20261219-spx-gex-main4';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261218-candle-body-live2';
 import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live2';
@@ -1209,7 +1209,8 @@ if(init()){
   syncDisplayModeButtons();
   $('refresh').onclick=()=>refresh();$('interval').onchange=()=>{syncChartFrameButtons();syncDisplayModeButtons();updateH1TrendAgeReadout();refresh(true);};$('days').onchange=()=>refresh(true);
   for(const id of ['symbol','signal'])$(id).onchange=()=>{syncDisplayModeButtons();resetStudies();render(false);setLive();};
-  for(const id of ['composite','alignment','price-bands','pivot-zones','markers'])$(id).onchange=toggle;
+  for(const id of ['composite','alignment','price-bands','pivot-zones'])$(id).onchange=toggle;
+  $('markers').addEventListener('change',()=>{const enabled=$('markers').checked;$('day-separators').style.display=enabled?'block':'none';setOptions(marks,{visible:enabled});scheduleDaySeparators();});
   $('composite-nf-mirror').onchange=()=>render(false);
   $('wlr-soft-color-mode').onclick=()=>{const input=$('wlr-soft-colors');input.checked=!input.checked;syncDisplayModeButtons();render(false);};
   $('wlr-band-color-mode').onclick=()=>{$('wlr-band-colors').checked=!$('wlr-band-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
