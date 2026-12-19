@@ -1,6 +1,6 @@
 import {gexDynamicMarks,createGexM5Feed} from './gex-dynamic.mjs?v=20261130-gex-dots1';
 import {isGexRth} from './gex-sl-refresh.mjs?v=20261130-gex-events1';
-import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261219-spx-0dte-pair7';
+import {mountTradyticsGex} from './gex-tradytics-ui.mjs?v=20261219-spx-0dte-pair8';
 import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
 import {gexPotentialCurve} from './gex-potential.mjs?v=20261130-gex-auto8';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
@@ -8,7 +8,7 @@ import {gexAccelerationZones} from './gex-acceleration-zones.mjs?v=20261216-rth-
 import {gexDexZones,drawGexDexZones} from './gex-dex-zones.mjs?v=20261215-gex-dex-break-history2';
 const VISIBLE_KEY='netflow:gex:visible:v1';
 const DOTS_KEY='netflow:gex:dots:v1';
-const LINE_KEY='netflow:gex:line:v1';
+const LINE_KEY='netflow:gex:paired-potential-line:v1';
 const RTH_ZONES_KEY='netflow:gex:rth-zones:v1';
 const GEX_DEX_ZONES_KEY='netflow:gex-dex:zones:v1';
 export function mountGex({chart,price,context}){
@@ -42,7 +42,7 @@ export function mountGex({chart,price,context}){
     const savedDots=globalThis.localStorage.getItem(DOTS_KEY);
     dotsToggle.checked=savedDots!==null&&savedDots!==undefined?savedDots!=='false':setup?.gex?.dotsEnabled??true;
     const savedLine=globalThis.localStorage.getItem(LINE_KEY);
-    lineToggle.checked=savedLine!==null&&savedLine!==undefined?savedLine==='true':setup?.gex?.lineEnabled??true;
+    lineToggle.checked=savedLine!==null&&savedLine!==undefined?savedLine==='true':setup?.gex?.pairedPotentialLinesEnabled??true;
   }catch{}
   let autoLayer=null;
   function dynamic(state,snapshot){
@@ -123,7 +123,7 @@ export function mountGex({chart,price,context}){
     const selection=autoLayer?.selection();
     try{globalThis.localStorage.setItem(RTH_ZONES_KEY,String(rthZonesToggle.checked));}catch{}
     try{globalThis.localStorage.setItem(GEX_DEX_ZONES_KEY,String(srZonesToggle.checked));}catch{}
-    return {version:9,source:'TRADYTICS',symbol:'SPX',group:'0dte+5dte',enabled:toggle.checked,spy5dteGexEnabled:spy5Toggle.checked,dexEnabled:false,dexLineEnabled:false,lineEnabled:lineToggle.checked,dotsEnabled:dotsToggle.checked,rthZonesEnabled:rthZonesToggle.checked,srZonesEnabled:srZonesToggle.checked};
+    return {version:10,source:'TRADYTICS',symbol:'SPX',group:'0dte+5dte',enabled:toggle.checked,spy5dteGexEnabled:spy5Toggle.checked,dexEnabled:false,dexLineEnabled:false,lineEnabled:lineToggle.checked,pairedPotentialLinesEnabled:lineToggle.checked,dotsEnabled:dotsToggle.checked,rthZonesEnabled:rthZonesToggle.checked,srZonesEnabled:srZonesToggle.checked};
   }
   spy5Toggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
   toggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
