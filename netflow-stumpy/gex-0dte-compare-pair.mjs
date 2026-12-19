@@ -82,11 +82,11 @@ async function fetchFlow(key,previous,day,onApiResponse){
 }
 export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true,isLeftEnabled=()=>true}={}){
   const section=document.createElement('section');section.className='gex-0dte-compare';
-  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-refresh">Cập nhật phổ đang chọn</button><button type="button" class="profile-save">Lưu phổ đang chọn</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ bên phải sẽ dùng bản lưu tại mốc đó hoặc cập nhật ngay. Cập nhật thủ công tính thêm một lượt.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
+  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-save">Lưu phổ đang chọn</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ chỉ hiển thị bản đã lưu. Dữ liệu mới được lấy ở mốc lịch tiếp theo.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
   const style=document.createElement('style');
   style.textContent='.gex-0dte-compare{padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27;margin:8px 0;white-space:normal}.gex-0dte-compare h3{font-size:14px;margin:0 0 8px}.gex-0dte-compare small{display:block;font-size:11px;line-height:1.45;color:#bac7d5;margin:6px 0}.gex-0dte-compare select,.gex-0dte-compare button{width:100%;min-height:36px;margin:4px 0}.gex-0dte-compare .profile-status{color:#ffe4a0}.gex-0dte-compare .profile-schedule{color:#9be9ff}';
   section.append(style);field.prepend(section);
-  const select=section.querySelector('.profile-mode'),button=section.querySelector('.profile-refresh'),status=section.querySelector('.profile-status'),schedule=section.querySelector('.profile-schedule');
+  const select=section.querySelector('.profile-mode'),status=section.querySelector('.profile-status'),schedule=section.querySelector('.profile-schedule');
   const leftStatus=section.querySelector('.profile-left-status');
   let mode=readLocal(MODE_KEY,'gex');if(!['gex','flow'].includes(mode))mode='gex';
   select.value=mode;
@@ -100,13 +100,12 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   function show(){
     const entry=cache[mode];
     status.textContent=label(mode)+(entry?.series?.snapshotAt?' · '+stamp(entry.series.snapshotAt):' · chưa có dữ liệu')+(entry?.raw?.partial?' · còn giao dịch chờ lấy':'');
-    button.disabled=busy.has(mode);
     publish();
   }
-  async function updateLeft({manual=false}={}){
+  async function updateLeft(){
     const slot=currentSlot(Date.now());
-    if(!isLeftEnabled()||busy.has('left')||(!manual&&(!slot||cache.left?.slot===slot||attempted.left===slot)))return;
-    if(!manual){attempted={...attempted,left:slot};writeLocal(STATE_KEY+':attempted',attempted);}
+    if(!isLeftEnabled()||busy.has('left')||!slot||cache.left?.slot===slot||attempted.left===slot)return;
+    attempted={...attempted,left:slot};writeLocal(STATE_KEY+':attempted',attempted);
     busy.add('left');
     try{
       const key=await loadPublicTradyticsKey(),url=new URL('https://tradytics.com/api/public/v1/options/exposure');
@@ -119,12 +118,11 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
     }catch(error){leftStatus.textContent='SPY GEX 5DTE · '+(error?.message??'Chưa cập nhật được.')+' · giữ bản lưu nếu có.';}
     finally{busy.delete('left');}
   }
-  async function update({manual=false}={}){
+  async function update(){
     const selected=mode,now=Date.now(),slot=currentSlot(now);
-    if(busy.has(selected)||(!manual&&!isEnabled()))return;
-    if(!manual&&(!slot||cache[selected]?.slot===slot||attempted[selected]===slot))return;
-    if(!manual){attempted={...attempted,[selected]:slot};writeLocal(STATE_KEY+':attempted',attempted);}
-    busy.add(selected);button.disabled=true;status.textContent='Đang cập nhật '+label(selected)+'…';
+    if(busy.has(selected)||!isEnabled()||!slot||cache[selected]?.slot===slot||attempted[selected]===slot)return;
+    attempted={...attempted,[selected]:slot};writeLocal(STATE_KEY+':attempted',attempted);
+    busy.add(selected);status.textContent='Đang cập nhật '+label(selected)+'…';
     try{
       const key=await loadPublicTradyticsKey();
       let series,raw;
@@ -148,7 +146,7 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
       if(mode===selected&&raw?.partial)status.textContent+=' · còn giao dịch chờ lấy ở lần sau';
     }catch(error){
       if(mode===selected)status.textContent=label(selected)+' · '+(error?.message??'Không cập nhật được dữ liệu.')+' · giữ bản lưu nếu có.';
-    }finally{busy.delete(selected);button.disabled=busy.has(mode);}
+    }finally{busy.delete(selected);}
   }
   rangeSelect.addEventListener('change',()=>{range=Number(rangeSelect.value);writeLocal(RANGE_KEY,range);publish();});
   section.querySelector('.profile-save').addEventListener('click',()=>{
@@ -162,17 +160,19 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
     cache={...cache,...(saved.left?.series?{left:{...saved.left,slot:null}}:{}),[mode]:{...saved.entry,slot:null}};writeLocal(STATE_KEY,cache);if(cache.left?.series)leftStatus.textContent='SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt);show();
     status.textContent='Đã khôi phục '+label(mode)+' · '+stamp(saved.entry.series.snapshotAt);
   });
-  select.addEventListener('change',()=>{mode=select.value;writeLocal(MODE_KEY,mode);show();void update();});
-  button.addEventListener('click',()=>{void update({manual:true});void updateLeft({manual:true});});
+  select.addEventListener('change',()=>{mode=select.value;writeLocal(MODE_KEY,mode);show();});
+  let lastScheduledSlot=readLocal(STATE_KEY+':scheduled-slot',null);
   function tick(){
-    if(document.hidden)return;
-    const slot=currentSlot(Date.now());
-    schedule.textContent=slot?'Lịch RTH · '+(cache[mode]?.slot===slot?'đã cập nhật mốc hiện tại':'mốc hiện tại')+' · '+label(mode):'Ngoài các mốc cập nhật RTH.';
+    const now=Date.now(),ny=newYorkTime(now),slot=currentSlot(now);
+    const due=slot&&sessionsFor(now).some(s=>s.minute===ny.minute);
+    const completed=readLocal(STATE_KEY+':scheduled-slot',lastScheduledSlot);
+    schedule.textContent=slot?'Lịch RTH · '+(completed===slot?'đã xử lý mốc hiện tại':'chờ mốc tiếp theo')+' · '+label(mode):'Ngoài các mốc cập nhật RTH.';
+    if(document.hidden||!due||completed===slot||lastScheduledSlot===slot)return;
+    lastScheduledSlot=slot;writeLocal(STATE_KEY+':scheduled-slot',slot);
     void update();void updateLeft();
   }
   show();setInterval(tick,15000);
   document.addEventListener('visibilitychange',tick);
   for(const name of ['pageshow','focus','online'])globalThis.addEventListener?.(name,tick);
   tick();
-  return {refresh:()=>void update(),refreshLeft:()=>void updateLeft()};
 }

@@ -5,7 +5,7 @@ import {drawGex} from './gex-profile.mjs?v=20261201-rth15';
 import {gexPotentialCurve} from './gex-potential.mjs?v=20261130-gex-auto8';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {gexAccelerationZones} from './gex-acceleration-zones.mjs?v=20261216-rth-zones2';
-import {mountGex0dteCompare} from './gex-0dte-compare-pair.mjs?v=20261219-delta2';
+import {mountGex0dteCompare} from './gex-0dte-compare-pair.mjs?v=20261219-delta3';
 import {gexDexZones,drawGexDexZones} from './gex-dex-zones-pair.mjs?v=20261219-spx-gex-main1';
 const VISIBLE_KEY='netflow:gex:visible:v1';
 const DOTS_KEY='netflow:gex:dots:v1';
@@ -131,9 +131,9 @@ export function mountGex({chart,price,context}){
     try{globalThis.localStorage.setItem(GEX_DEX_ZONES_KEY,String(srZonesToggle.checked));}catch{}
     return {version:10,source:'TRADYTICS',symbol:'SPX',group:'spy5dte+0dte-right',spy5dteGexEnabled:leftToggle.checked,enabled:toggle.checked,dexEnabled:false,dexLineEnabled:false,lineEnabled:lineToggle.checked,pairedPotentialLinesEnabled:lineToggle.checked,dotsEnabled:dotsToggle.checked,rthZonesEnabled:rthZonesToggle.checked,srZonesEnabled:srZonesToggle.checked};
   }
-  leftToggle.addEventListener('change',()=>{if(leftToggle.checked)profileController.refreshLeft();update({refresh:false});try{saveSetup();}catch{}});
-  toggle.addEventListener('change',()=>{if(toggle.checked)profileController.refresh();update({refresh:false});try{saveSetup();}catch{}});
-  panelToggle.addEventListener('change',()=>{toggle.checked=panelToggle.checked;if(toggle.checked)profileController.refresh();update({refresh:false});try{saveSetup();}catch{}});
+  leftToggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
+  toggle.addEventListener('change',()=>{update({refresh:false});try{saveSetup();}catch{}});
+  panelToggle.addEventListener('change',()=>{toggle.checked=panelToggle.checked;update({refresh:false});try{saveSetup();}catch{}});
   lineToggle.addEventListener('change',()=>{update({refresh:false});void refreshDots();try{saveSetup();}catch{}});
   dotsToggle.addEventListener('change',()=>{update({refresh:false});void refreshDots();try{saveSetup();}catch{}});
   const publishZoneToggle=(zone,enabled)=>{if(typeof CustomEvent==='function')globalThis.dispatchEvent?.(new CustomEvent('netflow:gex-zone-visibility',{detail:{zone,enabled}}));};
@@ -150,7 +150,7 @@ export function mountGex({chart,price,context}){
     zeroDtePair=detail.pair;zeroDteRange=[0,1,2,5].includes(Number(detail.rangePct))?Number(detail.rangePct):5;
     syncAccelerationLines();primitive.redraw();
   });
-  const profileController=mountGex0dteCompare(settings.querySelector('.gex-panel'),{isEnabled:()=>toggle.checked,isLeftEnabled:()=>leftToggle.checked});
+  mountGex0dteCompare(settings.querySelector('.gex-panel'),{isEnabled:()=>toggle.checked,isLeftEnabled:()=>leftToggle.checked});
   update();return {update,saveSetup};
 }
 
