@@ -47,7 +47,7 @@ function mapProfile(series,target){
   const sourceSpot=series.spot??(series.symbol==='SPY'?target.price:null);
   if(!Number.isFinite(sourceSpot))throw Error('Thiếu giá SPX tại thời điểm nguồn, không thể căn strike SPX/10.');
   const mappedSpot=target.price;
-  return {...series,target,sourceScale,sourceSpot,mappedSpot,rows:series.rows.map(row=>({...row,mapped: mappedSpot+(row.strike-sourceSpot)/sourceScale})).sort((a,b)=>a.mapped-b.mapped)};
+  return {...series,target,sourceScale,sourceSpot,sourceSpotFallback:!Number.isFinite(series.spot),mappedSpot,rows:series.rows.map(row=>({...row,mapped: mappedSpot+(row.strike-sourceSpot)/sourceScale})).sort((a,b)=>a.mapped-b.mapped)};
 }
 function timeLabel(value){
   return new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(value))+' VN';
@@ -69,7 +69,8 @@ function drawPanel(series){
       '<rect x="'+x.toFixed(1)+'" y="'+y+'" width="'+Math.max(1,w).toFixed(1)+'" height="11" rx="2" fill="'+color+'"><title>'+escapeText(series.symbol)+' strike '+fmt.format(row.strike)+' → SPYUSDT '+label+' · net '+escapeText(row.net)+'</title></rect>';
   }).join('');
   const sourceName=series.symbol==='SPX'?'SPX ÷ 10':'SPY × 1';
-  return '<div class="gex-0dte-meta">Spot nguồn '+fmt.format(spot)+' · '+timeLabel(series.snapshotAt)+'<br>Quy đổi '+sourceName+' · SPYUSDT lúc nguồn '+fmt.format(series.target.price)+'</div>'+
+  const spotLabel=series.sourceSpotFallback?'Spot API thiếu · neo strike theo SPYUSDT '+fmt.format(spot):'Spot nguồn '+fmt.format(spot);
+  return '<div class="gex-0dte-meta">'+spotLabel+' · '+timeLabel(series.snapshotAt)+'<br>Quy đổi '+sourceName+' · SPYUSDT lúc nguồn '+fmt.format(series.target.price)+'</div>'+
     '<div class="gex-0dte-plot"><svg viewBox="0 0 296 '+height+'" role="img" aria-label="Phổ GEX 0DTE '+series.symbol+' theo strike quy đổi về SPYUSDT"><line x1="'+center+'" y1="8" x2="'+center+'" y2="'+(height-5)+'" stroke="#94a3b8" stroke-dasharray="3 3"/>'+bars+'</svg></div>'+
     '<div class="gex-0dte-axis">Strike quy đổi về SPYUSDT · xanh: GEX dương · cam: GEX âm</div>';
 }
