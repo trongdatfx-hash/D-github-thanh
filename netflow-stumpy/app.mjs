@@ -1130,7 +1130,7 @@ function fitChart(windowMs=FIT_WINDOW_MS){
   scheduleDaySeparators();
 }
 function isFullChart(){const card=document.querySelector('.chart-card');return document.fullscreenElement===card||card.classList.contains('fullscreen-fallback');}
-function syncFullChart(){const active=isFullChart();$('fullscreen').textContent=active?'✕ Thu nhỏ':'⛶ Full chart';$('fullscreen').setAttribute('aria-pressed',String(active));document.body.classList.toggle('chart-fullscreen',active);if(active&&$('chart-settings'))$('chart-settings').open=false;applyResponsiveChartOptions();setTimeout(()=>{window.dispatchEvent(new Event('resize'));scheduleDaySeparators();},50);}
+function syncFullChart(){const active=isFullChart();$('fullscreen').textContent=active?'✕ Thu nhỏ':'⛶ Full chart';$('fullscreen').setAttribute('aria-pressed',String(active));const markerButton=$('day-rth-fullscreen');if(markerButton){markerButton.hidden=!active;markerButton.textContent=`Ngày / RTH: ${$('markers').checked?'BẬT':'TẮT'}`;markerButton.setAttribute('aria-pressed',String($('markers').checked));}document.body.classList.toggle('chart-fullscreen',active);if(active&&$('chart-settings'))$('chart-settings').open=false;applyResponsiveChartOptions();setTimeout(()=>{window.dispatchEvent(new Event('resize'));scheduleDaySeparators();},50);}
 async function toggleFullChart(){
   const card=document.querySelector('.chart-card');
   if(document.fullscreenElement===card){await document.exitFullscreen();return;}
@@ -1210,7 +1210,7 @@ if(init()){
   $('refresh').onclick=()=>refresh();$('interval').onchange=()=>{syncChartFrameButtons();syncDisplayModeButtons();updateH1TrendAgeReadout();refresh(true);};$('days').onchange=()=>refresh(true);
   for(const id of ['symbol','signal'])$(id).onchange=()=>{syncDisplayModeButtons();resetStudies();render(false);setLive();};
   for(const id of ['composite','alignment','price-bands','pivot-zones'])$(id).onchange=toggle;
-  $('markers').addEventListener('change',()=>{const enabled=$('markers').checked;$('day-separators').style.display=enabled?'block':'none';setOptions(marks,{visible:enabled});scheduleDaySeparators();});
+  $('markers').addEventListener('change',()=>{const enabled=$('markers').checked;$('day-separators').style.display=enabled?'block':'none';setOptions(marks,{visible:enabled});const fullButton=$('day-rth-fullscreen');if(fullButton){fullButton.textContent=`Ngày / RTH: ${enabled?'BẬT':'TẮT'}`;fullButton.setAttribute('aria-pressed',String(enabled));}scheduleDaySeparators();});$('day-rth-fullscreen').onclick=()=>{$('markers').checked=!$('markers').checked;$('markers').dispatchEvent(new Event('change',{bubbles:true}));};
   $('composite-nf-mirror').onchange=()=>render(false);
   $('wlr-soft-color-mode').onclick=()=>{const input=$('wlr-soft-colors');input.checked=!input.checked;syncDisplayModeButtons();render(false);};
   $('wlr-band-color-mode').onclick=()=>{$('wlr-band-colors').checked=!$('wlr-band-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
