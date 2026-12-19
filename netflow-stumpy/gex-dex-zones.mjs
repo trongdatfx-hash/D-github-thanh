@@ -68,7 +68,7 @@ export function drawGexDexZones({context:ctx,mediaSize:{width,height},zones=[],p
     if(!finite(y1)||!finite(y2))continue;
     const top=Math.max(0,Math.min(y1,y2)),bottom=Math.min(height,Math.max(y1,y2));if(bottom<0||top>height)continue;
     const strength=Math.max(0,Math.min(1,zone.score)),length=width*(.13+.27*strength),x=width-length-8,h=Math.max(5,bottom-top);
-    const base=zone.status==='broken'?(zone.breakDirection>0?'#36e6ad':'#ff5263'):zone.status==='watch'?'#ffd166':zone.kind==='support'?'#38d9c0':'#ff917c';
+    const base=zone.status==='broken'?(zone.breakDirection>0?'#36e6ad':'#ff5263'):zone.status==='watch'?'#ffd166':zone.source==='SPY 5DTE'?(zone.kind==='support'?'#7dd3fc':'#f0abfc'):(zone.kind==='support'?'#38d9c0':'#ff917c');
     ctx.globalAlpha=zone.status==='broken'?.30:zone.status==='watch'?.24:.11+.12*strength;
     ctx.fillStyle=base;ctx.fillRect(x,top,length,h);
     ctx.globalAlpha=zone.status==='broken'?.92:zone.status==='watch'?.78:.30+.35*strength;
@@ -77,7 +77,8 @@ export function drawGexDexZones({context:ctx,mediaSize:{width,height},zones=[],p
     const arrow=zone.breakDirection>0?'↑':zone.breakDirection<0?'↓':'';
     const zoneName=zone.kind==='support'?'HT':'KC';
     const title=zone.status==='broken'?zoneName+' ĐÃ PHÁ '+arrow:zone.status==='watch'?zoneName+' · ĐANG KIỂM TRA':zoneName;
-    const label=`${title} · ${Math.round(strength*100)}%`;
+    const source=zone.source==='SPY 5DTE'?'SPY 5DTE':'SPX 0DTE';
+    const label=`${source} ${title} · ${Math.round(strength*100)}%`;
     ctx.globalAlpha=.96;ctx.fillStyle=base;ctx.textAlign='right';ctx.fillText(label,width-10,Math.max(7,Math.min(height-7,(top+bottom)/2)));
   }
   ctx.restore();
