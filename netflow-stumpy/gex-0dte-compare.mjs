@@ -31,12 +31,13 @@ function readSeries(body,symbol){
   if(!Number.isFinite(Date.parse(snapshotAt)))throw Error('Mốc dữ liệu GEX 0DTE không hợp lệ.');
   return {symbol,rows,spot:Number.isFinite(spot)&&spot>0?spot:null,snapshotAt};
 }
-async function fetch0dte(key,symbol,fetcher){
+async function fetch0dte(key,symbol,fetcher,onApiResponse){
   const url=new URL('https://tradytics.com/api/public/v1/options/exposure/0dte');
   url.searchParams.set('symbol',symbol);url.searchParams.set('view','strikes');url.searchParams.set('apiKey',key);
   let response;
   try{response=await fetcher(url.href,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)});}
-  catch{throw Error('Không kết nối được Tradytics ('+symbol+'): mạng, CORS hoặc hết thời gian chờ.');}
+  catch{onApiResponse?.(null);throw Error('Không kết nối được Tradytics ('+symbol+'): mạng, CORS hoặc hết thời gian chờ.');}
+  onApiResponse?.(response);
   if(!response.ok)throw Error('Tradytics '+symbol+' HTTP '+response.status+(response.status===429?' · đã chạm giới hạn API.':'.'));
   let body;try{body=await response.json();}catch{throw Error('Tradytics '+symbol+' chưa trả về JSON hợp lệ.');}
   return readSeries(body,symbol);
@@ -72,7 +73,7 @@ function drawPanel(series){
     '<div class="gex-0dte-plot"><svg viewBox="0 0 296 '+height+'" role="img" aria-label="Phổ GEX 0DTE '+series.symbol+' theo strike quy đổi về SPYUSDT"><line x1="'+center+'" y1="8" x2="'+center+'" y2="'+(height-5)+'" stroke="#94a3b8" stroke-dasharray="3 3"/>'+bars+'</svg></div>'+
     '<div class="gex-0dte-axis">Strike quy đổi về SPYUSDT · xanh: GEX dương · cam: GEX âm</div>';
 }
-export function mountGex0dteCompare(field){
+export function mountGex0dteCompare(field,{onApiResponse=null}={}){
   const section=document.createElement('section');
   section.className='gex-0dte-compare';
   section.innerHTML='<h3>GEX 0DTE · SPX chính / SPY đối chiếu</h3><p class="gex-0dte-note">Hai phổ độc lập, cùng căn theo giá SPYUSDT tại thời điểm nguồn; SPX chia strike cho 10. SPY chỉ đối chiếu, không cộng vào SPX.</p><button type="button" class="gex-0dte-refresh">Cập nhật hai phổ 0DTE</button><small class="gex-0dte-status" role="status" aria-live="polite">Cập nhật thủ công · chưa có phổ tải trên thiết bị này.</small><div class="gex-0dte-grid"><article><strong>SPX · chế độ gamma chính</strong><div class="gex-0dte-spx gex-0dte-profile"></div></article><article><strong>SPY · phổ đối chiếu</strong><div class="gex-0dte-spy gex-0dte-profile"></div></article></div><small class="gex-0dte-foot">Mỗi biểu đồ tự chuẩn hóa chiều dài cột trong phạm vi phổ đó; không so sánh độ lớn tuyệt đối giữa hai ETF/chỉ số. Dữ liệu 0DTE SPY có thể phản ánh flow khác mô hình dealer SPX.</small>';
@@ -90,7 +91,7 @@ export function mountGex0dteCompare(field){
     button.disabled=true;status.textContent='Đang lấy phổ SPX và SPY 0DTE… (2 lượt API)';
     try{
       const key=await loadPublicTradyticsKey();
-      const responses=await Promise.allSettled(['SPX','SPY'].map(symbol=>fetch0dte(key,symbol,fetch)));
+      const responses=await Promise.allSettled(['SPX','SPY'].map(symbol=>fetch0dte(key,symbol,fetch,onApiResponse)));
       const next={...cached},messages=[];
       for(let i=0;i<responses.length;i++){
         const symbol=i===0?'SPX':'SPY',result=responses[i];
