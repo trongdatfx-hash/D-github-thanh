@@ -82,7 +82,7 @@ export function mountGex0dteCompare(field,{onApiResponse=null}={}){
   rangeSelect.value=String(rangePct);
   let pair={};try{pair=JSON.parse(globalThis.localStorage.getItem(CACHE_KEY)||'{}');}catch{}
   regime.textContent=regimeText(pair.gex);
-  if(pair.gex||pair.dex)eventPair(pair,rangePct);
+  if(pair.gex||pair.dex){const stamps=[pair.gex?.snapshotAt,pair.dex?.snapshotAt].filter(Boolean).map(value=>new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}));status.textContent='Đã nạp phổ đã lưu trên thiết bị'+(stamps.length?' · '+stamps.join(' / ')+' (giờ VN)':'')+'. Bấm cập nhật để lấy dữ liệu mới.';eventPair(pair,rangePct);}
   rangeSelect.addEventListener('change',()=>{const next=Number(rangeSelect.value);if(![0,1,2,5].includes(next))return;rangePct=next;try{globalThis.localStorage.setItem(CACHE_KEY+':range',String(next));}catch{}eventPair(pair,rangePct);});
   async function update(){
     if(button.disabled)return;
