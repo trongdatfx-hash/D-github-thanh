@@ -1,3 +1,20 @@
+
+const USAGE_KEY='netflow:tradytics:usage:utc:v1';
+function readUsage(){
+  const day=new Date().toISOString().slice(0,10);
+  let saved;try{saved=JSON.parse(localStorage.getItem(USAGE_KEY)||'null');}catch{}
+  return saved?.day===day?saved:{day,attempts:0,accountUsed:null,accountLimit:null};
+}
+function recordUsage(response){
+  const u=readUsage();u.attempts=(Number(u.attempts)||0)+1;
+  if(response){
+    const a=response.headers.get('X-RateLimit-Limit-Day'),b=response.headers.get('X-RateLimit-Remaining-Day');
+    if(a!==null&&b!==null&&Number.isFinite(Number(a))&&Number.isFinite(Number(b))){
+      u.accountLimit=Number(a);u.accountUsed=Math.max(0,Number(a)-Number(b));u.observedAt=new Date().toISOString();
+    }
+  }
+  try{localStorage.setItem(USAGE_KEY,JSON.stringify(u));}catch{}
+}
 import {loadPublicTradyticsKey} from './gex-direct-refresh.mjs?v=20261219-delta1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {sessionsFor,newYorkTime} from '../scripts/gex-update-schedule.mjs?v=20261214-staged-rth-cadence1';
@@ -42,8 +59,8 @@ function readSeries(body,symbol,greek){
 async function request(url,fetcher,symbol,onApiResponse){
   let response;
   try{response=await fetcher(url.href,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)});}
-  catch{onApiResponse?.(null);throw Error('Không kết nối được Tradytics ('+symbol+' GEX).');}
-  onApiResponse?.(response);
+  catch{recordUsage(null);onApiResponse?.(null);throw Error('Không kết nối được Tradytics ('+symbol+').');}
+  recordUsage(response);onApiResponse?.(response);
   if(!response.ok)throw Error('Tradytics '+symbol+' HTTP '+response.status+(response.status===429?' · đã chạm giới hạn API.':'.'));
   try{return await response.json();}catch{throw Error('Tradytics chưa trả về JSON hợp lệ.');}
 }
@@ -87,6 +104,15 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   const style=document.createElement('style');
   style.textContent='.gex-0dte-compare{padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27;margin:8px 0;white-space:normal}.gex-0dte-compare h3{font-size:14px;margin:0 0 8px}.gex-0dte-compare small{display:block;font-size:11px;line-height:1.45;color:#bac7d5;margin:6px 0}.gex-0dte-compare select,.gex-0dte-compare button{width:100%;min-height:36px;margin:4px 0}.gex-0dte-compare .profile-status{color:#ffe4a0}.gex-0dte-compare .profile-schedule{color:#9be9ff}';
   section.append(style);field.prepend(section);
+  const usageLabel=document.createElement('small');
+  usageLabel.className='profile-usage';usageLabel.setAttribute('role','status');
+  section.querySelector('.profile-schedule').before(usageLabel);
+  function showUsage(){
+    const u=readUsage();
+    usageLabel.textContent=u.accountUsed===null
+      ?'Hôm nay UTC · '+u.attempts+' lượt thử trên trình duyệt này · chưa đọc được tổng tài khoản.'
+      :'Tài khoản hôm nay UTC · '+u.accountUsed+'/'+u.accountLimit+' lượt (theo phản hồi gần nhất) · trình duyệt này '+u.attempts+' lượt thử.';
+  }
   const select=section.querySelector('.profile-mode'),status=section.querySelector('.profile-status'),schedule=section.querySelector('.profile-schedule');
   const leftStatus=section.querySelector('.profile-left-status'),retryStatus=section.querySelector('.profile-retry-status');
   let mode=readLocal(MODE_KEY,'gex');if(!['gex','flow'].includes(mode))mode='gex';
@@ -329,6 +355,7 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
     const now=Date.now(),allowed=nextAllowed(),remaining=Math.max(0,Math.ceil((allowed-now)/1000)),used=dailyBudget(now).count;
 
 
+    showUsage();
     schedule.textContent='GEX tự tải bản công khai mỗi phút. Δ Flow dùng tối đa 40 lượt API/ngày trên thiết bị. Đã dùng '+used+' lượt.';
     if(restoredHold)return;
     void refreshPublished();
