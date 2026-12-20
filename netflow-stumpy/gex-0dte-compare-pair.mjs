@@ -1,413 +1,660 @@
-
-const USAGE_KEY='netflow:tradytics:usage:utc:v1';
-function readUsage(){
-  const day=new Date().toISOString().slice(0,10);
-  let saved;try{saved=JSON.parse(localStorage.getItem(USAGE_KEY)||'null');}catch{}
-  return saved?.day===day?saved:{day,attempts:0,accountUsed:null,accountLimit:null};
-}
-function recordUsage(response){
-  const u=readUsage();u.attempts=(Number(u.attempts)||0)+1;
-  if(response){
-    const a=response.headers.get('X-RateLimit-Limit-Day'),b=response.headers.get('X-RateLimit-Remaining-Day');
-    if(a!==null&&b!==null&&Number.isFinite(Number(a))&&Number.isFinite(Number(b))){
-      u.accountLimit=Number(a);u.accountUsed=Math.max(0,Number(a)-Number(b));u.observedAt=new Date().toISOString();
-    }
-  }
-  try{localStorage.setItem(USAGE_KEY,JSON.stringify(u));}catch{}
-}
 import {loadPublicTradyticsKey} from './gex-direct-refresh.mjs?v=20261219-delta1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {sessionsFor,newYorkTime} from '../scripts/gex-update-schedule.mjs?v=20261214-staged-rth-cadence1';
-import {mergeDeltaFlow,deltaFlowSeries,flowSession} from './spy-0dte-delta-flow.mjs?v=20261219-delta1';
+import {mergeDeltaFlow,deltaFlowSeries} from './spy-0dte-delta-flow.mjs?v=20261219-delta1';
 import {closeMinute} from './rth-structure.mjs';
 import {fetchPairSnapshot} from './gex-pair-data.mjs?v=20261219-spy5dte2';
-const CACHE_KEY='netflow:gex:spx0dte-spy5dte-pair:v3';
-const AUTO_SLOT_KEY=CACHE_KEY+':auto-slot:v1';
-const SAVED_PAIR_KEY=CACHE_KEY+':saved-copy:v1';
-const finite=value=>Number.isFinite(Number(value));
-function findRows(body){
-  const data=body?.data??body;
-  for(const candidate of [data?.rows,data?.strikes,data?.profile,data?.exposure,data]){
-    if(!Array.isArray(candidate))continue;
-    const rows=candidate.filter(row=>row&&typeof row==='object'&&finite(row.strike??row.strikePrice??row.price));
-    if(rows.length)return rows;
-  }
-  return [];
+
+const STATE_KEY = 'netflow:0dte-right-profile:v1';
+const SAVED_KEY = STATE_KEY + ':saved';
+const USAGE_KEY = 'netflow:tradytics:usage:utc:v1';
+const COOLDOWN_KEY = STATE_KEY + ':retry-at';
+const AUTO_KEY = STATE_KEY + ':last-auto-slot';
+const BUDGET_KEY = STATE_KEY + ':daily-budget';
+const AUTO_LIMIT = 40;
+const MODES = ['gex', 'flow'];
+const RANGES = [0, 1, 2, 5];
+const PROFILES = {
+  left: {symbol:'SPY', greek:'gamma', label:'SPY GEX 5DTE'},
+  gex: {symbol:'SPX', greek:'gamma', label:'SPX GEX 0DTE'},
+  flow: {symbol:'SPY', greek:'delta_flow', label:'SPY Δ Flow 0DTE'}
+};
+
+function readLocal(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
 }
-function readSeries(body,symbol,greek){
-  const data=body?.data??body;
-  if(data?.symbol&&data.symbol!==symbol)throw Error('Tradytics trả sai mã '+symbol+'.');
-  if(data?.greek&&data.greek!==greek)throw Error('Tradytics trả sai loại phổ '+greek.toUpperCase()+'.');
-  if(data?.unit&&data.unit!=='usd_per_1pct_move')throw Error('GEX '+symbol+' không có đơn vị USD trên mỗi biến động 1%.');
-  const rows=findRows(body).map(row=>{
-    const strike=Number(row.strike??row.strikePrice??row.price);
-    const netValue=row.net??row.netGex??row.netGamma??row.gex??row.total;
-    const call=Number(row.call??row.calls??row.callGex??row.callGamma??0);
-    const put=Number(row.put??row.puts??row.putGex??row.putGamma??0);
-    const net=finite(netValue)?Number(netValue):(call-put);
-    return {strike,net,call,put};
-  }).filter(row=>Number.isFinite(row.strike)&&row.strike>0&&Number.isFinite(row.net));
-  const spotValue=data?.spot??data?.spotPrice??data?.underlyingPrice??data?.underlying?.price??body?.spot??body?.spotPrice;
-  const timeValue=data?.time??data?.timestamp??data?.asOf??body?.time??body?.timestamp;
-  if(timeValue===null||timeValue===undefined||timeValue==='')throw Error('Thiếu mốc thời gian cho GEX '+symbol+'.');
-  const snapshotAt=typeof timeValue==='number'?new Date(timeValue<1e12?timeValue*1000:timeValue).toISOString():new Date(timeValue).toISOString();
-  const spot=Number(spotValue);
-  if(!rows.length)throw Error('Tradytics không trả về GEX theo strike cho '+symbol+'.');
-  if(!Number.isFinite(Date.parse(snapshotAt)))throw Error('Mốc dữ liệu GEX không hợp lệ.');
-  return {symbol,greek:'gamma',rows,spot:Number.isFinite(spot)&&spot>0?spot:null,snapshotAt,unit:'usd_per_1pct_move'};
-}
-async function request(url,fetcher,symbol,onApiResponse){
-  let response;
-  try{response=await fetcher(url.href,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)});}
-  catch{recordUsage(null);onApiResponse?.(null);throw Error('Không kết nối được Tradytics ('+symbol+').');}
-  recordUsage(response);onApiResponse?.(response);
-  if(!response.ok)throw Error('Tradytics '+symbol+' HTTP '+response.status+(response.status===429?' · đã chạm giới hạn API.':'.'));
-  try{return await response.json();}catch{throw Error('Tradytics chưa trả về JSON hợp lệ.');}
-}
-async function fetchSpx0dte(key,fetcher,onApiResponse){
-  const url=new URL('https://tradytics.com/api/public/v1/options/exposure/0dte');
-  url.searchParams.set('symbol','SPX');url.searchParams.set('view','strikes');url.searchParams.set('apiKey',key);
-  return readSeries(await request(url,fetcher,'SPX',onApiResponse),'SPX','gamma');
-}
-function mapSeries(series,target){
-  const sourceScale=series.symbol==='SPX'?10:1,sourceSpot=series.spot??(series.symbol==='SPY'?target.price:null);
-  if(!Number.isFinite(sourceSpot))throw Error('Thiếu spot SPX để quy đổi strike chia 10.');
-  return {...series,target,sourceScale,sourceSpot,sourceSpotFallback:!Number.isFinite(series.spot),mappedSpot:target.price,
-    rows:series.rows.map(row=>({...row,mapped:target.price+(row.strike-sourceSpot)/sourceScale})).sort((a,b)=>a.mapped-b.mapped)};
-}
-function eventPair(pair,rangePct){
-  if(typeof CustomEvent==='function')globalThis.dispatchEvent(new CustomEvent('netflow:gex-0dte-pair',{detail:{pair,rangePct}}));
+function writeLocal(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
 }
 
-function stamp(value){return value?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'chưa có';}
-const STATE_KEY='netflow:0dte-right-profile:v1';
-const MODE_KEY=STATE_KEY+':mode';
-const RANGE_KEY=STATE_KEY+':range';
-const SAVED_KEY=STATE_KEY+':saved';
-function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
-// Keep large profiles in IndexedDB; small preferences remain in localStorage.
-let profileMemory, profileWrites=Promise.resolve(), profileDb;
-function openProfileDb(){
-  if(!profileDb)profileDb=new Promise((resolve,reject)=>{
-    if(!globalThis.indexedDB){reject(Error('IndexedDB unavailable'));return;}
-    const req=indexedDB.open('netflow-profiles',1);
-    req.onupgradeneeded=()=>req.result.createObjectStore('profiles');
-    req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();profileDb=null;};resolve(db);};
-    req.onerror=()=>reject(req.error);
-    req.onblocked=()=>reject(Error('Database blocked'));
-  }).catch(error=>{profileDb=null;throw error;});
+let profileDb;
+function openProfileDb() {
+  if (!profileDb) profileDb = new Promise((resolve, reject) => {
+    const req = indexedDB.open('netflow-profiles', 1);
+    let expired = false;
+    const timer = setTimeout(() => { expired = true; reject(Error('IndexedDB timeout')); }, 3000);
+    req.onupgradeneeded = () => req.result.createObjectStore('profiles');
+    req.onerror = () => { clearTimeout(timer); reject(req.error); };
+    req.onblocked = () => { clearTimeout(timer); expired = true; reject(Error('IndexedDB blocked')); };
+    req.onsuccess = () => {
+      clearTimeout(timer);
+      const db = req.result;
+      if (expired) { db.close(); return; }
+      db.onversionchange = () => { db.close(); profileDb = null; };
+      db.onclose = () => { profileDb = null; };
+      resolve(db);
+    };
+  }).catch(error => { profileDb = null; throw error; });
   return profileDb;
 }
-async function profileStore(key,value){
-  const db=await openProfileDb();
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction('profiles',value===undefined?'readonly':'readwrite');
-    const req=value===undefined?tx.objectStore('profiles').get(key):tx.objectStore('profiles').put(value,key);
-    tx.oncomplete=()=>resolve(value===undefined?req.result:value);
-    tx.onerror=()=>reject(tx.error||req.error);
-    tx.onabort=()=>reject(tx.error||Error('Storage aborted'));
-  });
-}
-async function loadProfile(key){
-  try{const value=await profileStore(key);if(value!==undefined)return value;}catch{}
-  return readLocal(key,null);
-}
-async function saveProfile(key,value){
-  try{
-    await profileStore(key,value);
-    try{localStorage.removeItem(key);}catch{}
-  }catch{
-    localStorage.setItem(key,JSON.stringify(value));
-  }
-}
-function writeLocal(key,value){
-  if(key===STATE_KEY){
-    profileMemory=value;
-    profileWrites=profileWrites.catch(()=>{}).then(()=>saveProfile(key,value)).catch(()=>{});
-    return;
-  }
-  try{localStorage.setItem(key,JSON.stringify(value));}catch{}
-}
-function currentSlot(now){
-  const ny=newYorkTime(now),sessions=sessionsFor(now);
-  if(ny.minute>=closeMinute(ny.day))return null;
-  const slot=sessions.findLast(s=>s.minute<=ny.minute);
-  return slot?ny.day+'/'+slot.id:null;
-}
-async function fetchFlow(key,previous,day,onApiResponse){
-  const url=new URL('https://tradytics.com/api/public/v1/options/flow');
-  for(const [name,value] of Object.entries({symbol:'SPY',dte:0,since:previous?.day===day?previous.cursor:0,limit:1000,apiKey:key}))url.searchParams.set(name,value);
-  const body=await request(url,fetch,'SPY Δ Flow',onApiResponse);
-  return mergeDeltaFlow(previous,body,day);
-}
-export async function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true,isLeftEnabled=()=>true}={}){
-  const section=document.createElement('section');section.className='gex-0dte-compare';
-  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-save">Lưu phổ trái và phải</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-retry-status" role="status" aria-live="polite"></small><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ chỉ hiển thị bản đã lưu. Δ Flow dùng tối đa 40 lượt API mỗi ngày trên thiết bị.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
-  const style=document.createElement('style');
-  style.textContent='.gex-0dte-compare{padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27;margin:8px 0;white-space:normal}.gex-0dte-compare h3{font-size:14px;margin:0 0 8px}.gex-0dte-compare small{display:block;font-size:11px;line-height:1.45;color:#bac7d5;margin:6px 0}.gex-0dte-compare select,.gex-0dte-compare button{width:100%;min-height:36px;margin:4px 0}.gex-0dte-compare .profile-status{color:#ffe4a0}.gex-0dte-compare .profile-schedule{color:#9be9ff}';
-  section.append(style);field.prepend(section);
-  const usageLabel=document.createElement('small');
-  usageLabel.className='profile-usage';usageLabel.setAttribute('role','status');
-  section.querySelector('.profile-schedule').before(usageLabel);
-  function showUsage(){
-    const u=readUsage();
-    usageLabel.textContent=u.accountUsed===null
-      ?'Hôm nay UTC · '+u.attempts+' lượt thử trên trình duyệt này · chưa đọc được tổng tài khoản.'
-      :'Tài khoản hôm nay UTC · '+u.accountUsed+'/'+u.accountLimit+' lượt (theo phản hồi gần nhất) · trình duyệt này '+u.attempts+' lượt thử.';
-  }
-  const select=section.querySelector('.profile-mode'),status=section.querySelector('.profile-status'),schedule=section.querySelector('.profile-schedule');
-  const leftStatus=section.querySelector('.profile-left-status'),retryStatus=section.querySelector('.profile-retry-status');
-  let mode=readLocal(MODE_KEY,'gex');if(!['gex','flow'].includes(mode))mode='gex';
-  select.value=mode;
-  let cache=(await loadProfile(STATE_KEY))??{},busy=new Set(),attempted=readLocal(STATE_KEY+':attempted',{});
-  let range=readLocal(RANGE_KEY,5);if(![0,1,2,5].includes(range))range=5;
-  const rangeSelect=section.querySelector('.profile-range');rangeSelect.value=String(range);
-  const publish=()=>eventPair({mode,spy5dte:cache.left?.series,spx0dte:cache.gex?.series,spyDeltaFlow:cache.flow?.series},range);
-  if(cache.left?.series?.symbol!=='SPY')delete cache.left;
-  leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
-  const label=m=>m==='gex'?'SPX 0DTE GEX':'SPY 0DTE Δ Flow';
-  function show(){
-    const entry=cache[mode];
-    status.textContent=label(mode)+(entry?.series?.snapshotAt?' · '+stamp(entry.series.snapshotAt):' · chưa có dữ liệu')+(entry?.raw?.partial?' · còn giao dịch chờ lấy':'');
-    publish();
-  }
-  async function updateLeft({force=false}={}){
-    const slot=currentSlot(Date.now());
-    if(!isLeftEnabled()||busy.has('left')||(!force&&(!slot||cache.left?.slot===slot||attempted.left===slot)))return null;
-    attempted={...attempted,left:slot};writeLocal(STATE_KEY+':attempted',attempted);
-    busy.add('left');
-    try{
-      const key=await loadPublicTradyticsKey(),url=new URL('https://tradytics.com/api/public/v1/options/exposure');
-      for(const [n,v] of Object.entries({symbol:'SPY',greek:'gamma',by:'strike',dte:5,apiKey:key}))url.searchParams.set(n,v);
-      let series=readSeries(await request(url,fetch,'SPY 5DTE',onApiResponse),'SPY','gamma');
-      const target=await fetchTargetReference(series.snapshotAt,fetch);
-      series=mapSeries(series,target);
-      cache={...cache,left:{slot,series}};writeLocal(STATE_KEY,cache);publish();
-      leftStatus.textContent='SPY GEX 5DTE · '+stamp(series.snapshotAt);
-      return true;
-    }catch(error){leftStatus.textContent='SPY GEX 5DTE · '+(error?.message??'Chưa cập nhật được.')+' · giữ bản lưu nếu có.';return false;}
-    finally{busy.delete('left');}
-  }
-  async function update({force=false,selected=mode}={}){
-    const now=Date.now(),slot=currentSlot(now);
-    if(busy.has(selected)||!isEnabled()||(!force&&(!slot||cache[selected]?.slot===slot||attempted[selected]===slot)))return null;
-    attempted={...attempted,[selected]:slot};writeLocal(STATE_KEY+':attempted',attempted);
-    busy.add(selected);status.textContent='Đang cập nhật '+label(selected)+'…';
-    try{
-      const key=await loadPublicTradyticsKey();
-      let series,raw;
-      if(selected==='gex'){
-        const url=new URL('https://tradytics.com/api/public/v1/options/exposure/0dte');
-        for(const [n,v] of Object.entries({symbol:'SPX',view:'strikes',apiKey:key}))url.searchParams.set(n,v);
-        series=readSeries(await request(url,fetch,'SPX',onApiResponse),'SPX','gamma');
-      }else{
-        const day=flowSession(now).day;
-        raw=await fetchFlow(key,cache.flow?.raw,day,onApiResponse);
-        series=deltaFlowSeries(raw);
-      }
-      if(series.snapshotAt&&series.rows.length){
-        const target=await fetchTargetReference(series.snapshotAt,fetch);
-        series=mapSeries(series,target);
-      }else if(selected==='gex')throw Error('Không có phổ GEX hợp lệ.');
-      else series=null;
-      cache={...cache,[selected]:{slot,series,raw}};
-      writeLocal(STATE_KEY,cache);
-      if(mode===selected)show();else publish();
-      if(mode===selected&&raw?.partial)status.textContent+=' · còn giao dịch chờ lấy ở lần sau';
-      return Boolean(series?.rows?.length&&series?.snapshotAt);
-    }catch(error){
-      if(mode===selected)status.textContent=label(selected)+' · '+(error?.message??'Không cập nhật được dữ liệu.')+' · giữ bản lưu nếu có.';
-      return false;
-    }finally{busy.delete(selected);}
-  }
-  rangeSelect.addEventListener('change',()=>{range=Number(rangeSelect.value);writeLocal(RANGE_KEY,range);publish();});
-  let restoredHold=false;
-  section.querySelector('.profile-save').addEventListener('click',async()=>{
-    if(!cache.left?.series&&!cache[mode]?.series){status.textContent='Chưa có phổ để lưu.';return;}
-    try{
-      await saveProfile(SAVED_KEY,{version:2,mode,range,entries:{left:cache.left,gex:cache.gex,flow:cache.flow},savedAt:new Date().toISOString()});
-      status.textContent='Đã lưu phổ trái và các phổ phải hiện có trên thiết bị.';
-    }catch{status.textContent='Không lưu được trên thiết bị. Kiểm tra quyền lưu trữ hoặc dung lượng trình duyệt.';}
-  });
-  section.querySelector('.profile-restore').addEventListener('click',async()=>{
-    const saved=await loadProfile(SAVED_KEY);
-    if(!saved||!['gex','flow'].includes(saved.mode)){status.textContent='Chưa có bản lưu hợp lệ.';return;}
-    const entries=saved.entries??{left:saved.left,[saved.mode]:saved.entry};
-    if(!entries.left?.series&&!entries[saved.mode]?.series){status.textContent='Bản lưu thiếu dữ liệu phổ.';return;}
-    restoredHold=true;mode=saved.mode;select.value=mode;writeLocal(MODE_KEY,mode);
-    cache=Object.fromEntries(Object.entries(entries).filter(([k,v])=>['left','gex','flow'].includes(k)&&v?.series).map(([k,v])=>[k,{...v,slot:null}]));
-    if([0,1,2,5].includes(saved.range)){range=saved.range;rangeSelect.value=String(range);writeLocal(RANGE_KEY,range);}
-    writeLocal(STATE_KEY,cache);leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
-    show();status.textContent='Đã khôi phục phổ đã lưu. Tạm giữ bản khôi phục đến khi gọi dữ liệu mới.';
-  });
-  select.addEventListener('change',()=>{mode=select.value;writeLocal(MODE_KEY,mode);show();});
 
-  // Manual requests use the key entered for this click only.
-  const keyPanel=document.createElement('div');
-  keyPanel.innerHTML='<label>Khóa API Tradytics<input class="manual-api-key" type="password" autocomplete="off" placeholder="Dán khóa API"></label><label>Phổ cần gọi<select class="manual-api-scope"><option value="0">SPX GEX 0DTE</option><option value="5">SPY GEX 5DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label><button type="button" class="manual-api-call">Gọi dữ liệu ngay</button><small class="manual-api-status" role="status"></small>';
-  section.querySelector('.profile-retry-status').before(keyPanel);
-  const keyInput=keyPanel.querySelector('.manual-api-key'),scopeInput=keyPanel.querySelector('.manual-api-scope');
-  const callButton=keyPanel.querySelector('.manual-api-call'),callStatus=keyPanel.querySelector('.manual-api-status');
-  callButton.onclick=async()=>{
-    const key=keyInput.value.trim(),flow=scopeInput.value==='flow',dte=flow?0:Number(scopeInput.value),symbol=flow||dte===5?'SPY':'SPX';
-    if(!key){callStatus.textContent='Dán khóa API Tradytics trước.';return;}
-    restoredHold=false;callButton.disabled=true;callStatus.textContent='Đang gọi '+symbol+' GEX…';
-    try{
-      if(flow){
-        let day=flowSession(Date.now()).day;
-        const date=new Date(day+'T12:00:00Z');
-        while([0,6].includes(date.getUTCDay()))date.setUTCDate(date.getUTCDate()-1);
-        day=date.toISOString().slice(0,10);
-        const orders=[];let cursor=null;
-        for(let page=0;page<3;page++){
-          const url=new URL('https://tradytics.com/api/public/v1/options/flow');
-          for(const [k,v] of Object.entries({symbol:'SPY',dte:0,date:day,limit:1000,apiKey:key}))url.searchParams.set(k,String(v));
-          if(cursor)url.searchParams.set('cursor',cursor);
-          const body=await request(url,fetch,'SPY Δ Flow',null);
-          if(!Array.isArray(body.data))throw Error('Định dạng SPY Δ Flow không hợp lệ.');
-          orders.push(...body.data);cursor=body.next_cursor;
-          if(!cursor)break;
-        }
-        const raw=mergeDeltaFlow(null,{data:orders},day);
-        raw.partial=Boolean(cursor);
-        let series=deltaFlowSeries(raw);
-        if(!series.snapshotAt||!series.rows.length)throw Error('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên '+day+'.');
-        const target=await fetchTargetReference(series.snapshotAt,fetch);
-        series=mapSeries(series,target);
-        cache={...cache,flow:{series,raw,slot:null}};
-        mode='flow';select.value=mode;writeLocal(MODE_KEY,mode);writeLocal(STATE_KEY,cache);show();
-        callStatus.textContent='Đã nạp SPY Δ Flow 0DTE · '+stamp(series.snapshotAt)+(raw.partial?' · còn dữ liệu ở lượt sau':'');
-        return;
-      }
-      const rows=[];let cursor=null,first=null;
-      for(let page=0;page<50;page++){
-        const url=new URL('https://tradytics.com/api/public/v1/options/exposure');
-        for(const [k,v] of Object.entries({symbol,greek:'gamma',by:'strike',dte,apiKey:key}))url.searchParams.set(k,String(v));
-        if(cursor)url.searchParams.set('cursor',cursor);
-        const data=await request(url,fetch,symbol,null);
-        const d=data?.data;
-        if(!d||d.symbol!==symbol||d.greek!=='gamma'||d.unit!=='usd_per_1pct_move')throw Error('Nguồn trả sai loại GEX.');
-        if(!first)first=d;
-        if(d.time!==first.time)throw Error('Các trang có thời gian khác nhau.');
-        const part=Array.isArray(d.rows)?d.rows:d.rows?.rows;
-        if(!Array.isArray(part))throw Error('Thiếu strike.');
-        rows.push(...part.map(r=>Array.isArray(r)?{strike:r[0],call:r[2],put:r[3],net:r[4]}:r));
-        cursor=d.next_cursor;if(!cursor)break;
-      }
-      if(cursor||!first)throw Error('Dữ liệu chưa đầy đủ.');
-      const series=readSeries({data:{...first,rows}},symbol,'gamma');
-      let target;
-      try{target=await fetchTargetReference(series.snapshotAt,fetch);}
-      catch{if(!series.spot)throw Error('Thiếu giá tham chiếu.');target={price:series.spot/(symbol==='SPX'?10:1),time:Date.parse(series.snapshotAt)};}
-      const mapped=mapSeries(series,target);
-      cache={...cache,[dte===5?'left':'gex']:{series:mapped,slot:null}};
-      if(dte===0){mode='gex';select.value=mode;writeLocal(MODE_KEY,mode);}
-      writeLocal(STATE_KEY,cache);publish();show();
-      leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
-      callStatus.textContent='Đã nạp '+symbol+' GEX '+dte+'DTE · '+stamp(series.snapshotAt);
-    }catch(error){callStatus.textContent=(error?.message??'Không lấy được GEX.')+' Giữ phổ hiện có.';}
-    finally{callButton.disabled=false;}
+async function profileStore(key, value) {
+  const db = await openProfileDb();
+  const writing = value !== undefined;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('profiles', writing ? 'readwrite' : 'readonly');
+    const store = tx.objectStore('profiles');
+    const req = writing ? store.put(value, key) : store.get(key);
+    const timer = setTimeout(() => tx.abort(), 3000);
+    tx.oncomplete = () => { clearTimeout(timer); resolve(writing ? value : req.result); };
+    tx.onabort = () => { clearTimeout(timer); reject(tx.error || Error('Storage aborted')); };
+  });
+}
+
+function unpackProfile(record) {
+  if (!record || typeof record !== 'object') return null;
+  const stored = record.entries ?? (record.version ? {left:record.left, [record.mode]:record.entry} : record);
+  const entries = {};
+  for (const [name, profile] of Object.entries(PROFILES)) {
+    const entry = stored[name];
+    const series = entry?.series;
+    if (series?.symbol !== profile.symbol || series.greek !== profile.greek ||
+        !Number.isFinite(Date.parse(series.snapshotAt)) || !Array.isArray(series.rows)) continue;
+    const rows = series.rows.map(row => Array.isArray(row)
+      ? {strike:row[0], net:row[1], call:row[2], put:row[3]}
+      : row).filter(row => row && row.strike > 0 && Number.isFinite(row.strike) && Number.isFinite(row.net));
+    if (!rows.length) continue;
+    try {
+      const restored = mapSeries({...series, rows}, series.target);
+      entries[name] = {series:restored, partial:Boolean(entry.partial ?? entry.raw?.partial), progress:entry.progress};
+    } catch {}
+  }
+  return Object.keys(entries).length ? {...record, entries} : null;
+}
+
+async function loadProfile(key) {
+  const fallback = unpackProfile(readLocal(key, null));
+  let stored;
+  try { stored = unpackProfile(await profileStore(key)); } catch {}
+  const timestamp = record => Number(record?.updatedAt) || Date.parse(record?.savedAt) || 0;
+  return !stored || timestamp(fallback) > timestamp(stored) ? fallback : stored;
+}
+
+async function saveProfile(key, record) {
+  try {
+    await profileStore(key, record);
+    try { localStorage.removeItem(key); } catch {}
+  } catch {
+    localStorage.setItem(key, JSON.stringify(record));
+  }
+}
+
+function packProfile(entries, mode, range, held, keepProgress) {
+  return {
+    version:3, mode, range, held, updatedAt:Date.now(),
+    entries:Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
+      const {symbol, greek, unit, spot, snapshotAt, target, rows} = entry.series;
+      return [name, {partial:entry.partial, progress:keepProgress ? entry.progress : undefined,
+        series:{symbol, greek, unit, spot, snapshotAt, target,
+          rows:rows.map(({strike, net, call, put}) => [strike, net, call ?? 0, put ?? 0])}}];
+    }))
   };
+}
 
-  const BATCH_KEY=STATE_KEY+':last-batch',DONE_KEY=STATE_KEY+':last-request-done';
-  const BUDGET_KEY=STATE_KEY+':daily-budget',AUTO_KEY=STATE_KEY+':last-auto-slot';
-  const LIMIT=40,GAP_MS=30000,BATCH_MS=60000;
-  // New York minutes. The first 12 slots are five minutes apart, the next 8 ten minutes apart.
-  const minutes=[...Array.from({length:12},(_,i)=>571+i*5),...Array.from({length:8},(_,i)=>636+i*10)];
-  let batchRunning=false,lastBatch=readLocal(BATCH_KEY,0),lastDone=readLocal(DONE_KEY,0);
-  let budget=readLocal(BUDGET_KEY,{day:'',count:0}),lastAuto=readLocal(AUTO_KEY,'');
-  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  function dailyBudget(now){
-    const day=newYorkTime(now).day,stored=readLocal(BUDGET_KEY,budget);
-    if(stored?.day===day)budget={day,count:Math.max(budget.day===day?Number(budget.count)||0:0,Number(stored.count)||0)};
-    else if(budget.day!==day)budget={day,count:0};
-    return budget;
+let usageMemory, retryAt = 0;
+function readUsage() {
+  const day = new Date().toISOString().slice(0, 10);
+  const saved = readLocal(USAGE_KEY, null);
+  if (saved?.day === day && (saved.attempts ?? 0) >= (usageMemory?.day === day ? usageMemory.attempts : 0)) return saved;
+  return usageMemory?.day === day ? usageMemory : {day, attempts:0, accountUsed:null, accountLimit:null};
+}
+function recordUsage(response) {
+  const u = {...readUsage()};
+  u.attempts = (Number(u.attempts) || 0) + 1;
+  const limit = response?.headers.get('X-RateLimit-Limit-Day');
+  const remaining = response?.headers.get('X-RateLimit-Remaining-Day');
+  if (limit != null && remaining != null && Number.isFinite(Number(limit)) && Number.isFinite(Number(remaining))) {
+    u.accountLimit = Number(limit);
+    u.accountUsed = Math.max(0, u.accountLimit - Number(remaining));
   }
-  function canCall(now){
-    const ny=newYorkTime(now);
-    return sessionsFor(now).length>0&&ny.minute>=571&&ny.minute<closeMinute(ny.day);
+  usageMemory = u;
+  writeLocal(USAGE_KEY, u);
+}
+function cooldown() {
+  return Math.max(retryAt, Number(readLocal(COOLDOWN_KEY, 0)) || 0);
+}
+function stamp(value) {
+  const time = new Date(value);
+  return Number.isFinite(+time) ? time.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'chưa có';
+}
+function rateLimitMessage() {
+  return 'Tradytics HTTP 429 · thử lại sau ' + stamp(cooldown()) + ' giờ Việt Nam.';
+}
+async function request(path, params, key, label, onResponse) {
+  if (Date.now() < cooldown()) throw Error(rateLimitMessage());
+  const url = new URL('/api/public/v1/' + path, 'https://tradytics.com');
+  url.search = new URLSearchParams({...params, apiKey:key});
+  let response;
+  try {
+    response = await fetch(url, {cache:'no-store', credentials:'omit',
+      referrerPolicy:'no-referrer', signal:AbortSignal.timeout(25000)});
+  } catch {
+    recordUsage(null);
+    onResponse?.(null);
+    throw Error('Không kết nối được Tradytics (' + label + ').');
   }
-  function dueSlot(now){
-    const ny=newYorkTime(now);
-    if(!sessionsFor(now).length||ny.minute>=closeMinute(ny.day)||!minutes.includes(ny.minute))return '';
-    return ny.day+'/'+ny.minute;
+  recordUsage(response);
+  onResponse?.(response);
+  if (response.status === 429) {
+    const header = response.headers.get('Retry-After');
+    const seconds = Number(header);
+    retryAt = header && seconds > 0 ? Date.now() + seconds * 1000
+      : Math.max(Date.now() + 60000, Date.parse(header) || 0);
+    writeLocal(COOLDOWN_KEY, retryAt);
+    throw Error(rateLimitMessage());
   }
-  function nextAllowed(){
-    lastBatch=Math.max(lastBatch,Number(readLocal(BATCH_KEY,0))||0);
-    lastDone=Math.max(lastDone,Number(readLocal(DONE_KEY,0))||0);
-    return Math.max(lastBatch+BATCH_MS,lastDone+GAP_MS);
+  if (!response.ok) throw Error('Tradytics ' + label + ' HTTP ' + response.status + '.');
+  try { return await response.json(); }
+  catch { throw Error('Tradytics chưa trả về JSON hợp lệ.'); }
+}
+
+function parseTime(value) {
+  if (typeof value === 'number') return new Date(value < 1e12 ? value * 1000 : value).getTime();
+  return Date.parse(value);
+}
+function gammaSeries(data, rows, symbol, asOf) {
+  const time = parseTime(data.time ?? data.timestamp ?? data.asOf ?? asOf);
+  const spot = Number(data.spot ?? data.spotPrice ?? data.underlyingPrice ?? data.underlying?.price);
+  if (!Number.isFinite(time)) throw Error('Thiếu mốc thời gian GEX hợp lệ.');
+  if (data.symbol !== symbol || (data.greek && data.greek !== 'gamma') ||
+      (data.unit && data.unit !== 'usd_per_1pct_move')) throw Error('Nguồn trả sai loại GEX.');
+  const byStrike = new Map();
+  for (const row of rows) {
+    const strike = Number(Array.isArray(row) ? row[0] : row?.strike ?? row?.strikePrice);
+    const call = Number(Array.isArray(row) ? row[2] : row?.call ?? row?.callGex ?? 0);
+    const put = Number(Array.isArray(row) ? row[3] : row?.put ?? row?.putGex ?? 0);
+    const value = Array.isArray(row) ? row[4] : row?.net ?? row?.netGex ?? row?.netGamma ?? row?.gex;
+    const net = value == null ? call - put : Number(value);
+    if (strike > 0 && Number.isFinite(strike) && Number.isFinite(net)) byStrike.set(strike, {strike, net, call, put});
   }
-  function reserve(){
-    const b=dailyBudget(Date.now());
-    if(b.count>=LIMIT)return false;
-    budget={day:b.day,count:b.count+1};writeLocal(BUDGET_KEY,budget);return true;
+  if (!byStrike.size) throw Error('Tradytics không trả GEX theo strike.');
+  return {symbol, greek:'gamma', unit:'usd_per_1pct_move', spot:spot > 0 ? spot : null,
+    snapshotAt:new Date(time).toISOString(), rows:[...byStrike.values()]};
+}
+
+async function fetchGamma(name, key, onResponse) {
+  const {symbol, label} = PROFILES[name];
+  if (name === 'gex') {
+    const body = await request('options/exposure/0dte', {symbol, view:'strikes'}, key, label, onResponse);
+    const data = body.data ?? body;
+    const rows = data.rows ?? data.strikes ?? data.profile ?? data.exposure;
+    if (!Array.isArray(rows) || data.next_cursor || body.next_cursor) throw Error('Thiếu phổ SPX 0DTE đầy đủ.');
+    return gammaSeries(data, rows, symbol, body.meta?.as_of);
   }
-  async function runProfiles({manual=false,slot=''}={}){
-    if(batchRunning||busy.size||!canCall(Date.now())||Date.now()<nextAllowed()||dailyBudget(Date.now()).count>=LIMIT)return;
-    if(!isLeftEnabled()&&!isEnabled())return;
-    batchRunning=true;
-    const selected=mode;
-    async function run(){
-      const now=Date.now();
-      if(!canCall(now)||now<nextAllowed()||dailyBudget(now).count>=LIMIT||(!manual&&(!slot||dueSlot(now)!==slot)))return;
-      lastAuto=readLocal(AUTO_KEY,lastAuto);
-      if(!manual&&lastAuto===slot)return;
-      if(!manual){lastAuto=slot;writeLocal(AUTO_KEY,slot);}
-      lastBatch=now;writeLocal(BATCH_KEY,now);
-      retryStatus.textContent='Đang gọi '+(manual?'thủ công':'theo lịch')+'…';
-      const results=[];
-      async function requestOne(enabled,fn){
-        const wait=Math.max(0,lastDone+GAP_MS-Date.now());
-        if(wait)await sleep(wait);
-        if(!canCall(Date.now())||!enabled()||!reserve())return;
-        try{results.push(await fn());}
-        finally{lastDone=Date.now();writeLocal(DONE_KEY,lastDone);}
-      }
-      if(isEnabled()&&mode===selected&&selected==='flow')await requestOne(()=>isEnabled()&&mode===selected,()=>update({force:true,selected}));
-      retryStatus.textContent=results.includes(false)?'Có phổ chưa nhận được dữ liệu · chờ lịch tiếp theo.':'Đã hoàn tất lượt gọi · xem thời điểm dữ liệu từng phổ.';
+
+  let first, cursor, asOf;
+  const rows = [];
+  const cursors = new Set();
+  for (let page = 0; page < 6; page++) {
+    const params = {symbol, greek:'gamma', by:'strike', dte:5};
+    if (cursor) params.cursor = cursor;
+    const body = await request('options/exposure', params, key, label, onResponse);
+    const data = body.data;
+    const pageRows = Array.isArray(data?.rows) ? data.rows : data?.rows?.rows;
+    if (data?.symbol !== symbol || data.greek !== 'gamma' || data.unit !== 'usd_per_1pct_move' ||
+        !Array.isArray(pageRows)) throw Error('Nguồn trả sai định dạng SPY GEX 5DTE.');
+    if (!first) { first = data; asOf = body.meta?.as_of; }
+    if ((data.time ?? data.timestamp) !== (first.time ?? first.timestamp)) throw Error('Mốc thời gian giữa các trang GEX khác nhau.');
+    rows.push(...pageRows);
+    cursor = body.next_cursor ?? data.next_cursor ?? data.rows?.next_cursor;
+    if (!cursor) return gammaSeries(first, rows, symbol, asOf);
+    if (cursors.has(cursor)) break;
+    cursors.add(cursor);
+  }
+  throw Error('Phổ SPY GEX 5DTE chưa đủ các trang.');
+}
+
+function mapSeries(series, target) {
+  const sourceScale = series.symbol === 'SPX' ? 10 : 1;
+  const sourceSpot = series.spot ?? (series.symbol === 'SPY' ? target?.price : null);
+  if (!(target?.price > 0) || !Number.isFinite(target.price) || !(sourceSpot > 0) || !Number.isFinite(sourceSpot)) {
+    throw Error('Thiếu giá tham chiếu để vẽ phổ.');
+  }
+  return {...series, target, sourceScale, sourceSpot, sourceSpotFallback:!Number.isFinite(series.spot),
+    mappedSpot:target.price, rows:series.rows.map(row => ({...row, mapped:target.price + (row.strike - sourceSpot) / sourceScale}))
+      .sort((a, b) => a.mapped - b.mapped)};
+}
+
+function latestFlowDay(now) {
+  const ny = newYorkTime(now);
+  if (ny.minute >= 570 && sessionsFor(now).length) return ny.day;
+  const noon = Date.parse(ny.day + 'T16:00:00Z');
+  for (let days = 1; days <= 10; days++) {
+    const probe = noon - days * 86400000;
+    if (sessionsFor(probe).length) return newYorkTime(probe).day;
+  }
+  return ny.day;
+}
+
+async function fetchFlow(key, previous, pageLimit, onResponse) {
+  const now = Date.now();
+  const day = latestFlowDay(now);
+  let progress = previous?.progress?.day === day ? {...previous.progress} : null;
+  if (progress && !progress.older && day !== newYorkTime(now).day) return previous;
+  const bins = Object.fromEntries((progress ? previous.series.rows : []).map(row =>
+    [row.strike, {strike:row.strike, call:row.call, put:row.put, net:row.net}]));
+  let aggregate = {day, bins, cursor:progress?.newest ?? 0, latestAt:progress ? previous.series.snapshotAt : null};
+  const backfill = !progress || Boolean(progress.older);
+  const usedCursors = new Set();
+  for (let page = 0; page < pageLimit; page++) {
+    const params = {symbol:'SPY', dte:0, limit:1000};
+    if (backfill) {
+      params.date = day;
+      if (progress?.older) params.cursor = progress.older;
+    } else {
+      params.since = aggregate.cursor;
     }
-    try{
-      if(globalThis.navigator?.locks?.request){
-        await navigator.locks.request(STATE_KEY+':batch',{ifAvailable:true},lock=>lock?run():undefined);
-      }else await run();
-    }finally{batchRunning=false;tick();}
+    const body = await request('options/flow', params, key, PROFILES.flow.label, onResponse);
+    if (!Array.isArray(body.data)) throw Error('Tradytics không trả danh sách giao dịch SPY.');
+    const next = body.next_cursor || null;
+    if (backfill) {
+      if (next && (next === progress?.older || usedCursors.has(next))) throw Error('Trang Δ Flow bị lặp.');
+      if (next) usedCursors.add(next);
+      const orders = progress?.oldest
+        ? body.data.filter(order => Number(order.id) < progress.oldest)
+        : body.data;
+      const pageFlow = mergeDeltaFlow(null, {data:orders}, day);
+      for (const [strike, row] of Object.entries(pageFlow.bins)) {
+        const bin = aggregate.bins[strike] ?? {strike:row.strike, call:0, put:0, net:0};
+        bin.call += row.call;
+        bin.put += row.put;
+        bin.net = bin.call + bin.put;
+        aggregate.bins[strike] = bin;
+      }
+      if (pageFlow.latestAt > (aggregate.latestAt ?? '')) aggregate.latestAt = pageFlow.latestAt;
+      const ids = orders.map(order => Number(order.id)).filter(id => Number.isSafeInteger(id) && id > 0);
+      aggregate.cursor = Math.max(aggregate.cursor, pageFlow.cursor);
+      progress = {day, older:next, newest:aggregate.cursor, pending:Boolean(next),
+        oldest:ids.length ? Math.min(...ids, progress?.oldest ?? Infinity) : progress?.oldest};
+      if (!next) break;
+    } else {
+      const lastId = aggregate.cursor;
+      aggregate = mergeDeltaFlow(aggregate, body, day);
+      progress = {...progress, newest:aggregate.cursor, pending:Boolean(next)};
+      if (!next || aggregate.cursor === lastId) break;
+    }
   }
-  let publishedBusy=false,nextPublished=0;
-  async function refreshPublished(force=false){
-    if(publishedBusy||(!force&&(document.hidden||Date.now()<nextPublished)))return;
-    publishedBusy=true;nextPublished=Date.now()+60000;
-    try{
-      const results=await Promise.allSettled([5,0].map(dte=>fetchPairSnapshot(dte)));
-      results.forEach((result,i)=>{
-        if(result.status!=='fulfilled')return;
-        const s=result.value,key=i===0?'left':'gex';
-        if(cache[key]?.series&&Date.parse(cache[key].series.snapshotAt)>=Date.parse(s.snapshotAt))return;
-        const series=mapSeries(s,{price:s.spot/(s.symbol==='SPX'?10:1),time:Date.parse(s.snapshotAt)});
-        cache={...cache,[key]:{series,slot:null}};
-      });
-      writeLocal(STATE_KEY,cache);
-      leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
+  const series = deltaFlowSeries(aggregate);
+  if (!series.snapshotAt || !series.rows.length) throw Error('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên ' + day + '.');
+  return {series, progress, partial:progress.pending};
+}
+
+const CREDENTIAL_KEY = STATE_KEY + ':encrypted-key';
+
+async function rememberApiKey(value) {
+  const key = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(value));
+  await profileStore(CREDENTIAL_KEY, {key, iv, ciphertext});
+}
+
+async function readApiKey() {
+  const record = await profileStore(CREDENTIAL_KEY);
+  if (!record?.key) return '';
+  const bytes = await crypto.subtle.decrypt({name:'AES-GCM', iv:record.iv}, record.key, record.ciphertext);
+  return new TextDecoder().decode(bytes);
+}
+
+export async function mountGex0dteCompare(field, {
+  onApiResponse = null, isEnabled = () => true, isLeftEnabled = () => true, enableProfiles = () => {}
+} = {}) {
+  const section = document.createElement('section');
+  section.className = 'gex-0dte-compare';
+  section.innerHTML = '<h3>Phổ GEX và Δ Flow</h3>' +
+    '<label>Phổ bên phải<select class="profile-mode"><option value="gex">SPX GEX 0DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label>' +
+    '<label>Phạm vi<select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>' +
+    '<small class="profile-left-status"></small><small class="profile-status"></small>' +
+    '<button type="button" class="profile-save" disabled>Lưu phổ trái và phải</button><button type="button" class="profile-restore" disabled>Khôi phục phổ đã lưu</button>' +
+    '<small class="profile-storage" role="status">Đang đọc dữ liệu trên thiết bị…</small>' +
+    '<label>Khóa API Tradytics<input class="manual-api-key" type="password" autocomplete="off" placeholder="Dán khóa API"></label>' +
+    '<label class="gex-switch"><input class="profile-remember" type="checkbox" checked>Lưu khóa mã hóa trên thiết bị này</label>' +
+    '<small class="profile-key-status" role="status"></small>' +
+    '<label>Phổ cần gọi<select class="manual-api-scope"><option value="0">SPX GEX 0DTE</option><option value="5">SPY GEX 5DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label>' +
+    '<button type="button" class="manual-api-call" disabled>Gọi dữ liệu ngay</button>' +
+    '<small class="manual-api-status" role="status"></small><small class="profile-usage" role="status"></small>' +
+    '<small class="profile-account-usage" role="status"></small><small class="profile-schedule"></small>';
+  const style = document.createElement('style');
+  style.textContent = '.gex-0dte-compare{padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27;white-space:normal}.gex-0dte-compare h3{font-size:14px;margin:0 0 8px}.gex-0dte-compare small{display:block;margin:6px 0}.gex-0dte-compare select,.gex-0dte-compare button{width:100%;min-height:36px;margin:4px 0}.gex-0dte-compare .profile-usage,.gex-0dte-compare .profile-account-usage{font-size:13px!important;color:#9be9ff!important;font-weight:700}';
+  section.append(style);
+  field.prepend(section);
+
+  const find = selector => section.querySelector(selector);
+  const select = find('.profile-mode'), rangeSelect = find('.profile-range');
+  const saveButton = find('.profile-save'), restoreButton = find('.profile-restore');
+  const storageStatus = find('.profile-storage'), keyStatus = find('.profile-key-status');
+  const status = find('.profile-status'), leftStatus = find('.profile-left-status');
+  const usage = find('.profile-usage'), accountUsage = find('.profile-account-usage'), schedule = find('.profile-schedule');
+  const callButton = find('.manual-api-call'), callStatus = find('.manual-api-status');
+  const keyInput = find('.manual-api-key'), scopeInput = find('.manual-api-scope');
+  const remember = find('.profile-remember');
+
+  let savedKey = '', keyTask = false;
+  const keyReady = readApiKey().then(key => {
+    savedKey = key;
+    showKey();
+  }).catch(() => {
+    keyStatus.textContent = 'Chưa đọc được kho lưu khóa trên trình duyệt.';
+  });
+  function showKey() {
+    const text = savedKey ? 'Đã lưu khóa mã hóa. Có thể gọi ngay.' : 'Chưa có khóa đã lưu.';
+    if (keyStatus.textContent !== text) keyStatus.textContent = text;
+    keyInput.placeholder = savedKey ? 'Để trống để dùng khóa đã lưu' : 'Dán khóa API';
+  }
+
+  const [live, backup] = await Promise.all([loadProfile(STATE_KEY), loadProfile(SAVED_KEY)]);
+  const initial = live ?? backup;
+  let entries = initial?.entries ?? {};
+  let mode = initial?.held ? initial.mode : readLocal(STATE_KEY + ':mode', initial?.mode);
+  let range = initial?.held ? initial.range : readLocal(STATE_KEY + ':range', initial?.range);
+  if (!MODES.includes(mode)) mode = 'gex';
+  if (!RANGES.includes(range)) range = 5;
+  let held = Boolean(initial?.held), revision = 0, apiBusy = false, storageBusy = false;
+  let liveWrites = Promise.resolve(), storageStamp = backup?.updatedAt ?? backup?.savedAt;
+  let publishedBusy = false, nextPublished = 0, lastAutoSlot = '';
+  let localBudget = {day:'', count:0};
+  select.value = mode;
+  rangeSelect.value = String(range);
+
+  function showUsage() {
+    const u = readUsage();
+    const localText = 'Thiết bị hôm nay: ' + (u.attempts ?? 0) + ' lượt gọi API (kể cả lượt lỗi)';
+    const accountText = u.accountUsed == null ? 'Tài khoản: chưa đọc được tổng từ Tradytics.'
+      : 'Tài khoản hôm nay: ' + u.accountUsed + '/' + u.accountLimit + ' lượt đã dùng (phản hồi gần nhất).';
+    if (usage.textContent !== localText) usage.textContent = localText;
+    if (accountUsage.textContent !== accountText) accountUsage.textContent = accountText;
+  }
+  function describe(name) {
+    const entry = entries[name];
+    return PROFILES[name].label + ' · ' + (entry ? stamp(entry.series.snapshotAt) : 'chưa có dữ liệu') +
+      (entry?.partial ? ' · Δ Flow còn trang chưa lấy' : '');
+  }
+  function syncControls() {
+    saveButton.disabled = storageBusy || !Object.keys(entries).length;
+    restoreButton.disabled = storageBusy || apiBusy;
+    callButton.disabled = apiBusy || storageBusy;
+  }
+  function show() {
+    leftStatus.textContent = describe('left');
+    status.textContent = describe(mode) + (held ? ' · đang giữ bản khôi phục' : '');
+    syncControls();
+    globalThis.dispatchEvent(new CustomEvent('netflow:gex-0dte-pair', {detail:{
+      pair:{mode, spy5dte:entries.left?.series, spx0dte:entries.gex?.series, spyDeltaFlow:entries.flow?.series}, rangePct:range
+    }}));
+  }
+  function setMode(value) {
+    mode = value;
+    select.value = value;
+    scopeInput.value = value === 'flow' ? 'flow' : '0';
+    writeLocal(STATE_KEY + ':mode', mode);
+  }
+  function setRange(value) {
+    range = value;
+    rangeSelect.value = String(value);
+    writeLocal(STATE_KEY + ':range', range);
+  }
+  function persistLive() {
+    const record = packProfile(entries, mode, range, held, true);
+    const write = liveWrites.then(() => saveProfile(STATE_KEY, record));
+    liveWrites = write.catch(() => {
+      storageStatus.textContent = 'Dữ liệu mới đang hiển thị nhưng thiết bị chưa lưu được.';
+    });
+    return write;
+  }
+  function statusSaved(record, verb) {
+    const names = Object.keys(record.entries).map(name => PROFILES[name].label).join(', ');
+    storageStatus.textContent = verb + ' ' + names + ' · ' + stamp(record.updatedAt ?? record.savedAt);
+  }
+
+  select.addEventListener('change', () => {
+    setMode(select.value);
+    if (held) void persistLive().catch(() => {});
+    show();
+  });
+  rangeSelect.addEventListener('change', () => {
+    setRange(Number(rangeSelect.value));
+    if (held) void persistLive().catch(() => {});
+    show();
+  });
+  saveButton.addEventListener('click', async () => {
+    if (storageBusy || !Object.keys(entries).length) return;
+    storageBusy = true;
+    syncControls();
+    const record = packProfile(entries, mode, range, false, false);
+    try {
+      await saveProfile(SAVED_KEY, record);
+      storageStamp = record.updatedAt;
+      statusSaved(record, 'Đã lưu');
+    } catch {
+      storageStatus.textContent = 'Không lưu được bản phổ. Trình duyệt có thể đang chặn lưu trữ hoặc đã hết dung lượng.';
+    } finally {
+      storageBusy = false;
+      syncControls();
+    }
+  });
+  restoreButton.addEventListener('click', async () => {
+    if (storageBusy || apiBusy) return;
+    storageBusy = true;
+    revision++;
+    syncControls();
+    try {
+      const saved = await loadProfile(SAVED_KEY);
+      if (!saved) { storageStatus.textContent = 'Chưa tìm thấy bản phổ đã lưu trên trình duyệt này.'; return; }
+      entries = saved.entries;
+      held = true;
+      const savedMode = MODES.includes(saved.mode) ? saved.mode : mode;
+      setMode(entries[savedMode] ? savedMode : entries.gex ? 'gex' : entries.flow ? 'flow' : savedMode);
+      if (RANGES.includes(saved.range)) setRange(saved.range);
+      enableProfiles({left:Boolean(entries.left), right:Boolean(entries[mode])});
       show();
-      if(force)retryStatus.textContent=results.some(r=>r.status==='rejected')
-        ?'Chưa tải đủ bản GEX công khai · giữ dữ liệu hiện có.':'Đã kiểm tra bản GEX công khai mới nhất.';
-    }finally{publishedBusy=false;}
-  }
+      await persistLive();
+      statusSaved(saved, 'Đã khôi phục');
+    } catch {
+      storageStatus.textContent = 'Đã mở bản phổ đã lưu. Thiết bị chưa ghi được trạng thái khôi phục.';
+    } finally {
+      storageBusy = false;
+      syncControls();
+    }
+  });
 
-  function tick(){
-    const now=Date.now(),allowed=nextAllowed(),remaining=Math.max(0,Math.ceil((allowed-now)/1000)),used=dailyBudget(now).count;
+  remember.addEventListener('change', async () => {
+    if (remember.checked || keyTask) return;
+    remember.disabled = true;
+    try {
+      await keyReady;
+      await profileStore(CREDENTIAL_KEY, null);
+      savedKey = '';
+      showKey();
+    } catch {
+      remember.checked = true;
+      keyStatus.textContent = 'Chưa xóa được khóa đã lưu.';
+    } finally { remember.disabled = false; }
+  });
 
-
+  function responseHandler(response) {
     showUsage();
-    schedule.textContent='GEX tự tải bản công khai mỗi phút. Δ Flow dùng tối đa 40 lượt API/ngày trên thiết bị. Đã dùng '+used+' lượt.';
-    if(restoredHold)return;
-    void refreshPublished();
-    if(document.hidden||batchRunning||now<allowed||used>=LIMIT)return;
-    const slot=dueSlot(now);
-    if(slot&&mode==='flow')void runProfiles({slot});
+    onApiResponse?.(response);
+  }
+  function dailyBudget(now) {
+    const day = newYorkTime(now).day;
+    const disk = readLocal(BUDGET_KEY, {});
+    const count = Math.max(disk.day === day ? Number(disk.count) || 0 : 0,
+      localBudget.day === day ? localBudget.count : 0);
+    return {day, count};
+  }
+  async function exclusive(task) {
+    const locks = globalThis.navigator?.locks;
+    return locks ? locks.request(STATE_KEY + ':batch', {ifAvailable:true}, lock => lock ? task() : false) : task();
   }
 
-  show();setInterval(tick,1000);
-  document.addEventListener('visibilitychange',tick);
-  for(const name of ['pageshow','focus','online'])globalThis.addEventListener?.(name,tick);
+  async function fetchProfile(name, key, manual, onResponse) {
+    const entry = name === 'flow' ? await fetchFlow(key, entries.flow, manual ? 3 : 1, onResponse)
+      : {series:await fetchGamma(name, key, onResponse)};
+    const previous = entries[name];
+    if (entry === previous) return previous;
+    const sourceTime = Date.parse(entry.series.snapshotAt);
+    if (previous && sourceTime < Date.parse(previous.series.snapshotAt)) return previous;
+    let target = previous?.series.snapshotAt === entry.series.snapshotAt ? previous.series.target : null;
+    if (!target) {
+      try { target = await fetchTargetReference(entry.series.snapshotAt); }
+      catch {
+        const left = entries.left?.series;
+        const spot = entry.series.spot ?? (left && newYorkTime(Date.parse(left.snapshotAt)).day === newYorkTime(sourceTime).day ? left.spot : null);
+        if (!spot) throw Error('Chưa có giá SPYUSDT tham chiếu để vẽ phổ. Giữ dữ liệu hiện có.');
+        target = {price:spot / (entry.series.symbol === 'SPX' ? 10 : 1), time:sourceTime, kind:'spot-fallback'};
+      }
+    }
+    return {...entry, series:mapSeries(entry.series, target)};
+  }
+
+  async function runApi(name, {slot = ''} = {}) {
+    if (apiBusy || storageBusy) return;
+    const manual = !slot;
+    if (Date.now() < cooldown()) {
+      if (manual) callStatus.textContent = rateLimitMessage();
+      return;
+    }
+    apiBusy = true;
+    revision++;
+    syncControls();
+    if (manual) callStatus.textContent = 'Đang gọi ' + PROFILES[name].label + '…';
+    const typedKey = keyInput.value.trim();
+    let accepted = false;
+    try {
+      const ran = await exclusive(async () => {
+        let key;
+        if (manual) {
+          await keyReady;
+          key = typedKey || savedKey;
+          if (!key) throw Error('Dán khóa API Tradytics để gọi dữ liệu.');
+        } else {
+          if (held || mode !== 'flow' || !isEnabled() || document.hidden ||
+              slot === lastAutoSlot || readLocal(AUTO_KEY, '') === slot) return true;
+          const budget = dailyBudget(Date.now());
+          if (budget.count >= AUTO_LIMIT || Date.now() < cooldown()) return true;
+          lastAutoSlot = slot;
+          writeLocal(AUTO_KEY, slot);
+          key = await loadPublicTradyticsKey();
+          localBudget = {...budget, count:budget.count + 1};
+          writeLocal(BUDGET_KEY, localBudget);
+        }
+        const entry = await fetchProfile(name, key, manual, response => {
+          accepted ||= Boolean(response?.ok);
+          responseHandler(response);
+        });
+        if (manual) {
+          held = false;
+          if (name !== 'left') setMode(name);
+          enableProfiles({left:name === 'left', right:name !== 'left'});
+        }
+        const changed = entries[name] !== entry;
+        entries = {...entries, [name]:entry};
+        show();
+        if (manual) callStatus.textContent = (changed ? 'Đã nạp ' : 'Đang hiển thị ') + describe(name) + '.';
+        if (changed || manual) {
+          try { await persistLive(); }
+          catch { if (manual) callStatus.textContent += ' Chưa lưu được dữ liệu trên thiết bị.'; }
+        }
+
+        return true;
+      });
+      if (!ran && manual) callStatus.textContent = 'Tab khác đang gọi API. Hãy chờ lượt đó hoàn tất.';
+    } catch (error) {
+      callStatus.textContent = (error?.message ?? 'Không gọi được API.') + ' Giữ phổ hiện có.';
+    } finally {
+      if (manual && accepted && typedKey && remember.checked && typedKey !== savedKey) {
+        keyTask = true;
+        remember.disabled = true;
+        try {
+          await rememberApiKey(typedKey);
+          savedKey = typedKey;
+          showKey();
+          if (keyInput.value.trim() === typedKey) keyInput.value = '';
+        } catch {
+          keyStatus.textContent = 'Trình duyệt chưa lưu được khóa mã hóa. Khóa dán vẫn dùng được trong tab này.';
+        } finally { remember.disabled = false; keyTask = false; }
+      }
+      apiBusy = false;
+      syncControls();
+      showUsage();
+    }
+  }
+
+  callButton.addEventListener('click', () => {
+    const name = scopeInput.value === '5' ? 'left' : scopeInput.value === 'flow' ? 'flow' : 'gex';
+    void runApi(name);
+  });
+
+  async function refreshPublished(now) {
+    if (publishedBusy || now < nextPublished || apiBusy || storageBusy || held) return;
+    if (!isLeftEnabled() && !isEnabled()) return;
+    publishedBusy = true;
+    nextPublished = now + 60000;
+    const ticket = revision;
+    const tasks = [];
+    if (isLeftEnabled()) tasks.push(['left', 5]);
+    if (isEnabled() && mode === 'gex') tasks.push(['gex', 0]);
+    let changed = false;
+    try {
+      await Promise.allSettled(tasks.map(async ([name, dte]) => {
+        const source = await fetchPairSnapshot(dte);
+        if (revision !== ticket || held || apiBusy || storageBusy) return;
+        const previous = entries[name]?.series;
+        if (previous && Date.parse(previous.snapshotAt) >= Date.parse(source.snapshotAt)) return;
+        const target = {price:source.spot / (source.symbol === 'SPX' ? 10 : 1), time:Date.parse(source.snapshotAt), kind:'published-spot'};
+        entries = {...entries, [name]:{series:mapSeries(source, target)}};
+        changed = true;
+        show();
+      }));
+      if (changed && revision === ticket && !held) await persistLive().catch(() => {});
+    } finally { publishedBusy = false; }
+  }
+
+  function tick() {
+    showUsage();
+    const now = Date.now();
+    const budget = dailyBudget(now);
+    const note = 'Bản GEX công khai kiểm tra mỗi phút. Δ Flow tự động: ' +
+      budget.count + '/' + AUTO_LIMIT + ' lượt trong ngày New York. Tổng Tradytics đặt lại lúc 07:00 giờ Việt Nam.';
+    if (schedule.textContent !== note) schedule.textContent = note;
+    if (document.hidden || held) return;
+    void refreshPublished(now);
+    if (mode !== 'flow' || !isEnabled() || Date.now() < cooldown()) return;
+    const ny = newYorkTime(now);
+    const session = sessionsFor(now).find(item => item.minute === ny.minute);
+    const slot = session && ny.day + '/' + session.id;
+    if (slot && ny.minute < closeMinute(ny.day) && slot !== lastAutoSlot && readLocal(AUTO_KEY, '') !== slot && budget.count < AUTO_LIMIT) {
+      void runApi('flow', {slot});
+    }
+  }
+
+  if (initial?.held && entries[mode]) enableProfiles({left:Boolean(entries.left), right:true});
+  if (storageStamp) statusSaved(backup, held ? 'Đang giữ bản đã lưu' : 'Có bản đã lưu');
+  else storageStatus.textContent = initial ? 'Đã mở phổ gần nhất trên thiết bị.' : 'Chưa có bản phổ đã lưu.';
+  setMode(mode);
+  show();
   tick();
+  setInterval(tick, 5000);
+  document.addEventListener('visibilitychange', tick);
+  for (const name of ['pageshow', 'focus', 'online']) globalThis.addEventListener(name, tick);
 }
