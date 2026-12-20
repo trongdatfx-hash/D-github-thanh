@@ -166,6 +166,48 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   });
   select.addEventListener('change',()=>{mode=select.value;writeLocal(MODE_KEY,mode);show();});
   const manualButton=section.querySelector('.profile-refresh');
+
+  // Manual requests use the key entered for this click only.
+  const keyPanel=document.createElement('div');
+  keyPanel.innerHTML='<label>Khóa API Tradytics<input class="manual-api-key" type="password" autocomplete="off" placeholder="Dán khóa API"></label><label>Phổ GEX<select class="manual-api-scope"><option value="0">SPX GEX 0DTE</option><option value="5">SPY GEX 5DTE</option></select></label><button type="button" class="manual-api-call">Gọi GEX ngay</button><small class="manual-api-status" role="status"></small>';
+  manualButton.before(keyPanel);
+  const keyInput=keyPanel.querySelector('.manual-api-key'),scopeInput=keyPanel.querySelector('.manual-api-scope');
+  const callButton=keyPanel.querySelector('.manual-api-call'),callStatus=keyPanel.querySelector('.manual-api-status');
+  callButton.onclick=async()=>{
+    const key=keyInput.value.trim(),dte=Number(scopeInput.value),symbol=dte===5?'SPY':'SPX';
+    if(!key){callStatus.textContent='Dán khóa API Tradytics trước.';return;}
+    callButton.disabled=true;callStatus.textContent='Đang gọi '+symbol+' GEX…';
+    try{
+      const rows=[];let cursor=null,first=null;
+      for(let page=0;page<50;page++){
+        const url=new URL('https://tradytics.com/api/public/v1/options/exposure');
+        for(const [k,v] of Object.entries({symbol,greek:'gamma',by:'strike',dte,apiKey:key}))url.searchParams.set(k,String(v));
+        if(cursor)url.searchParams.set('cursor',cursor);
+        const data=await request(url,fetch,symbol,null);
+        const d=data?.data;
+        if(!d||d.symbol!==symbol||d.greek!=='gamma'||d.unit!=='usd_per_1pct_move')throw Error('Nguồn trả sai loại GEX.');
+        if(!first)first=d;
+        if(d.time!==first.time)throw Error('Các trang có thời gian khác nhau.');
+        const part=Array.isArray(d.rows)?d.rows:d.rows?.rows;
+        if(!Array.isArray(part))throw Error('Thiếu strike.');
+        rows.push(...part.map(r=>Array.isArray(r)?{strike:r[0],call:r[2],put:r[3],net:r[4]}:r));
+        cursor=d.next_cursor;if(!cursor)break;
+      }
+      if(cursor||!first)throw Error('Dữ liệu chưa đầy đủ.');
+      const series=readSeries({data:{...first,rows}},symbol,'gamma');
+      let target;
+      try{target=await fetchTargetReference(series.snapshotAt,fetch);}
+      catch{if(!series.spot)throw Error('Thiếu giá tham chiếu.');target={price:series.spot/(symbol==='SPX'?10:1),time:Date.parse(series.snapshotAt)};}
+      const mapped=mapSeries(series,target);
+      cache={...cache,[dte===5?'left':'gex']:{series:mapped,slot:null}};
+      if(dte===0){mode='gex';select.value=mode;writeLocal(MODE_KEY,mode);}
+      writeLocal(STATE_KEY,cache);publish();show();
+      leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
+      callStatus.textContent='Đã nạp '+symbol+' GEX '+dte+'DTE · '+stamp(series.snapshotAt);
+    }catch(error){callStatus.textContent=(error?.message??'Không lấy được GEX.')+' Giữ phổ hiện có.';}
+    finally{callButton.disabled=false;}
+  };
+
   const BATCH_KEY=STATE_KEY+':last-batch',DONE_KEY=STATE_KEY+':last-request-done';
   const BUDGET_KEY=STATE_KEY+':daily-budget',AUTO_KEY=STATE_KEY+':last-auto-slot';
   const LIMIT=40,GAP_MS=30000,BATCH_MS=60000;
