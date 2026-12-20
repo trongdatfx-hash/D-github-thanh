@@ -83,7 +83,7 @@ async function fetchFlow(key,previous,day,onApiResponse){
 }
 export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true,isLeftEnabled=()=>true}={}){
   const section=document.createElement('section');section.className='gex-0dte-compare';
-  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-refresh">Gọi thủ công hai phổ</button><button type="button" class="profile-save">Lưu phổ đang chọn</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-retry-status" role="status" aria-live="polite"></small><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ chỉ hiển thị bản đã lưu. Δ Flow dùng tối đa 40 lượt API mỗi ngày trên thiết bị.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
+  section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-save">Lưu phổ trái và phải</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-retry-status" role="status" aria-live="polite"></small><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ chỉ hiển thị bản đã lưu. Δ Flow dùng tối đa 40 lượt API mỗi ngày trên thiết bị.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
   const style=document.createElement('style');
   style.textContent='.gex-0dte-compare{padding:10px;border:1px solid #496178;border-radius:7px;background:#101a27;margin:8px 0;white-space:normal}.gex-0dte-compare h3{font-size:14px;margin:0 0 8px}.gex-0dte-compare small{display:block;font-size:11px;line-height:1.45;color:#bac7d5;margin:6px 0}.gex-0dte-compare select,.gex-0dte-compare button{width:100%;min-height:36px;margin:4px 0}.gex-0dte-compare .profile-status{color:#ffe4a0}.gex-0dte-compare .profile-schedule{color:#9be9ff}';
   section.append(style);field.prepend(section);
@@ -153,30 +153,37 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
     }finally{busy.delete(selected);}
   }
   rangeSelect.addEventListener('change',()=>{range=Number(rangeSelect.value);writeLocal(RANGE_KEY,range);publish();});
+  let restoredHold=false;
   section.querySelector('.profile-save').addEventListener('click',()=>{
-    if(!cache[mode]?.series){status.textContent='Chưa có phổ để lưu.';return;}
-    writeLocal(SAVED_KEY,{mode,entry:cache[mode],left:cache.left});status.textContent='Đã lưu phổ '+label(mode)+' trên thiết bị.';
+    if(!cache.left?.series&&!cache[mode]?.series){status.textContent='Chưa có phổ để lưu.';return;}
+    try{
+      localStorage.setItem(SAVED_KEY,JSON.stringify({version:2,mode,range,entries:{left:cache.left,gex:cache.gex,flow:cache.flow},savedAt:new Date().toISOString()}));
+      status.textContent='Đã lưu phổ trái và các phổ phải hiện có trên thiết bị.';
+    }catch{status.textContent='Không lưu được: bộ nhớ trình duyệt có thể đã đầy.';}
   });
   section.querySelector('.profile-restore').addEventListener('click',()=>{
     const saved=readLocal(SAVED_KEY,null);
-    if(!saved?.entry?.series||!['gex','flow'].includes(saved.mode)){status.textContent='Chưa có bản lưu hợp lệ.';return;}
-    mode=saved.mode;select.value=mode;writeLocal(MODE_KEY,mode);
-    cache={...cache,...(saved.left?.series?.symbol==='SPY'?{left:{...saved.left,slot:null}}:{}),[mode]:{...saved.entry,slot:null}};writeLocal(STATE_KEY,cache);if(cache.left?.series)leftStatus.textContent='SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt);show();
-    status.textContent='Đã khôi phục '+label(mode)+' · '+stamp(saved.entry.series.snapshotAt);
+    if(!saved||!['gex','flow'].includes(saved.mode)){status.textContent='Chưa có bản lưu hợp lệ.';return;}
+    const entries=saved.entries??{left:saved.left,[saved.mode]:saved.entry};
+    if(!entries.left?.series&&!entries[saved.mode]?.series){status.textContent='Bản lưu thiếu dữ liệu phổ.';return;}
+    restoredHold=true;mode=saved.mode;select.value=mode;writeLocal(MODE_KEY,mode);
+    cache=Object.fromEntries(Object.entries(entries).filter(([k,v])=>['left','gex','flow'].includes(k)&&v?.series).map(([k,v])=>[k,{...v,slot:null}]));
+    if([0,1,2,5].includes(saved.range)){range=saved.range;rangeSelect.value=String(range);writeLocal(RANGE_KEY,range);}
+    writeLocal(STATE_KEY,cache);leftStatus.textContent=cache.left?.series?'SPY GEX 5DTE · '+stamp(cache.left.series.snapshotAt):'SPY GEX 5DTE · chưa có dữ liệu';
+    show();status.textContent='Đã khôi phục phổ đã lưu. Tạm giữ bản khôi phục đến khi gọi dữ liệu mới.';
   });
   select.addEventListener('change',()=>{mode=select.value;writeLocal(MODE_KEY,mode);show();});
-  const manualButton=section.querySelector('.profile-refresh');
 
   // Manual requests use the key entered for this click only.
   const keyPanel=document.createElement('div');
   keyPanel.innerHTML='<label>Khóa API Tradytics<input class="manual-api-key" type="password" autocomplete="off" placeholder="Dán khóa API"></label><label>Phổ cần gọi<select class="manual-api-scope"><option value="0">SPX GEX 0DTE</option><option value="5">SPY GEX 5DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label><button type="button" class="manual-api-call">Gọi dữ liệu ngay</button><small class="manual-api-status" role="status"></small>';
-  manualButton.before(keyPanel);
+  section.querySelector('.profile-retry-status').before(keyPanel);
   const keyInput=keyPanel.querySelector('.manual-api-key'),scopeInput=keyPanel.querySelector('.manual-api-scope');
   const callButton=keyPanel.querySelector('.manual-api-call'),callStatus=keyPanel.querySelector('.manual-api-status');
   callButton.onclick=async()=>{
     const key=keyInput.value.trim(),flow=scopeInput.value==='flow',dte=flow?0:Number(scopeInput.value),symbol=flow||dte===5?'SPY':'SPX';
     if(!key){callStatus.textContent='Dán khóa API Tradytics trước.';return;}
-    callButton.disabled=true;callStatus.textContent='Đang gọi '+symbol+' GEX…';
+    restoredHold=false;callButton.disabled=true;callStatus.textContent='Đang gọi '+symbol+' GEX…';
     try{
       if(flow){
         let day=flowSession(Date.now()).day;
@@ -270,7 +277,7 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   async function runProfiles({manual=false,slot=''}={}){
     if(batchRunning||busy.size||!canCall(Date.now())||Date.now()<nextAllowed()||dailyBudget(Date.now()).count>=LIMIT)return;
     if(!isLeftEnabled()&&!isEnabled())return;
-    batchRunning=true;manualButton.disabled=true;
+    batchRunning=true;
     const selected=mode;
     async function run(){
       const now=Date.now();
@@ -317,12 +324,13 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
         ?'Chưa tải đủ bản GEX công khai · giữ dữ liệu hiện có.':'Đã kiểm tra bản GEX công khai mới nhất.';
     }finally{publishedBusy=false;}
   }
-  manualButton.addEventListener('click',()=>{void refreshPublished(true);if(mode==='flow')void runProfiles({manual:true});});
+
   function tick(){
     const now=Date.now(),allowed=nextAllowed(),remaining=Math.max(0,Math.ceil((allowed-now)/1000)),used=dailyBudget(now).count;
-    manualButton.disabled=batchRunning||publishedBusy;
-    manualButton.textContent=batchRunning?'Đang gọi Δ Flow…':'Tải bản GEX mới nhất';
+
+
     schedule.textContent='GEX tự tải bản công khai mỗi phút. Δ Flow dùng tối đa 40 lượt API/ngày trên thiết bị. Đã dùng '+used+' lượt.';
+    if(restoredHold)return;
     void refreshPublished();
     if(document.hidden||batchRunning||now<allowed||used>=LIMIT)return;
     const slot=dueSlot(now);
