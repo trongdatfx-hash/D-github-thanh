@@ -1,22 +1,54 @@
 import {WLR_BAND_MODES} from './wlr-band-shape.mjs?v=20261129-band-shape1';
+import {WLR_ANGLE_MODE} from './wlr-band-angle.mjs?v=20261220-wlrangle1';
+
 const KEY='netflow:wlr-band-shape:v1';
+const MODE_LABELS=[['original','Gốc'],['segments','Nối đoạn'],['zigzag','Zigzag'],[WLR_ANGLE_MODE,'Zigzag 3 đoạn']];
+
 export function mountWlrBandShape({document,storage,onChange}){
   const label=document.createElement('label'),select=document.createElement('select');
-  label.className='compact-control';select.id='wlr-band-shape';select.setAttribute('aria-label','Dạng biên WLR');
-  for(const [value,text] of [['original','Gốc'],['segments','Nối đoạn'],['zigzag','Zigzag']]){
-    const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);
+  label.className='compact-control';
+  select.id='wlr-band-shape';
+  select.setAttribute('aria-label','Dạng biên WLR');
+  for(const [value,text] of MODE_LABELS){
+    const option=document.createElement('option');
+    option.value=value;
+    option.textContent=text;
+    select.append(option);
   }
   select.value='segments';
-  label.title='Chỉ đổi hình hai biên WLR; đường giữa và tín hiệu giữ công thức gốc. Nối đoạn: sai lệch 0,20 ATR quá khứ, xác nhận 2 nến đóng. Zigzag: đảo nhịp trên giá trị biên, hai biên dùng chung mốc. Nét liền: đoạn đã khóa; nét đứt: đoạn tạm còn thay đổi. Không dùng điểm ngoặt trước thời điểm xác nhận.';
-  label.append('Biên WLR: ',select);document.getElementById('price-bands').closest('label').after(label);
-  select.onchange=()=>{
-    try{storage?.setItem(KEY,JSON.stringify({mode:select.value,savedAt:Date.now()}));}
+  label.title='Chỉ đổi hình hai biên WLR. Zigzag 3 đoạn dùng góc 0° và ±45° trên màn hình trong 24 nến gần nhất. Nét liền đã xác nhận hướng, nét đứt đang hình thành. Đường giữa và tín hiệu giữ công thức gốc.';
+  label.append('Biên WLR: ',select);
+
+  const referenceLabel=document.createElement('label'),reference=document.createElement('input');
+  reference.id='wlr-angle-reference';
+  reference.type='checkbox';
+  reference.checked=true;
+  referenceLabel.title='Hiện biên WLR gốc bằng nét mờ để đối chiếu giá. Các đoạn 45° minh họa hướng và thay đổi vị trí theo độ zoom.';
+  referenceLabel.append(reference,'Biên gốc mờ');
+  document.getElementById('price-bands').closest('label').after(label,referenceLabel);
+
+  function sync(){
+    referenceLabel.hidden=select.value!==WLR_ANGLE_MODE;
+    reference.disabled=referenceLabel.hidden;
+    if(referenceLabel.style)referenceLabel.style.display=referenceLabel.hidden?'none':'';
+  }
+  function change(){
+    sync();
+    try{storage?.setItem(KEY,JSON.stringify({mode:select.value,reference:reference.checked,savedAt:Date.now()}));}
     catch{label.title+=' Không ghi được lựa chọn vào bộ nhớ trình duyệt.';}
     onChange();
-  };
+  }
+  select.onchange=reference.onchange=change;
+  sync();
+
   return {select,restore(saved){
-    try{const preference=JSON.parse(storage?.getItem(KEY)||'null');
-      if(WLR_BAND_MODES.includes(preference?.mode)&&(!saved?.savedAt||preference.savedAt>=saved.savedAt))select.value=preference.mode;
+    try{
+      const preference=JSON.parse(storage?.getItem(KEY)||'null');
+      if(preference&&(!saved?.savedAt||preference.savedAt>=saved.savedAt)){
+        if(WLR_BAND_MODES.includes(preference.mode)||preference.mode===WLR_ANGLE_MODE)select.value=preference.mode;
+        if(typeof preference.reference==='boolean')reference.checked=preference.reference;
+      }
     }catch{}
+    sync();
   }};
 }
