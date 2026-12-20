@@ -1,0 +1,195 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {angleBandSegments,projectAngleBands,WLR_ANGLE_MODE,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
+import {mountWlrBandShape} from '../wlr-band-shape-ui.mjs';
+
+const step=900000,t0=Date.UTC(2026,11,18,14,30);
+const make=values=>values.map((mid,i)=>({t:t0+i*step,upper:mid+.6+i*.01,lower:mid-.6-i*.01}));
+const turn=()=>make(Array.from({length:40},(_,i)=>100+Math.min(i,8)*.25-Math.max(0,i-18)*.20));
+const candlesFor=rows=>rows.map(row=>({t:row.t,h:row.upper+.25,l:row.lower-.35}));
+const model=(rows,now=rows.at(-1).t+step,options={})=>angleBandSegments(rows,{
+  step,now,candles:candlesFor(rows),atrByTime:new Map(rows.map(row=>[row.t,1])),...options
+});
+const start=g=>g.points[0].t,end=g=>g.points.at(-1).t;
+const locks=groups=>groups.flatMap(g=>g.segments.filter(s=>s.confirmedAt!==null)
+  .map(s=>({t:g.points[s.end].t,dir:s.direction,confirmedAt:s.confirmedAt})));
+
+test('Renko display covers the last 48 hours without creating overlong groups',()=>{
+  const rows=make(Array.from({length:288},(_,i)=>100+i*.12));
+  const before=structuredClone(rows);
+  const groups=model(rows);
+  assert.equal(start(groups[0]),rows[96].t);
+  assert.equal(end(groups.at(-1)),rows.at(-1).t);
+  assert.ok(groups.length>=8);
+  assert.deepEqual(rows,before);
+  for(const [i,g] of groups.entries()){
+    assert.ok(g.segments.length<=3);
+    assert.ok(g.points.length<=25);
+    if(i>0)assert.equal(start(g),end(groups[i-1]));
+    if(i<groups.length-1)assert.ok(g.segments.every(s=>s.confirmedAt!==null));
+  }
+  assert.equal(groups.at(-1).segments.at(-1).confirmedAt,null);
+});
+
+test('Renko emits rising, flat and falling directions without changing prices',()=>{
+  const rows=turn(),original=structuredClone(rows),groups=model(rows);
+  assert.deepEqual(groups[0].segments.map(s=>s.direction),[1,0,-1]);
+  assert.deepEqual(rows,original);
+  assert.equal(groups.at(-1).segments.at(-1).confirmedAt,null);
+});
+
+test('a retracement under two bricks does not reverse a Renko direction',()=>{
+  const rising=Array.from({length:12},(_,i)=>100+i*.5);
+  const small=model(make([...rising,105.25,104.75,104.82,105.07,105.25]));
+  assert.ok(!small.some(g=>g.segments.some(s=>s.direction===-1)));
+  const big=model(make([...rising,105.25,104.75,104.25,104,103.9,103.75]));
+  assert.ok(big.some(g=>g.segments.some(s=>s.direction===-1)));
+});
+
+test('no live candle or later response is needed to lock existing pivots',()=>{
+  const rows=turn(),closed=rows.slice(0,24),prior=model(closed);
+  const live={...rows[24],upper:150,lower:148};
+  assert.deepEqual(locks(prior),locks(model([...closed,live],live.t+step-1)));
+  assert.ok(locks(prior).every(s=>s.confirmedAt>=s.t+2*step));
+});
+
+test('both sides of a data gap still appear and do not connect through it',()=>{
+  const flat=make(Array.from({length:45},(_,i)=>100+(i%2)*.01));
+  const gap=flat.map((r,i)=>({...r,t:r.t+(i>=22?3*step:0)}));
+  const groups=model(gap);
+  assert.equal(start(groups[0]),gap[0].t);
+  assert.equal(end(groups[0]),gap[21].t);
+  assert.equal(start(groups[1]),gap[22].t);
+  assert.ok(groups.flatMap(g=>g.segments).every(s=>s.direction===0));
+});
+
+test('independent zoom and pan preserve the time and price of both Renko edges',()=>{
+  const rows=turn(),groups=model(rows);
+  const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8);
+  for(const [xScale,yScale,xOffset,yOffset] of [[6,12,0,200],[11,25,-68,360],[3,9,32,80]]){
+    for(const g of groups){
+      const timeToX=time=>((time-t0/1000)/(step/1000))*xScale+xOffset;
+      const priceToY=price=>yOffset-(price-100)*yScale;
+      const yToPrice=y=>100+(yOffset-y)/yScale;
+      const plot=projectAngleBands(g,timeToX,priceToY);
+      for(const [i,s] of plot.entries()){
+        const segment=g.geometry.segments[i];
+        assert.ok(segment.resistanceFrom>=segment.supportFrom&&segment.resistanceTo>=segment.supportTo);
+        close(s.x1,timeToX(g.points[s.start].t/1000));
+        close(s.x2,timeToX(g.points[s.end].t/1000));
+        close(yToPrice(s.upper.y1),segment.resistanceFrom);
+        close(yToPrice(s.lower.y1),segment.supportFrom);
+        close(yToPrice(s.upper.y2),segment.resistanceTo);
+        close(yToPrice(s.lower.y2),segment.supportTo);
+        assert.equal(Math.sign(s.resistanceTo-s.resistanceFrom),s.direction);
+        if(i>0)assert.deepEqual([plot[i-1].x2,plot[i-1].upper.y2,plot[i-1].lower.y2],[s.x1,s.upper.y1,s.lower.y1]);
+      }
+    }
+  }
+});
+
+test('changes to the open candle do not move the price-space geometry',()=>{
+  const rows=turn(),live=rows.at(-1),now=live.t+step-1;
+  const changed=[...rows.slice(0,-1),{...live,upper:150,lower:146}];
+  const atrByTime=new Map(rows.map(row=>[row.t,1]));
+  const widenedAtr=new Map(atrByTime).set(live.t,100);
+  assert.deepEqual(model(rows,now,{atrByTime}).map(g=>g.geometry),
+    model(changed,now,{atrByTime:widenedAtr}).map(g=>g.geometry));
+});
+
+test('flat groups use independent candle wick highs and lows even when ATR changes',()=>{
+  const rows=make(Array.from({length:49},()=>100));
+  const prices=rows.map(({t},i)=>({t,h:i<24?102:111,l:i<24?95:98}));
+  prices[8].h=105;
+  prices[18].l=94;
+  prices[31].h=113;
+  const baseline=model(rows,undefined,{candles:prices,brickAtr:.25}).map(group=>group.geometry);
+  const updated=model(rows,undefined,{candles:prices,brickAtr:2}).map(group=>group.geometry);
+  assert.deepEqual(updated,baseline);
+  assert.deepEqual(baseline.map(group=>group.segments.map(s=>[s.resistanceFrom,s.supportFrom])),[
+    [[111,94]],[[113,98]]
+  ]);
+  const highWick=prices.map((candle,i)=>i===8?{...candle,h:120}:candle);
+  const widened=model(rows,undefined,{candles:highWick}).map(group=>group.geometry);
+  assert.equal(widened[0].segments[0].resistanceFrom,120);
+  assert.equal(widened[0].segments[0].supportFrom,94);
+  assert.deepEqual(widened[1],baseline[1]);
+});
+
+test('sloping rails envelope every closed candle and touch at least one wick each',()=>{
+  const rows=turn(),candles=candlesFor(rows);
+  for(const group of model(rows,undefined,{candles})){
+    let bestResistance=Infinity,bestSupport=Infinity;
+    for(const segment of group.geometry.segments){
+      for(let i=segment.start;i<=segment.end&&i<group.closed;i++){
+        const candle=candles[(group.points[i].t-t0)/step];
+        const fraction=(i-segment.start)/(segment.end-segment.start);
+        const upper=segment.resistanceFrom+(segment.resistanceTo-segment.resistanceFrom)*fraction;
+        const lower=segment.supportFrom+(segment.supportTo-segment.supportFrom)*fraction;
+        assert.ok(upper>=candle.h-1e-10);
+        assert.ok(lower<=candle.l+1e-10);
+        bestResistance=Math.min(bestResistance,Math.abs(upper-candle.h));
+        bestSupport=Math.min(bestSupport,Math.abs(lower-candle.l));
+      }
+    }
+    assert.ok(bestResistance<1e-10&&bestSupport<1e-10);
+  }
+});
+
+test('missing candle data does not create a support or resistance rail',()=>{
+  const rows=turn(),candles=candlesFor(rows).filter((_,i)=>i!==3);
+  assert.equal(model(rows,undefined,{candles})[0].geometry,null);
+});
+
+test('manual brick sizes are bounded, rounded, and affect reversal sensitivity',()=>{
+  assert.equal(normalizeRenkoBrickAtr(''),.50);
+  assert.equal(normalizeRenkoBrickAtr('invalid'),.50);
+  assert.equal(normalizeRenkoBrickAtr(.01),.10);
+  assert.equal(normalizeRenkoBrickAtr(.37),.35);
+  assert.equal(normalizeRenkoBrickAtr(17),3);
+  const rows=make([...Array.from({length:12},(_,i)=>100+i*.5),105.25,104.75,104.82,105.07,105.25]);
+  const sensitive=model(rows,undefined,{brickAtr:.25});
+  const steady=model(rows,undefined,{brickAtr:.75});
+  assert.ok(sensitive.flatMap(g=>g.segments).some(s=>s.direction===-1));
+  assert.ok(!steady.flatMap(g=>g.segments).some(s=>s.direction===-1));
+  assert.equal(sensitive.at(-1).brickAtr,.25);
+  assert.equal(steady.at(-1).brickAtr,.75);
+});
+
+test('auto makes bricks smaller in a trend and larger when the path is noisy',()=>{
+  const trend=make(Array.from({length:48},(_,i)=>100+i*.85));
+  const noise=make(Array.from({length:48},(_,i)=>100+(i%2)*3));
+  assert.equal(model(trend,undefined,{brickMode:'auto'}).at(-1).brickAtr,.35);
+  assert.equal(model(noise,undefined,{brickMode:'auto'}).at(-1).brickAtr,.85);
+  const altered=make([...Array.from({length:48},(_,i)=>100+i*.85),20]);
+  assert.equal(model(altered,altered.at(-1).t+step-1,{brickMode:'auto'}).at(-1).brickAtr,.35);
+});
+
+test('the Renko settings restore together and controls only show in the appropriate modes',()=>{
+  const values=new Map(),added=[];
+  const makeNode=tag=>({tag,value:'',style:{},setAttribute(){},append(...children){this.children=[...(this.children??[]),...children];}});
+  const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+  const document={createElement:makeNode,getElementById:()=>({closest:()=>({after:(...nodes)=>added.push(...nodes)})})};
+  const first=mountWlrBandShape({document,storage,onChange(){}});
+  assert.ok(added.slice(1).every(node=>node.hidden));
+  first.select.value=WLR_ANGLE_MODE;
+  first.select.onchange();
+  const reference=added[1].children[0],brickMode=added[2].children[1],input=added[3].children[1];
+  assert.equal(added[3].hidden,false);
+  input.value='0.75';
+  input.onchange();
+  brickMode.value='auto';
+  brickMode.onchange();
+  assert.equal(added[3].hidden,true);
+  assert.equal(added[4].hidden,false);
+  first.updateBrickReadout(.85);
+  assert.match(added[4].textContent,/0,85/);
+  reference.checked=false;
+  reference.onchange();
+  const second=mountWlrBandShape({document,storage,onChange(){}});
+  second.restore(null);
+  assert.equal(second.select.value,WLR_ANGLE_MODE);
+  assert.deepEqual(second.brickSettings(),{brickMode:'auto',brickAtr:.75});
+  assert.equal(added[6].children[0].checked,false);
+  assert.equal(added[9].hidden,false);
+});

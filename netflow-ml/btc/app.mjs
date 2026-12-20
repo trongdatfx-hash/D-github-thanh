@@ -3,8 +3,9 @@ const renderMemo=createMemo(12);
 const closedKeyMemo=new WeakMap();
 import {btcSpectrumScale} from './btc-display-profile.mjs?v=20261204-btc-scale2';
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261204-native4';
-import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261204-native4';
-let wlrBandShapeControl;
+import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-btc-renko1';
+import {WLR_ANGLE_MODE,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-btc-renko1';
+let wlrBandShapeControl,wlrAngleLayer;
 import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261204-native4';
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261204-native4';
@@ -451,10 +452,11 @@ function init(){
   mountChartSettings(controls,card);
   let bandStorage=null;try{bandStorage=globalThis.localStorage;}catch{}
   wlrBandShapeControl=mountWlrBandShape({document,storage:bandStorage,onChange:()=>updateAbaBandColors()});
-  SETUP_CONTROL_IDS.push('wlr-band-shape');
+  SETUP_CONTROL_IDS.push('wlr-band-shape','wlr-angle-reference','wlr-renko-brick-mode','wlr-renko-brick-atr');
   chart=L.createChart($('chart'),{autoSize:true,layout:{background:{type:'solid',color:'#0e1726'},textColor:'#91a5bd',fontSize:12,attributionLogo:true},grid:{vertLines:{color:'#1a283a'},horzLines:{color:'#1a283a'}},crosshair:{mode:L.CrosshairMode.Normal,doNotSnapToHiddenSeriesIndices:true,vertLine:{visible:true,labelVisible:true},horzLine:{visible:true,labelVisible:true}},timeScale:{timeVisible:true,secondsVisible:false,rightOffsetPixels:96,barSpacing:6,minBarSpacing:.5,lockVisibleTimeRangeOnResize:true},rightPriceScale:{autoScale:true,minimumWidth:64,tickMarkDensity:2.5},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},kineticScroll:{touch:true,mouse:false},localization:{locale:'vi-VN',timeFormatter:t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}});
   applyResponsiveChartOptions();
   price=chart.addSeries(L.CandlestickSeries,{title:'',priceFormat:{type:'price',precision:1,minMove:.1},priceLineVisible:true,priceLineColor:'#36ddbd',priceLineWidth:1,priceLineStyle:L.LineStyle.Dashed,lastValueVisible:true,borderVisible:false},0);
+  wlrAngleLayer=mountWlrAngleBands({chart,price});
   priceWedgeLayer=mountPriceWedges({chart,price,actions:document.querySelector('.chart-actions'),host:$('chart')});
   $('chart').dataset.priceChartStyle='CANDLES';
   stopBreakLayer=mountStopBreaks({chart,price,host:$('chart')});
@@ -630,16 +632,30 @@ function updateAbaBandColors(){
  abaBandPhaseMap=result.phases;
  $('aba-band-history').disabled=!abaBandPhaseMap.size;
  const mode=$('wlr-band-shape')?.value??'original',step=STEPS[$('interval').value];
- const shaped=shapeWlrBands(bands,{mode,step,now:cache?.serverTime??Date.now()+serverOffsetMs,atrByTime:priorBandAtr(rows[$('symbol').value]??[],step)});
+ const visible=$('price-bands').checked,angleMode=mode===WLR_ANGLE_MODE,showReference=$('wlr-angle-reference')?.checked??true;
+ const candles=angleMode&&visible?displayPriceRows():rows[$('symbol').value]??[];
+ const now=cache?.serverTime??Date.now()+serverOffsetMs;
+ const atrByTime=mode==='original'||(angleMode&&!visible)?undefined:priorBandAtr(candles,step);
+ const shaped=shapeWlrBands(bands,{mode:angleMode?'original':mode,step,now,atrByTime});
+ const angle=angleMode&&visible?angleBandSegments(bands,{step,now,candles,atrByTime,...wlrBandShapeControl.brickSettings()}):[];
+ wlrBandShapeControl.updateBrickReadout(angle.at(-1)?.brickAtr);
+ const bandColor=(field,row)=>wlrBandColor(field,row.slope,enabled&&!result.phases.has(row.t));
+ wlrAngleLayer.update(angle,(field,row)=>{
+   const color=bandColor(field,row);
+   return color==='rgba(145,165,189,.35)'?'rgba(145,165,189,.82)':color;
+ });
  const context=[$('symbol').value,$('interval').value,enabled,$('wlr-soft-colors').checked,mode].join('|');
  for(const [name,field] of [['priceUpper','upper'],['priceLower','lower']]){
-   const color=r=>wlrBandColor(field,r.slope,enabled&&!result.phases.has(r.t));
-   setOptions(series[name],{visible:$('price-bands').checked,lineStyle:mode==='original'?L.LineStyle.Dashed:L.LineStyle.Solid});
+   const color=angleMode?()=> 'rgba(145,165,189,.42)':r=>bandColor(field,r);
+   setOptions(series[name],{visible:visible&&(!angleMode||showReference),lineWidth:angleMode?1:2,lineStyle:angleMode||mode==='original'?L.LineStyle.Dashed:L.LineStyle.Solid});
    writeSeries(name,series[name],wlrBandPlotData(shaped.rows,field,{step,color}),context);
-   setOptions(series[name+'Preview'],{visible:$('price-bands').checked&&mode!=='original'});
-   writeSeries(name+'Preview',series[name+'Preview'],wlrBandPlotData(shaped.rows,field,{step,color,preview:true}),context);
+   const showPreview=visible&&!angleMode&&mode!=='original';
+   setOptions(series[name+'Preview'],{visible:showPreview});
+   if(showPreview)writeSeries(name+'Preview',series[name+'Preview'],wlrBandPlotData(shaped.rows,field,{step,color,preview:true}),context);
  }
- $('chart').dataset.wlrBandShape=mode;$('chart').dataset.wlrBandLockedSegments=String(shaped.segments.length);
+ $('chart').dataset.wlrBandShape=mode;
+ $('chart').dataset.wlrBandLockedSegments=String(angleMode?angle.reduce((count,group)=>count+group.segments.filter(segment=>segment.confirmedAt!==null).length,0):shaped.segments.length);
+ $('chart').dataset.wlrBandAngleSegments=String(angle.reduce((count,group)=>count+group.segments.length,0));
  $('chart').dataset.causalA1Count=String(result.channelCount);
  $('aba-band-color-status').textContent=!on?'Đã tắt màu biên theo kênh causal.':!supported?'Biên theo kênh causal hỗ trợ BTC M15.':`Biên theo kênh trend causal · ${result.channelCount} kênh. Hộp sức mạnh ghi loại hộp thay nhãn A1.`;
 }
@@ -1149,8 +1165,7 @@ function toggle(){
   $('day-separators').style.display=$('markers').checked?'block':'none';scheduleDaySeparators();
   $('geometry-overlay').style.display=$('causal-trend-channel').checked||$('geometry-pivots').checked?'block':'none';scheduleGeometryOverlay();updateH1TrendAgeReadout();
   setOptions(series.alignment,{visible:$('alignment').checked});
-  for(const key of ['priceMid','priceUpper','priceLower'])setOptions(series[key],{visible:$('price-bands').checked});
-  for(const key of ['priceUpperPreview','priceLowerPreview'])setOptions(series[key],{visible:$('price-bands').checked&&$('wlr-band-shape')?.value!=='original'});
+  setOptions(series.priceMid,{visible:$('price-bands').checked});
   updatePivotZones();
   updateFixedPaneReadouts();
   setOptions(marks,{visible:$('markers').checked});
@@ -1330,7 +1345,7 @@ if(init()){
   $('wlr-soft-color-mode').onclick=()=>{const input=$('wlr-soft-colors');input.checked=!input.checked;syncDisplayModeButtons();render(false);};
   $('wlr-width-mode').onclick=()=>{$('phase-width').checked=!$('phase-width').checked;syncDisplayModeButtons();render(false);};
   $('candle-color-mode').onclick=()=>{$('candle-agreement-color').checked=!$('candle-agreement-color').checked;syncDisplayModeButtons();render(false);};
-  $('aba-band-color-mode').onclick=()=>{const input=$('aba-band-colors');input.checked=!input.checked;if(input.checked){$('price-bands').checked=true;for(const key of ['priceMid','priceUpper','priceLower'])setOptions(series[key],{visible:true});}syncDisplayModeButtons();updateAbaBandColors();};
+  $('aba-band-color-mode').onclick=()=>{const input=$('aba-band-colors');input.checked=!input.checked;if(input.checked){$('price-bands').checked=true;setOptions(series.priceMid,{visible:true});}syncDisplayModeButtons();updateAbaBandColors();};
   $('h1-box-candle-mode').onclick=()=>{$('candle-h1-box-color').checked=!$('candle-h1-box-color').checked;syncDisplayModeButtons();render(false);};
   $('fit').onclick=()=>fitChart();$('chart-fit').onclick=()=>fitChart();$('chart-fit-half').onclick=()=>fitChart(FIT_HALF_WINDOW_MS);$('chart-save').onclick=saveChartSetup;$('fullscreen').onclick=toggleFullChart;
   document.addEventListener('fullscreenchange',syncFullChart);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.chart-card').classList.contains('fullscreen-fallback')){document.querySelector('.chart-card').classList.remove('fullscreen-fallback');syncFullChart();}});
