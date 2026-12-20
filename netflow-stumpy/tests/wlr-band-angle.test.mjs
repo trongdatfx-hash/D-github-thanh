@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {angleBandSegments,projectAngleBands,WLR_ANGLE_MODE,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
+import {angleBandSegments,projectAngleBands,WLR_ANGLE_MODE,WLR_RENKO_DAYS,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
 import {mountWlrBandShape} from '../wlr-band-shape-ui.mjs';
 
 const step=900000,t0=Date.UTC(2026,11,18,14,30);
@@ -14,11 +14,12 @@ const start=g=>g.points[0].t,end=g=>g.points.at(-1).t;
 const locks=groups=>groups.flatMap(g=>g.segments.filter(s=>s.confirmedAt!==null)
   .map(s=>({t:g.points[s.end].t,dir:s.direction,confirmedAt:s.confirmedAt})));
 
-test('Renko display covers the last 48 hours without creating overlong groups',()=>{
-  const rows=make(Array.from({length:288},(_,i)=>100+i*.12));
+test('Renko display covers the last 14 days without creating overlong groups',()=>{
+  assert.equal(WLR_RENKO_DAYS,14);
+  const rows=make(Array.from({length:16*96},(_,i)=>100+i*.12));
   const before=structuredClone(rows);
   const groups=model(rows);
-  assert.equal(start(groups[0]),rows[96].t);
+  assert.equal(start(groups[0]),rows[2*96].t);
   assert.equal(end(groups.at(-1)),rows.at(-1).t);
   assert.ok(groups.length>=8);
   assert.deepEqual(rows,before);

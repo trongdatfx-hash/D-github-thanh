@@ -3,8 +3,8 @@ const renderMemo=createMemo(12);
 const closedKeyMemo=new WeakMap();
 import {btcSpectrumScale} from './btc-display-profile.mjs?v=20261204-btc-scale2';
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261204-native4';
-import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-btc-renko1';
-import {WLR_ANGLE_MODE,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-btc-renko1';
+import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-wlr-renko14d1';
+import {WLR_ANGLE_MODE,WLR_RENKO_DAYS,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-wlr-renko14d1';
 let wlrBandShapeControl,wlrAngleLayer;
 import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261204-native4';
 let spyBodyDivergenceLayer;
@@ -62,7 +62,7 @@ import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=202
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261204-native4';
 import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261204-native4';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4';
-import {load,getJSON,okxRequest} from './data.mjs?v=20261205-hybrid3';
+import {load,getJSON,okxRequest} from './data.mjs?v=20261220-wlr-renko14d1';
 import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-hybrid3';
 import {createBodyDisplay,bodySignColor,candleClock} from './btc-candle-display.mjs?v=20261205-btc-color1';
 const btcBodyDisplay=createBodyDisplay();
@@ -1202,11 +1202,15 @@ async function refresh(clear=false){
   loading=true;$('refresh').disabled=true;
   void refreshOiWidths($('interval').value);
  if(clear){resetStudies();cache=null;chartLiveResponse=false;rows={};volumeStrengthRows=[];spyVolumeDeltaRows=[];volumeStrengthMap=new Map();maps={};lastSuccess=null;inspectedTime=null;pivotZoneKey='';pivotZoneState={ready:false,reason:'history',support:null,resistance:null};render(true);}
-  const interval=$('interval').value,days=+$('days').value;
+  const interval=$('interval').value,history=$('days');
+  const renkoVisible=$('price-bands').checked&&$('wlr-band-shape')?.value===WLR_ANGLE_MODE;
+  if(renkoVisible&&Number(history.value)<WLR_RENKO_DAYS)history.value=String(WLR_RENKO_DAYS);
+  const days=Number(history.value);
   if(!cache){$('chart').dataset.startupPhase='loading';$('chart').setAttribute('aria-busy','true');}
   status(`Đang xác minh BTCUSDT/BTCUSDT và tải ${interval} · ${days} ngày…`);
   try{
-    const data=await load(interval,days,{signal:controller.signal,previous:cache,previewSymbol:$('symbol').value,onPreview:data=>{if(gen===generation&&!cache)showStartupPreview(data);}});if(gen!==generation)return;
+    const minimumHistoryMs=renkoVisible?WLR_RENKO_DAYS*86400000+50*STEPS[interval]:0;
+    const data=await load(interval,days,{signal:controller.signal,previous:cache,minimumHistoryMs,previewSymbol:$('symbol').value,onPreview:data=>{if(gen===generation&&!cache)showStartupPreview(data);}});if(gen!==generation)return;
     $('chart').dataset.dataExchange='OKX_PRICE_BINANCE_FLOW';$('chart').dataset.dataInstrument='BTC-USDT-SWAP';$('chart').dataset.flowCoverageDays=String(data.coverageDays);acceptChartData(data,clear,true);
     const modelText=interval==='15m'?' · Nghiên cứu lịch sử chạy nền':'';
     status(`Giá OKX BTC-USDT-SWAP · Taker/OI Binance BTCUSDT · GEX/DEX OKX Options · ${rows.BTCUSDT.length} nến · cập nhật ~3 giây · lịch sử ${data.coverageDays?.toFixed(1)} ngày · ${lastSuccess.toLocaleTimeString('vi-VN')}`);

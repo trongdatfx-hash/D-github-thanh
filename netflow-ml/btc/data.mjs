@@ -6,14 +6,18 @@ export const getJSON=binanceRequest,SOURCE='OKX_PRICE_BINANCE_FLOW',BASE='https:
 const KEY='netflow-ml-btc:okx-price-binance-flow:v1';let lastSave=0;
 const period=i=>i==='1h'?'1H':i;
 async function limited(items,fn){const out=[];let next=0;await Promise.all(Array.from({length:Math.min(3,items.length)},async()=>{while(next<items.length){const i=next++;out[i]=await fn(items[i]);}}));return out.flat();}
-export async function load(interval,days,{signal,get=binanceRequest,getPrice=okxRequest,previous=null,storage=globalThis.localStorage,onPreview=null}={}){
+export async function load(interval,days,{signal,get=binanceRequest,getPrice=okxRequest,previous=null,storage=globalThis.localStorage,onPreview=null,minimumHistoryMs=0}={}){
  const step=STEPS[interval],now=Date.now();if(!step||![7,14,30].includes(days))throw Error('Invalid timeframe');
- const start=Math.floor(Math.max(now-days*86400000,now-1438*step)/step)*step;
- let saved=previous?.source===SOURCE&&previous.interval===interval&&previous.days===days?previous:null;
- if(!saved)try{const s=JSON.parse(storage?.getItem(KEY)||'null');if(s?.source===SOURCE&&s.interval===interval&&s.days===days&&now-s.serverTime<86400000&&s.BTCUSDT?.every(r=>r.flowSource==='BINANCE_KLINE_TAKER_USDT'))saved=s;}catch{}
+ const defaultHistoryMs=Math.min(days*86400000,1438*step);
+ const historySpanMs=Math.min(days*86400000,Math.max(defaultHistoryMs,minimumHistoryMs));
+ const start=Math.floor((now-historySpanMs)/step)*step;
+ const coversHistory=data=>data?.source===SOURCE&&data.interval===interval&&data.days===days&&
+   (data.historySpanMs??defaultHistoryMs)>=historySpanMs;
+ let saved=coversHistory(previous)?previous:null;
+ if(!saved)try{const s=JSON.parse(storage?.getItem(KEY)||'null');if(coversHistory(s)&&now-s.serverTime<86400000&&s.BTCUSDT?.every(r=>r.flowSource==='BINANCE_KLINE_TAKER_USDT'))saved=s;}catch{}
  const retained=(saved?.BTCUSDT??[]).filter(r=>r.t>=start&&r.t+step<=now).slice(0,-1);
  const cursor=retained.length?retained.at(-1).t+step:start,reusable=retained.length>0;
- const resultFor=bars=>({source:SOURCE,flowSource:'BINANCE',oiSource:'BINANCE',priceSource:'OKX',instId:INST,interval,days,serverTime:Date.now(),contracts:[{symbol:'BTCUSDT',contractType:'OKX_PRICE_BINANCE_FLOW'}],BTCUSDT:bars,coverageDays:bars.length?(now-bars[0].t)/86400000:0,incremental:reusable});
+ const resultFor=bars=>({source:SOURCE,flowSource:'BINANCE',oiSource:'BINANCE',priceSource:'OKX',instId:INST,interval,days,historySpanMs,serverTime:Date.now(),contracts:[{symbol:'BTCUSDT',contractType:'OKX_PRICE_BINANCE_FLOW'}],BTCUSDT:bars,coverageDays:bars.length?(now-bars[0].t)/86400000:0,incremental:reusable});
  const tailCount=reusable?3:100;
  const [pt,ft]=await Promise.all([getPrice('/api/v5/market/candles?instId='+INST+'&bar='+period(interval)+'&limit='+tailCount,signal),get('/fapi/v1/klines?symbol=BTCUSDT&interval='+interval+'&limit='+tailCount,signal)]);
  let prices=parseOkxCandles(pt,step,now),flows=parseBinanceFlow(ft,step,now);
