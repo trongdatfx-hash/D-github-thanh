@@ -1,8 +1,8 @@
 import {WLR_BAND_MODES} from './wlr-band-shape.mjs?v=20261129-band-shape1';
-import {WLR_ANGLE_MODE} from './wlr-band-angle.mjs?v=20261220-wlrangle1';
+import {WLR_ANGLE_MODE} from './wlr-band-angle.mjs?v=20261220-wlr-renko48h';
 
 const KEY='netflow:wlr-band-shape:v1';
-const MODE_LABELS=[['original','Gốc'],['segments','Nối đoạn'],['zigzag','Zigzag'],[WLR_ANGLE_MODE,'Zigzag 3 đoạn']];
+const MODE_LABELS=[['original','Gốc'],['segments','Nối đoạn'],['zigzag','Zigzag'],[WLR_ANGLE_MODE,'Zigzag 3 đoạn · Renko']];
 
 export function mountWlrBandShape({document,storage,onChange}){
   const label=document.createElement('label'),select=document.createElement('select');
@@ -16,14 +16,14 @@ export function mountWlrBandShape({document,storage,onChange}){
     select.append(option);
   }
   select.value='segments';
-  label.title='Chỉ đổi hình hai biên WLR. Zigzag 3 đoạn dùng góc 0° và ±45° trên màn hình trong 24 nến gần nhất. Nét liền đã xác nhận hướng, nét đứt đang hình thành. Đường giữa và tín hiệu giữ công thức gốc.';
+  label.title='Chỉ đổi hình hai biên WLR. Zigzag 3 đoạn dùng Renko để lọc đường giữa WLR trong 48 giờ dữ liệu gần nhất. Mỗi cụm có tối đa ba đoạn ở góc 0° và ±45°. Nét liền đã xác nhận hướng, nét đứt đang hình thành. Đường giữa và tín hiệu giữ công thức gốc.';
   label.append('Biên WLR: ',select);
 
   const referenceLabel=document.createElement('label'),reference=document.createElement('input');
   reference.id='wlr-angle-reference';
   reference.type='checkbox';
   reference.checked=true;
-  referenceLabel.title='Hiện biên WLR gốc bằng nét mờ để đối chiếu giá. Các đoạn 45° minh họa hướng và thay đổi vị trí theo độ zoom.';
+  referenceLabel.title='Hiện biên WLR gốc để đối chiếu giá. Các đoạn Renko 45° minh họa hướng và thay đổi vị trí theo độ zoom.';
   referenceLabel.append(reference,'Biên gốc mờ');
   document.getElementById('price-bands').closest('label').after(label,referenceLabel);
 

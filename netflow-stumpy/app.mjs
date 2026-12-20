@@ -1,6 +1,6 @@
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261129-body-div1';
-import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-wlrangle1';
-import {WLR_ANGLE_MODE,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-wlrangle1';
+import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-wlr-renko48h';
+import {WLR_ANGLE_MODE,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-wlr-renko48h';
 let wlrBandShapeControl,wlrAngleLayer;
 import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261129-body-div-independent1';
 let spyBodyDivergenceLayer;
@@ -602,7 +602,7 @@ function updateAbaBandColors(){
   const now=cache?.serverTime??Date.now()+serverOffsetMs;
   const atrByTime=mode==='original'?undefined:priorBandAtr(rows[$('symbol').value]??[],step);
   const shaped=shapeWlrBands(bands,{mode:angleMode?'original':mode,step,now,atrByTime});
-  const angle=angleMode&&visible?angleBandSegments(bands,{step,now,atrByTime}):null;
+  const angle=angleMode&&visible?angleBandSegments(bands,{step,now,atrByTime}):[];
   const wlrBandColors=$('wlr-band-colors')?.checked??true,followSpyV=$('wlr-band-spy-v-colors')?.checked??false,inverseMode=$('wlr-band-inverse-correlation-colors')?.checked??false,inverseThreshold=Number($('wlr-band-inverse-correlation-threshold')?.value??WLR_INVERSE_CORR_DEFAULT);
   const bandColor=(field,r)=>!wlrBandColors?'rgba(145,165,189,.35)':inverseMode&&wlrInverseCorrelationMap.get(r.t)<=inverseThreshold?'#f6c85f':followSpyV?(spyBodyColorMap.get(r.t)??'#68778a'):wlrBandColor(field,r.slope,false,true);
   const angleColor=(field,row)=>{
@@ -621,8 +621,8 @@ function updateAbaBandColors(){
   }
   const dataset=$('chart').dataset;
   dataset.wlrBandShape=mode;
-  dataset.wlrBandLockedSegments=String(angleMode?(angle?.segments.filter(segment=>segment.confirmedAt!==null).length??0):shaped.segments.length);
-  dataset.wlrBandAngleSegments=String(angle?.segments.length??0);
+  dataset.wlrBandLockedSegments=String(angleMode?angle.reduce((count,group)=>count+group.segments.filter(segment=>segment.confirmedAt!==null).length,0):shaped.segments.length);
+  dataset.wlrBandAngleSegments=String(angle.reduce((count,group)=>count+group.segments.length,0));
   dataset.wlrBandInverseCorrModel='pearson-close-return-window24';
   dataset.wlrBandInverseCorrThreshold=String(inverseThreshold);
   dataset.wlrBandInverseCorrSamples=String([...wlrInverseCorrelationMap.values()].filter(value=>value<=inverseThreshold).length);
