@@ -44,7 +44,7 @@ async function request(url,fetcher,symbol,onApiResponse){
   try{response=await fetcher(url.href,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)});}
   catch{onApiResponse?.(null);throw Error('Không kết nối được Tradytics ('+symbol+' GEX).');}
   onApiResponse?.(response);
-  if(!response.ok)throw Error('Tradytics '+symbol+' GEX HTTP '+response.status+(response.status===429?' · đã chạm giới hạn API.':'.'));
+  if(!response.ok)throw Error('Tradytics '+symbol+' HTTP '+response.status+(response.status===429?' · đã chạm giới hạn API.':'.'));
   try{return await response.json();}catch{throw Error('Tradytics chưa trả về JSON hợp lệ.');}
 }
 async function fetchSpx0dte(key,fetcher,onApiResponse){
@@ -183,10 +183,18 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
         const date=new Date(day+'T12:00:00Z');
         while([0,6].includes(date.getUTCDay()))date.setUTCDate(date.getUTCDate()-1);
         day=date.toISOString().slice(0,10);
-        const url=new URL('https://tradytics.com/api/public/v1/options/flow');
-        const prior=cache.flow?.raw?.day===day?cache.flow.raw:null;
-        for(const [k,v] of Object.entries({symbol:'SPY',dte:0,date:day,since:prior?.cursor??0,limit:1000,apiKey:key}))url.searchParams.set(k,String(v));
-        const raw=mergeDeltaFlow(prior,await request(url,fetch,'SPY Δ Flow',null),day);
+        const orders=[];let cursor=null;
+        for(let page=0;page<3;page++){
+          const url=new URL('https://tradytics.com/api/public/v1/options/flow');
+          for(const [k,v] of Object.entries({symbol:'SPY',dte:0,date:day,limit:1000,apiKey:key}))url.searchParams.set(k,String(v));
+          if(cursor)url.searchParams.set('cursor',cursor);
+          const body=await request(url,fetch,'SPY Δ Flow',null);
+          if(!Array.isArray(body.data))throw Error('Định dạng SPY Δ Flow không hợp lệ.');
+          orders.push(...body.data);cursor=body.next_cursor;
+          if(!cursor)break;
+        }
+        const raw=mergeDeltaFlow(null,{data:orders},day);
+        raw.partial=Boolean(cursor);
         let series=deltaFlowSeries(raw);
         if(!series.snapshotAt||!series.rows.length)throw Error('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên '+day+'.');
         const target=await fetchTargetReference(series.snapshotAt,fetch);
