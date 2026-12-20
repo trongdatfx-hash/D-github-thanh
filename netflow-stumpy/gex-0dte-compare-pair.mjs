@@ -312,7 +312,7 @@ async function readApiKey() {
 }
 
 export async function mountGex0dteCompare(field, {
-  onApiResponse = null, enableProfiles = () => {}
+  onApiResponse = null, enableProfiles = () => {}, savedSetup = null, restoreVisibility = true
 } = {}) {
   const section = document.createElement('section');
   section.className = 'gex-0dte-compare';
@@ -376,6 +376,11 @@ export async function mountGex0dteCompare(field, {
   let localBudget = {day:'', count:0};
   windowSelect.value = windowMode;
   viewSelect.value = flowView;
+  if (RANGES.includes(savedSetup?.range)) range = savedSetup.range;
+  if (['session', 'recent'].includes(savedSetup?.windowMode)) windowMode = savedSetup.windowMode;
+  if (['net', 'split'].includes(savedSetup?.flowView)) flowView = savedSetup.flowView;
+  if (typeof savedSetup?.strikeDetailsOpen === 'boolean') strikeDetails.open = savedSetup.strikeDetailsOpen;
+  if (['pair', '5', 'flow'].includes(savedSetup?.scope)) scopeInput.value = savedSetup.scope;
   rangeSelect.value = String(range);
 
   function showUsage() {
@@ -701,7 +706,7 @@ export async function mountGex0dteCompare(field, {
     }
   }
 
-  if (held && Object.keys(entries).length) enableProfiles({left:Boolean(entries.left), right:Boolean(entries.flow)});
+  if (restoreVisibility && held && Object.keys(entries).length) enableProfiles({left:Boolean(entries.left), right:Boolean(entries.flow)});
   if (storageStamp && Object.keys(matchingEntries(backup)).length) statusSaved(backup, held ? 'Đang giữ bản đã lưu' : 'Có bản đã lưu');
   else storageStatus.textContent = Object.keys(entries).length ? 'Đã mở phổ gần nhất trên thiết bị.' : 'Chưa có bản phổ đã lưu.';
   show();
@@ -709,4 +714,5 @@ export async function mountGex0dteCompare(field, {
   setInterval(tick, 5000);
   document.addEventListener('visibilitychange', tick);
   for (const name of ['pageshow', 'focus', 'online']) globalThis.addEventListener(name, tick);
+  return {captureSetup: () => ({range, scope:scopeInput.value, windowMode, flowView, strikeDetailsOpen:strikeDetails.open})};
 }
