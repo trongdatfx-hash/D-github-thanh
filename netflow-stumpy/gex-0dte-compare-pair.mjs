@@ -1,7 +1,6 @@
-import {loadPublicTradyticsKey} from './gex-direct-refresh.mjs?v=20261219-delta1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {sessionsFor,newYorkTime} from '../scripts/gex-update-schedule.mjs?v=20261214-staged-rth-cadence1';
-import {mergeDeltaFlow,deltaFlowSeries} from './spy-0dte-delta-flow.mjs?v=20261219-delta1';
+import {mergeDeltaFlow,deltaFlowSeries,addFlowBins,mergeFlowMinutes,recentFlowRows} from './spy-0dte-delta-flow.mjs?v=20261220-flow10';
 import {closeMinute} from './rth-structure.mjs';
 import {fetchPairSnapshot} from './gex-pair-data.mjs?v=20261219-spy5dte2';
 
@@ -9,10 +8,10 @@ const STATE_KEY = 'netflow:0dte-right-profile:v1';
 const SAVED_KEY = STATE_KEY + ':saved';
 const USAGE_KEY = 'netflow:tradytics:usage:utc:v1';
 const COOLDOWN_KEY = STATE_KEY + ':retry-at';
-const AUTO_KEY = STATE_KEY + ':last-auto-slot';
+const AUTO_KEY = STATE_KEY + ':paired-auto-slot';
 const BUDGET_KEY = STATE_KEY + ':daily-budget';
-const AUTO_LIMIT = 40;
-const MODES = ['gex', 'flow'];
+const AUTO_LIMIT = 42;
+const MODE = 'flow';
 const RANGES = [0, 1, 2, 5];
 const PROFILES = {
   left: {symbol:'SPY', greek:'gamma', label:'SPY GEX 5DTE'},
@@ -77,7 +76,7 @@ function unpackProfile(record) {
     if (!rows.length) continue;
     try {
       const restored = mapSeries({...series, rows}, series.target);
-      entries[name] = {series:restored, partial:Boolean(entry.partial ?? entry.raw?.partial), progress:entry.progress};
+      entries[name] = {series:restored, partial:Boolean(entry.partial ?? entry.raw?.partial), progress:entry.progress, minutes:entry.minutes};
     } catch {}
   }
   return Object.keys(entries).length ? {...record, entries} : null;
@@ -100,12 +99,12 @@ async function saveProfile(key, record) {
   }
 }
 
-function packProfile(entries, mode, range, held, keepProgress) {
+function packProfile(entries, range, held, keepProgress, windowMode, flowView) {
   return {
-    version:3, mode, range, held, updatedAt:Date.now(),
+    version:4, mode:MODE, range, held, windowMode, flowView, updatedAt:Date.now(),
     entries:Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
       const {symbol, greek, unit, spot, snapshotAt, target, rows} = entry.series;
-      return [name, {partial:entry.partial, progress:keepProgress ? entry.progress : undefined,
+      return [name, {partial:entry.partial, progress:keepProgress ? entry.progress : undefined, minutes:entry.minutes,
         series:{symbol, greek, unit, spot, snapshotAt, target,
           rows:rows.map(({strike, net, call, put}) => [strike, net, call ?? 0, put ?? 0])}}];
     }))
@@ -141,8 +140,9 @@ function stamp(value) {
 function rateLimitMessage() {
   return 'Tradytics HTTP 429 · thử lại sau ' + stamp(cooldown()) + ' giờ Việt Nam.';
 }
-async function request(path, params, key, label, onResponse) {
+async function request(path, params, key, label, onResponse, charge) {
   if (Date.now() < cooldown()) throw Error(rateLimitMessage());
+  charge?.();
   const url = new URL('/api/public/v1/' + path, 'https://tradytics.com');
   url.search = new URLSearchParams({...params, apiKey:key});
   let response;
@@ -193,23 +193,15 @@ function gammaSeries(data, rows, symbol, asOf) {
     snapshotAt:new Date(time).toISOString(), rows:[...byStrike.values()]};
 }
 
-async function fetchGamma(name, key, onResponse) {
-  const {symbol, label} = PROFILES[name];
-  if (name === 'gex') {
-    const body = await request('options/exposure/0dte', {symbol, view:'strikes'}, key, label, onResponse);
-    const data = body.data ?? body;
-    const rows = data.rows ?? data.strikes ?? data.profile ?? data.exposure;
-    if (!Array.isArray(rows) || data.next_cursor || body.next_cursor) throw Error('Thiếu phổ SPX 0DTE đầy đủ.');
-    return gammaSeries(data, rows, symbol, body.meta?.as_of);
-  }
-
+async function fetchGamma(key, onResponse, charge) {
+  const {symbol, label} = PROFILES.left;
   let first, cursor, asOf;
   const rows = [];
   const cursors = new Set();
   for (let page = 0; page < 6; page++) {
     const params = {symbol, greek:'gamma', by:'strike', dte:5};
     if (cursor) params.cursor = cursor;
-    const body = await request('options/exposure', params, key, label, onResponse);
+    const body = await request('options/exposure', params, key, label, onResponse, charge);
     const data = body.data;
     const pageRows = Array.isArray(data?.rows) ? data.rows : data?.rows?.rows;
     if (data?.symbol !== symbol || data.greek !== 'gamma' || data.unit !== 'usd_per_1pct_move' ||
@@ -247,57 +239,60 @@ function latestFlowDay(now) {
   return ny.day;
 }
 
-async function fetchFlow(key, previous, pageLimit, onResponse) {
+async function fetchFlow(key, previous, pageLimit, onResponse, charge) {
   const now = Date.now();
   const day = latestFlowDay(now);
-  let progress = previous?.progress?.day === day ? {...previous.progress} : null;
-  if (progress && !progress.older && day !== newYorkTime(now).day) return previous;
+  const today = day === newYorkTime(now).day;
+  // Earlier caches have totals only. Start fresh once so historical minutes are populated.
+  let progress = previous?.progress?.day === day && previous.minutes ? {...previous.progress} : null;
+  if (progress && !progress.older && !today) return previous;
   const bins = Object.fromEntries((progress ? previous.series.rows : []).map(row =>
     [row.strike, {strike:row.strike, call:row.call, put:row.put, net:row.net}]));
   let aggregate = {day, bins, cursor:progress?.newest ?? 0, latestAt:progress ? previous.series.snapshotAt : null};
-  const backfill = !progress || Boolean(progress.older);
+  let minutes = progress ? previous.minutes : {};
+  const backfill = !progress || Boolean(progress.older && (!today || !progress.newest || progress.backfillNext));
+  const dated = progress?.dated ?? (!today || newYorkTime(now).minute >= closeMinute(day));
   const usedCursors = new Set();
+  let newTrades = false;
   for (let page = 0; page < pageLimit; page++) {
     const params = {symbol:'SPY', dte:0, limit:1000};
     if (backfill) {
-      params.date = day;
+      if (dated) params.date = day;
       if (progress?.older) params.cursor = progress.older;
     } else {
       params.since = aggregate.cursor;
     }
-    const body = await request('options/flow', params, key, PROFILES.flow.label, onResponse);
+    const body = await request('options/flow', params, key, PROFILES.flow.label, onResponse, charge);
     if (!Array.isArray(body.data)) throw Error('Tradytics không trả danh sách giao dịch SPY.');
     const next = body.next_cursor || null;
+    const sessionOrders = body.data.filter(order => order.expiry === day && order.dte === 0);
     if (backfill) {
       if (next && (next === progress?.older || usedCursors.has(next))) throw Error('Trang Δ Flow bị lặp.');
       if (next) usedCursors.add(next);
-      const orders = progress?.oldest
-        ? body.data.filter(order => Number(order.id) < progress.oldest)
-        : body.data;
-      const pageFlow = mergeDeltaFlow(null, {data:orders}, day);
-      for (const [strike, row] of Object.entries(pageFlow.bins)) {
-        const bin = aggregate.bins[strike] ?? {strike:row.strike, call:0, put:0, net:0};
-        bin.call += row.call;
-        bin.put += row.put;
-        bin.net = bin.call + bin.put;
-        aggregate.bins[strike] = bin;
-      }
+      const orders = progress?.oldest ? sessionOrders.filter(order => Number(order.id) < progress.oldest) : sessionOrders;
+      const pageFlow = mergeDeltaFlow(null, {data:orders}, day, {collectMinutes:true, close:closeMinute(day)});
+      addFlowBins(aggregate.bins, pageFlow.bins);
+      minutes = mergeFlowMinutes(minutes, pageFlow.minutes);
       if (pageFlow.latestAt > (aggregate.latestAt ?? '')) aggregate.latestAt = pageFlow.latestAt;
+      newTrades ||= Boolean(pageFlow.latestAt);
       const ids = orders.map(order => Number(order.id)).filter(id => Number.isSafeInteger(id) && id > 0);
       aggregate.cursor = Math.max(aggregate.cursor, pageFlow.cursor);
-      progress = {day, older:next, newest:aggregate.cursor, pending:Boolean(next),
+      progress = {day, dated, older:next, newest:aggregate.cursor, pending:Boolean(next), backfillNext:false,
         oldest:ids.length ? Math.min(...ids, progress?.oldest ?? Infinity) : progress?.oldest};
       if (!next) break;
     } else {
       const lastId = aggregate.cursor;
-      aggregate = mergeDeltaFlow(aggregate, body, day);
-      progress = {...progress, newest:aggregate.cursor, pending:Boolean(next)};
+      const pageFlow = mergeDeltaFlow(aggregate, {data:sessionOrders}, day, {collectMinutes:true, close:closeMinute(day)});
+      newTrades ||= Boolean(Object.keys(pageFlow.minutes).length);
+      minutes = mergeFlowMinutes(minutes, pageFlow.minutes);
+      aggregate = pageFlow;
+      progress = {...progress, newest:aggregate.cursor, pending:Boolean(next || progress.older), backfillNext:!next};
       if (!next || aggregate.cursor === lastId) break;
     }
   }
   const series = deltaFlowSeries(aggregate);
   if (!series.snapshotAt || !series.rows.length) throw Error('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên ' + day + '.');
-  return {series, progress, partial:progress.pending};
+  return {series, minutes, progress, partial:progress.pending, newTrades};
 }
 
 const CREDENTIAL_KEY = STATE_KEY + ':encrypted-key';
@@ -317,20 +312,22 @@ async function readApiKey() {
 }
 
 export async function mountGex0dteCompare(field, {
-  onApiResponse = null, isEnabled = () => true, isLeftEnabled = () => true, enableProfiles = () => {}
+  onApiResponse = null, enableProfiles = () => {}
 } = {}) {
   const section = document.createElement('section');
   section.className = 'gex-0dte-compare';
   section.innerHTML = '<h3>Phổ GEX và Δ Flow</h3>' +
-    '<label>Phổ bên phải<select class="profile-mode"><option value="gex">SPX GEX 0DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label>' +
+    '<label>Cửa sổ Δ Flow<select class="profile-window"><option value="session">Từ mở phiên</option><option value="recent">15 phút gần nhất</option></select></label>' +
+    '<label>Thanh Δ Flow<select class="profile-flow-view"><option value="net">Net Delta</option><option value="split">Tách Call / Put</option></select></label>' +
     '<label>Phạm vi<select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>' +
     '<small class="profile-left-status"></small><small class="profile-status"></small>' +
+    '<details class="profile-strikes"><summary>Giá trị Δ theo strike</summary><div class="profile-strike-list" style="max-height:13em;overflow:auto"></div></details>' +
     '<button type="button" class="profile-save" disabled>Lưu phổ trái và phải</button><button type="button" class="profile-restore" disabled>Khôi phục phổ đã lưu</button>' +
     '<small class="profile-storage" role="status">Đang đọc dữ liệu trên thiết bị…</small>' +
     '<label>Khóa API Tradytics<input class="manual-api-key" type="password" autocomplete="off" placeholder="Dán khóa API"></label>' +
     '<label class="gex-switch"><input class="profile-remember" type="checkbox" checked>Lưu khóa mã hóa trên thiết bị này</label>' +
     '<small class="profile-key-status" role="status"></small>' +
-    '<label>Phổ cần gọi<select class="manual-api-scope"><option value="0">SPX GEX 0DTE</option><option value="5">SPY GEX 5DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label>' +
+    '<label>Phổ cần gọi<select class="manual-api-scope"><option value="pair">Cả hai phổ SPY</option><option value="5">SPY GEX 5DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label>' +
     '<button type="button" class="manual-api-call" disabled>Gọi dữ liệu ngay</button>' +
     '<small class="manual-api-status" role="status"></small><small class="profile-usage" role="status"></small>' +
     '<small class="profile-account-usage" role="status"></small><small class="profile-schedule"></small>';
@@ -340,7 +337,8 @@ export async function mountGex0dteCompare(field, {
   field.prepend(section);
 
   const find = selector => section.querySelector(selector);
-  const select = find('.profile-mode'), rangeSelect = find('.profile-range');
+  const rangeSelect = find('.profile-range'), windowSelect = find('.profile-window'), viewSelect = find('.profile-flow-view');
+  const strikeDetails = find('.profile-strikes'), strikeList = find('.profile-strike-list');
   const saveButton = find('.profile-save'), restoreButton = find('.profile-restore');
   const storageStatus = find('.profile-storage'), keyStatus = find('.profile-key-status');
   const status = find('.profile-status'), leftStatus = find('.profile-left-status');
@@ -357,23 +355,27 @@ export async function mountGex0dteCompare(field, {
     keyStatus.textContent = 'Chưa đọc được kho lưu khóa trên trình duyệt.';
   });
   function showKey() {
-    const text = savedKey ? 'Đã lưu khóa mã hóa. Có thể gọi ngay.' : 'Chưa có khóa đã lưu.';
+    const text = savedKey ? 'Đã lưu khóa mã hóa. Hai phổ dùng khóa này khi chạy theo lịch.' : 'Chưa có khóa đã lưu.';
     if (keyStatus.textContent !== text) keyStatus.textContent = text;
     keyInput.placeholder = savedKey ? 'Để trống để dùng khóa đã lưu' : 'Dán khóa API';
   }
 
   const [live, backup] = await Promise.all([loadProfile(STATE_KEY), loadProfile(SAVED_KEY)]);
   const initial = live ?? backup;
-  let entries = initial?.entries ?? {};
-  let mode = initial?.held ? initial.mode : readLocal(STATE_KEY + ':mode', initial?.mode);
+  const matchingEntries = record => Object.fromEntries(Object.entries(record?.entries ?? {}).filter(([name]) => name === 'left' || name === MODE));
+  let entries = matchingEntries(initial);
   let range = initial?.held ? initial.range : readLocal(STATE_KEY + ':range', initial?.range);
-  if (!MODES.includes(mode)) mode = 'gex';
+  let windowMode = initial?.held ? initial.windowMode : readLocal(STATE_KEY + ':window', initial?.windowMode);
+  let flowView = initial?.held ? initial.flowView : readLocal(STATE_KEY + ':flow-view', initial?.flowView);
   if (!RANGES.includes(range)) range = 5;
+  if (windowMode !== 'recent') windowMode = 'session';
+  if (flowView !== 'split') flowView = 'net';
   let held = Boolean(initial?.held), revision = 0, apiBusy = false, storageBusy = false;
   let liveWrites = Promise.resolve(), storageStamp = backup?.updatedAt ?? backup?.savedAt;
   let publishedBusy = false, nextPublished = 0, lastAutoSlot = '';
   let localBudget = {day:'', count:0};
-  select.value = mode;
+  windowSelect.value = windowMode;
+  viewSelect.value = flowView;
   rangeSelect.value = String(range);
 
   function showUsage() {
@@ -394,19 +396,50 @@ export async function mountGex0dteCompare(field, {
     restoreButton.disabled = storageBusy || apiBusy;
     callButton.disabled = apiBusy || storageBusy;
   }
-  function show() {
-    leftStatus.textContent = describe('left');
-    status.textContent = describe(mode) + (held ? ' · đang giữ bản khôi phục' : '');
-    syncControls();
-    globalThis.dispatchEvent(new CustomEvent('netflow:gex-0dte-pair', {detail:{
-      pair:{mode, spy5dte:entries.left?.series, spx0dte:entries.gex?.series, spyDeltaFlow:entries.flow?.series}, rangePct:range
-    }}));
+  function visibleFlow() {
+    const entry = entries.flow;
+    if (windowMode !== 'recent') return entry?.series;
+    if (!entry?.minutes) return null;
+    const rows = recentFlowRows(entry.minutes, entry.series.snapshotAt);
+    return mapSeries({...entry.series, rows}, entry.series.target);
   }
-  function setMode(value) {
-    mode = value;
-    select.value = value;
-    scopeInput.value = value === 'flow' ? 'flow' : '0';
-    writeLocal(STATE_KEY + ':mode', mode);
+  const displayNumber = new Intl.NumberFormat('vi-VN', {maximumFractionDigits:2, signDisplay:'exceptZero'});
+  function showStrikeValues(series = visibleFlow()) {
+    if (!strikeDetails.open) return;
+    const rows = series?.rows.filter(row => !range ||
+      Math.abs(row.mapped - series.mappedSpot) <= series.mappedSpot * range / 100) ?? [];
+    strikeList.textContent = '';
+    if (!rows.length) { strikeList.textContent = 'Chưa có dữ liệu trong phạm vi này.'; return; }
+    const table = document.createElement('table');
+    const columns = flowView === 'split' ? ['Strike', 'Call Δ', 'Put Δ'] : ['Strike', 'Net Δ'];
+    const head = table.createTHead().insertRow();
+    for (const label of columns) {
+      const cell = document.createElement('th');
+      cell.textContent = label;
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const row of rows) {
+      const line = body.insertRow();
+      line.insertCell().textContent = String(row.strike);
+      for (const value of flowView === 'split' ? [row.call, row.put] : [row.net]) {
+        line.insertCell().textContent = displayNumber.format(value);
+      }
+    }
+    strikeList.append(table);
+  }
+  function show() {
+    const flow = visibleFlow();
+    leftStatus.textContent = describe('left');
+    status.textContent = describe('flow') + (held ? ' · đang giữ bản khôi phục' : '') +
+      (windowMode === 'recent' && !entries.flow?.minutes ? ' · chưa có dữ liệu theo phút' : '') +
+      (windowMode === 'recent' && flow && !flow.rows.length ? ' · không có Delta trong cửa sổ 15 phút' : '') +
+      ' · đơn vị cổ phiếu SPY tương đương';
+    syncControls();
+    showStrikeValues(flow);
+    globalThis.dispatchEvent(new CustomEvent('netflow:gex-0dte-pair', {detail:{
+      pair:{mode:MODE, spy5dte:entries.left?.series, spyDeltaFlow:flow, flowView, flowWindow:windowMode}, rangePct:range
+    }}));
   }
   function setRange(value) {
     range = value;
@@ -414,7 +447,7 @@ export async function mountGex0dteCompare(field, {
     writeLocal(STATE_KEY + ':range', range);
   }
   function persistLive() {
-    const record = packProfile(entries, mode, range, held, true);
+    const record = packProfile(entries, range, held, true, windowMode, flowView);
     const write = liveWrites.then(() => saveProfile(STATE_KEY, record));
     liveWrites = write.catch(() => {
       storageStatus.textContent = 'Dữ liệu mới đang hiển thị nhưng thiết bị chưa lưu được.';
@@ -422,12 +455,20 @@ export async function mountGex0dteCompare(field, {
     return write;
   }
   function statusSaved(record, verb) {
-    const names = Object.keys(record.entries).map(name => PROFILES[name].label).join(', ');
+    const names = Object.keys(matchingEntries(record)).map(name => PROFILES[name].label).join(', ');
     storageStatus.textContent = verb + ' ' + names + ' · ' + stamp(record.updatedAt ?? record.savedAt);
   }
 
-  select.addEventListener('change', () => {
-    setMode(select.value);
+  strikeDetails.addEventListener('toggle', () => showStrikeValues());
+  windowSelect.addEventListener('change', () => {
+    windowMode = windowSelect.value;
+    writeLocal(STATE_KEY + ':window', windowMode);
+    if (held) void persistLive().catch(() => {});
+    show();
+  });
+  viewSelect.addEventListener('change', () => {
+    flowView = viewSelect.value;
+    writeLocal(STATE_KEY + ':flow-view', flowView);
     if (held) void persistLive().catch(() => {});
     show();
   });
@@ -440,7 +481,7 @@ export async function mountGex0dteCompare(field, {
     if (storageBusy || !Object.keys(entries).length) return;
     storageBusy = true;
     syncControls();
-    const record = packProfile(entries, mode, range, false, false);
+    const record = packProfile(entries, range, false, false, windowMode, flowView);
     try {
       await saveProfile(SAVED_KEY, record);
       storageStamp = record.updatedAt;
@@ -460,12 +501,14 @@ export async function mountGex0dteCompare(field, {
     try {
       const saved = await loadProfile(SAVED_KEY);
       if (!saved) { storageStatus.textContent = 'Chưa tìm thấy bản phổ đã lưu trên trình duyệt này.'; return; }
-      entries = saved.entries;
+      const restored = matchingEntries(saved);
+      if (!Object.keys(restored).length) { storageStatus.textContent = 'Bản lưu cũ chưa có phổ SPY 5DTE hoặc SPY Δ Flow.'; return; }
+      entries = restored;
       held = true;
-      const savedMode = MODES.includes(saved.mode) ? saved.mode : mode;
-      setMode(entries[savedMode] ? savedMode : entries.gex ? 'gex' : entries.flow ? 'flow' : savedMode);
       if (RANGES.includes(saved.range)) setRange(saved.range);
-      enableProfiles({left:Boolean(entries.left), right:Boolean(entries[mode])});
+      windowSelect.value = windowMode = saved.windowMode === 'recent' ? 'recent' : 'session';
+      viewSelect.value = flowView = saved.flowView === 'split' ? 'split' : 'net';
+      enableProfiles({left:Boolean(entries.left), right:Boolean(entries.flow)});
       show();
       await persistLive();
       statusSaved(saved, 'Đã khôi phục');
@@ -507,13 +550,14 @@ export async function mountGex0dteCompare(field, {
     return locks ? locks.request(STATE_KEY + ':batch', {ifAvailable:true}, lock => lock ? task() : false) : task();
   }
 
-  async function fetchProfile(name, key, manual, onResponse) {
-    const entry = name === 'flow' ? await fetchFlow(key, entries.flow, manual ? 3 : 1, onResponse)
-      : {series:await fetchGamma(name, key, onResponse)};
+  async function fetchProfile(name, key, manual, onResponse, charge) {
+    const entry = name === 'flow' ? await fetchFlow(key, entries.flow, manual ? 3 : 1, onResponse, charge)
+      : {series:await fetchGamma(key, onResponse, charge)};
     const previous = entries[name];
     if (entry === previous) return previous;
     const sourceTime = Date.parse(entry.series.snapshotAt);
-    if (previous && sourceTime < Date.parse(previous.series.snapshotAt)) return previous;
+    const previousTime = Date.parse(previous?.series.snapshotAt);
+    if (sourceTime < previousTime || (name === 'left' && sourceTime === previousTime)) return previous;
     let target = previous?.series.snapshotAt === entry.series.snapshotAt ? previous.series.target : null;
     if (!target) {
       try { target = await fetchTargetReference(entry.series.snapshotAt); }
@@ -527,7 +571,14 @@ export async function mountGex0dteCompare(field, {
     return {...entry, series:mapSeries(entry.series, target)};
   }
 
-  async function runApi(name, {slot = ''} = {}) {
+  function chargeScheduledRequest() {
+    const budget = dailyBudget(Date.now());
+    if (budget.count >= AUTO_LIMIT) throw Error('Thiết bị đã dùng đủ 42 lượt tự động trong phiên.');
+    localBudget = {...budget, count:budget.count + 1};
+    writeLocal(BUDGET_KEY, localBudget);
+  }
+
+  async function runApi(names, slot = '') {
     if (apiBusy || storageBusy) return;
     const manual = !slot;
     if (Date.now() < cooldown()) {
@@ -537,45 +588,55 @@ export async function mountGex0dteCompare(field, {
     apiBusy = true;
     revision++;
     syncControls();
-    if (manual) callStatus.textContent = 'Đang gọi ' + PROFILES[name].label + '…';
-    const typedKey = keyInput.value.trim();
+    const typedKey = manual ? keyInput.value.trim() : '';
     let accepted = false;
+    const results = [];
     try {
       const ran = await exclusive(async () => {
-        let key;
-        if (manual) {
-          await keyReady;
-          key = typedKey || savedKey;
-          if (!key) throw Error('Dán khóa API Tradytics để gọi dữ liệu.');
-        } else {
-          if (held || mode !== 'flow' || !isEnabled() || document.hidden ||
-              slot === lastAutoSlot || readLocal(AUTO_KEY, '') === slot) return true;
-          const budget = dailyBudget(Date.now());
-          if (budget.count >= AUTO_LIMIT || Date.now() < cooldown()) return true;
+        await keyReady;
+        const key = typedKey || savedKey;
+        if (!key) {
+          if (manual) throw Error('Dán khóa API Tradytics để gọi hai phổ.');
+          return true;
+        }
+        if (!manual) {
+          if (held || document.hidden || slot === lastAutoSlot || readLocal(AUTO_KEY, '') === slot ||
+              dailyBudget(Date.now()).count >= AUTO_LIMIT || Date.now() < cooldown()) return true;
           lastAutoSlot = slot;
           writeLocal(AUTO_KEY, slot);
-          key = await loadPublicTradyticsKey();
-          localBudget = {...budget, count:budget.count + 1};
-          writeLocal(BUDGET_KEY, localBudget);
         }
-        const entry = await fetchProfile(name, key, manual, response => {
-          accepted ||= Boolean(response?.ok);
-          responseHandler(response);
-        });
-        if (manual) {
+        callStatus.textContent = (manual ? 'Đang gọi ' : 'Đang cập nhật theo lịch ') +
+          (names.length === 2 ? 'hai phổ SPY…' : PROFILES[names[0]].label + '…');
+        const charge = manual ? undefined : chargeScheduledRequest;
+        const completed = [];
+        for (const name of names) {
+          let result;
+          try {
+            const previous = entries[name];
+            const entry = await fetchProfile(name, key, manual, response => {
+              accepted ||= Boolean(response?.ok);
+              responseHandler(response);
+            }, charge);
+            entries = {...entries, [name]:entry};
+            completed.push(name);
+            if (name === 'flow') {
+              result = entry.partial ? 'chưa tải hết phiên' :
+                (entry !== previous && entry.newTrades ? 'có giao dịch mới' : 'chưa có giao dịch mới');
+            } else {
+              result = entry !== previous ? 'có bản mới' : 'giữ bản mới nhất';
+            }
+          } catch (error) {
+            result = (error?.message ?? 'chưa tải được') + ' · giữ dữ liệu hiện có';
+          }
+          results.push(PROFILES[name].label + ' · ' + result);
+        }
+        if (manual && completed.length) {
           held = false;
-          if (name !== 'left') setMode(name);
-          enableProfiles({left:name === 'left', right:name !== 'left'});
+          enableProfiles({left:completed.includes('left'), right:completed.includes('flow')});
         }
-        const changed = entries[name] !== entry;
-        entries = {...entries, [name]:entry};
         show();
-        if (manual) callStatus.textContent = (changed ? 'Đã nạp ' : 'Đang hiển thị ') + describe(name) + '.';
-        if (changed || manual) {
-          try { await persistLive(); }
-          catch { if (manual) callStatus.textContent += ' Chưa lưu được dữ liệu trên thiết bị.'; }
-        }
-
+        if (completed.length) await persistLive().catch(() => results.push('Chưa lưu được thay đổi trên thiết bị.'));
+        callStatus.textContent = results.join(' | ');
         return true;
       });
       if (!ran && manual) callStatus.textContent = 'Tab khác đang gọi API. Hãy chờ lượt đó hoàn tất.';
@@ -601,57 +662,48 @@ export async function mountGex0dteCompare(field, {
   }
 
   callButton.addEventListener('click', () => {
-    const name = scopeInput.value === '5' ? 'left' : scopeInput.value === 'flow' ? 'flow' : 'gex';
-    void runApi(name);
+    const names = scopeInput.value === '5' ? ['left'] : scopeInput.value === 'flow' ? ['flow'] : ['left', 'flow'];
+    void runApi(names);
   });
 
-  async function refreshPublished(now) {
-    if (publishedBusy || now < nextPublished || apiBusy || storageBusy || held) return;
-    if (!isLeftEnabled() && !isEnabled()) return;
+  async function loadPublishedLeft(now) {
+    if (publishedBusy || now < nextPublished || apiBusy || storageBusy || held || entries.left) return;
     publishedBusy = true;
     nextPublished = now + 60000;
     const ticket = revision;
-    const tasks = [];
-    if (isLeftEnabled()) tasks.push(['left', 5]);
-    if (isEnabled() && mode === 'gex') tasks.push(['gex', 0]);
-    let changed = false;
     try {
-      await Promise.allSettled(tasks.map(async ([name, dte]) => {
-        const source = await fetchPairSnapshot(dte);
-        if (revision !== ticket || held || apiBusy || storageBusy) return;
-        const previous = entries[name]?.series;
-        if (previous && Date.parse(previous.snapshotAt) >= Date.parse(source.snapshotAt)) return;
-        const target = {price:source.spot / (source.symbol === 'SPX' ? 10 : 1), time:Date.parse(source.snapshotAt), kind:'published-spot'};
-        entries = {...entries, [name]:{series:mapSeries(source, target)}};
-        changed = true;
-        show();
-      }));
-      if (changed && revision === ticket && !held) await persistLive().catch(() => {});
-    } finally { publishedBusy = false; }
+      const source = await fetchPairSnapshot(5);
+      if (revision !== ticket || held || apiBusy || storageBusy || entries.left) return;
+      const target = {price:source.spot, time:Date.parse(source.snapshotAt), kind:'published-spot'};
+      entries = {...entries, left:{series:mapSeries(source, target)}};
+      show();
+      await persistLive().catch(() => {});
+    } catch {} finally { publishedBusy = false; }
   }
 
   function tick() {
     showUsage();
     const now = Date.now();
     const budget = dailyBudget(now);
-    const note = 'Bản GEX công khai kiểm tra mỗi phút. Δ Flow tự động: ' +
-      budget.count + '/' + AUTO_LIMIT + ' lượt trong ngày New York. Tổng Tradytics đặt lại lúc 07:00 giờ Việt Nam.';
+    const note = 'Cùng lịch New York cho hai phổ · tối đa 21 mốc/phiên · ' + budget.count + '/' +
+      AUTO_LIMIT + ' lượt API tự động trên thiết bị. Cần mở tab và có khóa đã lưu.' +
+      (held ? ' Đang tạm dừng lịch vì bạn đã khôi phục phổ.' : '');
     if (schedule.textContent !== note) schedule.textContent = note;
-    if (document.hidden || held) return;
-    void refreshPublished(now);
-    if (mode !== 'flow' || !isEnabled() || Date.now() < cooldown()) return;
+    if (document.hidden || held || apiBusy || storageBusy) return;
     const ny = newYorkTime(now);
-    const session = sessionsFor(now).find(item => item.minute === ny.minute);
+    const session = sessionsFor(now).filter(item => item.minute <= ny.minute).at(-1);
     const slot = session && ny.day + '/' + session.id;
-    if (slot && ny.minute < closeMinute(ny.day) && slot !== lastAutoSlot && readLocal(AUTO_KEY, '') !== slot && budget.count < AUTO_LIMIT) {
-      void runApi('flow', {slot});
+    if (savedKey && Date.now() >= cooldown() && slot && ny.minute < closeMinute(ny.day) &&
+        slot !== lastAutoSlot && readLocal(AUTO_KEY, '') !== slot && budget.count < AUTO_LIMIT) {
+      void runApi(['left', 'flow'], slot);
+    } else {
+      void loadPublishedLeft(now);
     }
   }
 
-  if (initial?.held && entries[mode]) enableProfiles({left:Boolean(entries.left), right:true});
-  if (storageStamp) statusSaved(backup, held ? 'Đang giữ bản đã lưu' : 'Có bản đã lưu');
-  else storageStatus.textContent = initial ? 'Đã mở phổ gần nhất trên thiết bị.' : 'Chưa có bản phổ đã lưu.';
-  setMode(mode);
+  if (held && Object.keys(entries).length) enableProfiles({left:Boolean(entries.left), right:Boolean(entries.flow)});
+  if (storageStamp && Object.keys(matchingEntries(backup)).length) statusSaved(backup, held ? 'Đang giữ bản đã lưu' : 'Có bản đã lưu');
+  else storageStatus.textContent = Object.keys(entries).length ? 'Đã mở phổ gần nhất trên thiết bị.' : 'Chưa có bản phổ đã lưu.';
   show();
   tick();
   setInterval(tick, 5000);

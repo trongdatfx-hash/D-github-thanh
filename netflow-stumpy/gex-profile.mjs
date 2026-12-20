@@ -63,7 +63,11 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
   // Summing normalized forces would fabricate a larger exposure.
   const prices=profile.bins.map(b=>convert(b.strike)).filter(Number.isFinite).sort((a,b)=>a-b);
   let gap=Infinity;for(let i=1;i<prices.length;i++)if(prices[i]>prices[i-1])gap=Math.min(gap,prices[i]-prices[i-1]);
-  const bars=profile.view==='call-put'?profile.bins.flatMap(b=>[{...b,sign:1,force:b.callForce},{...b,sign:-1,force:b.putForce}]):profile.bins;
+  const splitDelta = profile.view === 'delta-split';
+  const bars = splitDelta ? profile.bins.flatMap(b => [
+    {...b,sign:1,force:Math.abs(b.callDelta),deltaSign:Math.sign(b.callDelta)},
+    {...b,sign:-1,force:Math.abs(b.putDelta),deltaSign:Math.sign(b.putDelta)}
+  ]) : profile.view==='call-put'?profile.bins.flatMap(b=>[{...b,sign:1,force:b.callForce},{...b,sign:-1,force:b.putForce}]):profile.bins;
   for(const b of bars){
     const value=convert(b.strike),y=priceToY(value);if(!Number.isFinite(y)||y<0||y>height||!b.force)continue;
     const key=Math.floor(y/rowPixels)+':'+(b.sign>=0?'call':'put'),old=visible.get(key);
@@ -78,9 +82,9 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
     const titleY=Math.max(font+2,top-3);
     ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12);
     ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';ctx.fillStyle='#e2e8f0';ctx.fillText(profile.label??'GEX',x,titleY);
-    if(profile.view==='call-put'){
-      ctx.fillStyle='#35e5b1';ctx.fillText('Call',x-half*.5,titleY+font+4);
-      ctx.fillStyle='#ff6870';ctx.fillText('Put',x+half*.5,titleY+font+4);
+    if(profile.view==='call-put'||splitDelta){
+      ctx.fillStyle=splitDelta?'#e2e8f0':'#35e5b1';ctx.fillText('Call',x-half*.5,titleY+font+4);
+      ctx.fillStyle=splitDelta?'#e2e8f0':'#ff6870';ctx.fillText('Put',x+half*.5,titleY+font+4);
     }
     if(lineProfile&&profile.potential){ctx.fillStyle='#e2e8f0';ctx.fillText('U · thế năng',x,titleY+font*2+8);}
   }
@@ -89,10 +93,11 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
     const call=b.sign>=0;
     const neighbour=Number.isFinite(gap)?priceToY(b.value+gap):null;
     const h=Number.isFinite(neighbour)?Math.max(1.5,Math.min(mobile?5:7,Math.abs(neighbour-b.y)*.7)):3;
-    ctx.fillStyle=call?`rgba(43,229,177,${.42+.48*strength})`:`rgba(255,104,112,${.42+.48*strength})`;
+    const positive = splitDelta ? b.deltaSign > 0 : call;
+    ctx.fillStyle=positive?`rgba(43,229,177,${.42+.48*strength})`:`rgba(255,104,112,${.42+.48*strength})`;
     ctx.fillRect(call?x-length:x,b.y-h/2,length,h);
     // Bright outer ends make direction and magnitude readable on small screens.
-    ctx.fillStyle=call?'#91ffcd':'#ff9ba0';ctx.fillRect(call?x-length:x+length-1,b.y-h/2,1,h);
+    ctx.fillStyle=positive?'#91ffcd':'#ff9ba0';ctx.fillRect(call?x-length:x+length-1,b.y-h/2,1,h);
   }
   if(lineProfile&&profile.potential){
     let active=null;ctx.lineWidth=2;ctx.setLineDash([]);
