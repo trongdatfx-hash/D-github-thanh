@@ -6,7 +6,10 @@ const MAX_GROUP_BARS = 24;
 const MAX_GROUP_SEGMENTS = 3;
 const MIN_SEGMENT_BARS = 3;
 const CONFIRMATION_BARS = 2;
-const BRICK_ATR = .50;
+export const RENKO_BRICK_ATR = Object.freeze({min:.10, max:3, step:.05, default:.50});
+const AUTO_LOOKBACK = 12;
+const AUTO_MIN = .35;
+const AUTO_MAX = .85;
 const FLAT_BARS = 5;
 const finite = Number.isFinite;
 
@@ -24,16 +27,38 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-function brickSize(row, atrByTime) {
-  const atr = atrByTime.get(row.t);
-  const scale = finite(atr) && atr > 0 ? atr : (row.upper - row.lower) / 2;
-  return Math.max(scale * BRICK_ATR, 1e-9);
+export function normalizeRenkoBrickAtr(value) {
+  const {min, max, step, default: defaultValue} = RENKO_BRICK_ATR;
+  if (value == null || String(value).trim() === '') return defaultValue;
+  const parsed = Number(value);
+  if (!finite(parsed)) return defaultValue;
+  const bounded = Math.min(max, Math.max(min, parsed));
+  return Number((Math.round(bounded / step) * step).toFixed(2));
 }
 
-// Only closed WLR midpoints can advance the Renko anchor.
-function renkoDirections(points, closed, atrByTime) {
+function autoBrickAtr(points, index) {
+  if (index < AUTO_LOOKBACK) return RENKO_BRICK_ATR.default;
+  const first = index - AUTO_LOOKBACK;
+  let travelled = 0;
+  for (let i = first + 1; i <= index; i++) {
+    travelled += Math.abs(midpoint(points[i]) - midpoint(points[i - 1]));
+  }
+  if (travelled < 1e-9) return RENKO_BRICK_ATR.default;
+  const efficiency = Math.min(1, Math.abs(midpoint(points[index]) - midpoint(points[first])) / travelled);
+  return normalizeRenkoBrickAtr(AUTO_MAX - (AUTO_MAX - AUTO_MIN) * efficiency);
+}
+
+function brickSize(row, atrByTime, multiplier) {
+  const atr = atrByTime.get(row.t);
+  const scale = finite(atr) && atr > 0 ? atr : (row.upper - row.lower) / 2;
+  return Math.max(scale * multiplier, 1e-9);
+}
+
+// Only closed WLR midpoints advance the anchor or set the next brick size.
+function renkoDirections(points, closed, atrByTime, brickMode, manualAtr) {
+  const multiplierAt = index => brickMode === 'auto' ? autoBrickAtr(points, index) : manualAtr;
   let anchor = midpoint(points[0]);
-  let size = brickSize(points[0], atrByTime);
+  let multiplier = multiplierAt(0), size = brickSize(points[0], atrByTime, multiplier);
   let previousBrickDirection = 0, latestBrick = 0;
   const directions = [0];
   for (let i = 1; i < closed; i++) {
@@ -46,11 +71,12 @@ function renkoDirections(points, closed, atrByTime) {
       anchor += sign * bricks * size;
       previousBrickDirection = sign;
       latestBrick = i;
-      size = brickSize(row, atrByTime);
+      multiplier = multiplierAt(i);
+      size = brickSize(row, atrByTime, multiplier);
     }
     directions.push(i - latestBrick >= FLAT_BARS ? 0 : previousBrickDirection);
   }
-  return directions;
+  return {directions, multiplier};
 }
 
 function classifySegments(points, directions, closed, last, step) {
@@ -117,13 +143,14 @@ function groupForDisplay(points, segments, closed, minimumIndex, directionSince,
   return groups;
 }
 
-export function angleBandSegments(bands, {step, now, atrByTime = new Map()}) {
+export function angleBandSegments(bands, {step, now, atrByTime = new Map(), brickMode = 'manual', brickAtr = RENKO_BRICK_ATR.default}) {
   if (!finite(step) || step <= 0 || !finite(now)) return [];
   const latest = bands.findLast(row => finite(row?.t) && row.t <= now);
   if (!latest) return [];
   const endTime = Math.min(now, latest.t + step);
   const cutoff = endTime - LOOKBACK_MS;
   const groups = [];
+  const manualAtr = normalizeRenkoBrickAtr(brickAtr);
   let points = [];
   function emitRun() {
     if (!points.length) return;
@@ -135,12 +162,14 @@ export function angleBandSegments(bands, {step, now, atrByTime = new Map()}) {
     const closed = firstOpen < 0 ? run.length : firstOpen;
     if (closed < MIN_SEGMENT_BARS + 1) return;
     const last = Math.min(closed, run.length - 1);
-    const directions = renkoDirections(run, closed, atrByTime);
+    const {directions, multiplier} = renkoDirections(run, closed, atrByTime, brickMode, manualAtr);
     const {confirmed, tail, directionSince} = classifySegments(run, directions, closed, last, step);
     if (run[last].t < latest.t && last < closed && directionSince !== null) {
       tail.confirmedAt = Math.max(directionSince, run[last].t + step);
     }
-    groups.push(...groupForDisplay(run, [...confirmed, tail], closed, windowStart, directionSince, step));
+    const display = groupForDisplay(run, [...confirmed, tail], closed, windowStart, directionSince, step);
+    if (display.length && run[last].t === latest.t) display.at(-1).brickAtr = multiplier;
+    groups.push(...display);
   }
 
   for (const row of bands) {

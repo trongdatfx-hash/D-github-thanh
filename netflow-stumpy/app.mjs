@@ -1,6 +1,6 @@
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261129-body-div1';
-import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-wlr-renko48h';
-import {WLR_ANGLE_MODE,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-wlr-renko48h';
+import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-renko-atr-auto1';
+import {WLR_ANGLE_MODE,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-renko-atr-auto1';
 let wlrBandShapeControl,wlrAngleLayer;
 import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261129-body-div-independent1';
 let spyBodyDivergenceLayer;
@@ -422,7 +422,7 @@ function init(){
   mountChartSettings(controls,card);
   let bandStorage=null;try{bandStorage=globalThis.localStorage;}catch{}
   wlrBandShapeControl=mountWlrBandShape({document,storage:bandStorage,onChange:()=>updateAbaBandColors()});
-  SETUP_CONTROL_IDS.push('wlr-band-shape','wlr-angle-reference');
+  SETUP_CONTROL_IDS.push('wlr-band-shape','wlr-angle-reference','wlr-renko-brick-mode','wlr-renko-brick-atr');
   chart=L.createChart($('chart'),{autoSize:true,layout:{background:{type:'solid',color:'#0e1726'},textColor:'#91a5bd',fontSize:12,attributionLogo:true},grid:{vertLines:{color:'#1a283a'},horzLines:{color:'#1a283a'}},crosshair:{mode:L.CrosshairMode.Normal,doNotSnapToHiddenSeriesIndices:true,vertLine:{visible:true,labelVisible:true},horzLine:{visible:true,labelVisible:true}},timeScale:{timeVisible:true,secondsVisible:false,rightOffsetPixels:96,barSpacing:6,minBarSpacing:.5,lockVisibleTimeRangeOnResize:true},rightPriceScale:{autoScale:true,minimumWidth:64,tickMarkDensity:2.5},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},kineticScroll:{touch:true,mouse:false},localization:{locale:'vi-VN',timeFormatter:t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}});
   applyResponsiveChartOptions();
   price=chart.addSeries(L.CandlestickSeries,{title:'',priceFormat:{type:'price',precision:1,minMove:.1},priceLineVisible:true,priceLineColor:'#36ddbd',priceLineWidth:1,priceLineStyle:L.LineStyle.Dashed,lastValueVisible:true,borderVisible:false},0);
@@ -602,7 +602,9 @@ function updateAbaBandColors(){
   const now=cache?.serverTime??Date.now()+serverOffsetMs;
   const atrByTime=mode==='original'?undefined:priorBandAtr(rows[$('symbol').value]??[],step);
   const shaped=shapeWlrBands(bands,{mode:angleMode?'original':mode,step,now,atrByTime});
-  const angle=angleMode&&visible?angleBandSegments(bands,{step,now,atrByTime}):[];
+  const brickSettings=wlrBandShapeControl?.brickSettings();
+  const angle=angleMode&&visible?angleBandSegments(bands,{step,now,atrByTime,...brickSettings}):[];
+  wlrBandShapeControl?.updateBrickReadout(angle.at(-1)?.brickAtr);
   const wlrBandColors=$('wlr-band-colors')?.checked??true,followSpyV=$('wlr-band-spy-v-colors')?.checked??false,inverseMode=$('wlr-band-inverse-correlation-colors')?.checked??false,inverseThreshold=Number($('wlr-band-inverse-correlation-threshold')?.value??WLR_INVERSE_CORR_DEFAULT);
   const bandColor=(field,r)=>!wlrBandColors?'rgba(145,165,189,.35)':inverseMode&&wlrInverseCorrelationMap.get(r.t)<=inverseThreshold?'#f6c85f':followSpyV?(spyBodyColorMap.get(r.t)??'#68778a'):wlrBandColor(field,r.slope,false,true);
   const angleColor=(field,row)=>{

@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {angleBandSegments,projectAngleBands,WLR_ANGLE_MODE} from '../wlr-band-angle.mjs';
+import {angleBandSegments,projectAngleBands,WLR_ANGLE_MODE,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
 import {mountWlrBandShape} from '../wlr-band-shape-ui.mjs';
 
 const step=900000,t0=Date.UTC(2026,11,18,14,30);
 const make=values=>values.map((mid,i)=>({t:t0+i*step,upper:mid+.6+i*.01,lower:mid-.6-i*.01}));
 const turn=()=>make(Array.from({length:40},(_,i)=>100+Math.min(i,8)*.25-Math.max(0,i-18)*.20));
-const model=(rows,now=rows.at(-1).t+step)=>angleBandSegments(rows,{step,now,atrByTime:new Map(rows.map(row=>[row.t,1]))});
+const model=(rows,now=rows.at(-1).t+step,options={})=>angleBandSegments(rows,{step,now,atrByTime:new Map(rows.map(row=>[row.t,1])),...options});
 const start=g=>g.points[0].t,end=g=>g.points.at(-1).t;
 const locks=groups=>groups.flatMap(g=>g.segments.filter(s=>s.confirmedAt!==null)
   .map(s=>({t:g.points[s.end].t,dir:s.direction,confirmedAt:s.confirmedAt})));
@@ -72,22 +72,55 @@ test('independent price and time zoom preserve exact angles and positive width i
   }
 });
 
-test('the extra Gốc reference option is only visible in the 3-segment mode and restores with it',()=>{
+test('manual brick sizes are bounded, rounded, and affect reversal sensitivity',()=>{
+  assert.equal(normalizeRenkoBrickAtr(''),.50);
+  assert.equal(normalizeRenkoBrickAtr('invalid'),.50);
+  assert.equal(normalizeRenkoBrickAtr(.01),.10);
+  assert.equal(normalizeRenkoBrickAtr(.37),.35);
+  assert.equal(normalizeRenkoBrickAtr(17),3);
+  const rows=make([...Array.from({length:12},(_,i)=>100+i*.5),105.25,104.75,104.82,105.07,105.25]);
+  const sensitive=model(rows,undefined,{brickAtr:.25});
+  const steady=model(rows,undefined,{brickAtr:.75});
+  assert.ok(sensitive.flatMap(g=>g.segments).some(s=>s.direction===-1));
+  assert.ok(!steady.flatMap(g=>g.segments).some(s=>s.direction===-1));
+  assert.equal(sensitive.at(-1).brickAtr,.25);
+  assert.equal(steady.at(-1).brickAtr,.75);
+});
+
+test('auto makes bricks smaller in a trend and larger when the path is noisy',()=>{
+  const trend=make(Array.from({length:48},(_,i)=>100+i*.85));
+  const noise=make(Array.from({length:48},(_,i)=>100+(i%2)*3));
+  assert.equal(model(trend,undefined,{brickMode:'auto'}).at(-1).brickAtr,.35);
+  assert.equal(model(noise,undefined,{brickMode:'auto'}).at(-1).brickAtr,.85);
+  const altered=make([...Array.from({length:48},(_,i)=>100+i*.85),20]);
+  assert.equal(model(altered,altered.at(-1).t+step-1,{brickMode:'auto'}).at(-1).brickAtr,.35);
+});
+
+test('the Renko settings restore together and controls only show in the appropriate modes',()=>{
   const values=new Map(),added=[];
   const makeNode=tag=>({tag,value:'',style:{},setAttribute(){},append(...children){this.children=[...(this.children??[]),...children];}});
   const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
   const document={createElement:makeNode,getElementById:()=>({closest:()=>({after:(...nodes)=>added.push(...nodes)})})};
   const first=mountWlrBandShape({document,storage,onChange(){}});
-  const reference=added[1].children[0];
-  assert.equal(added[1].hidden,true);
+  assert.ok(added.slice(1).every(node=>node.hidden));
   first.select.value=WLR_ANGLE_MODE;
   first.select.onchange();
-  assert.equal(added[1].hidden,false);
+  const reference=added[1].children[0],brickMode=added[2].children[1],input=added[3].children[1];
+  assert.equal(added[3].hidden,false);
+  input.value='0.75';
+  input.onchange();
+  brickMode.value='auto';
+  brickMode.onchange();
+  assert.equal(added[3].hidden,true);
+  assert.equal(added[4].hidden,false);
+  first.updateBrickReadout(.85);
+  assert.match(added[4].textContent,/0,85/);
   reference.checked=false;
   reference.onchange();
   const second=mountWlrBandShape({document,storage,onChange(){}});
   second.restore(null);
   assert.equal(second.select.value,WLR_ANGLE_MODE);
-  assert.equal(added[3].children[0].checked,false);
-  assert.equal(added[3].hidden,false);
+  assert.deepEqual(second.brickSettings(),{brickMode:'auto',brickAtr:.75});
+  assert.equal(added[6].children[0].checked,false);
+  assert.equal(added[9].hidden,false);
 });
