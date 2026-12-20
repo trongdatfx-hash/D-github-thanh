@@ -1,5 +1,5 @@
 import {WLR_BAND_MODES} from './wlr-band-shape.mjs?v=20261129-band-shape1';
-import {WLR_ANGLE_MODE,RENKO_BRICK_ATR,normalizeRenkoBrickAtr} from './wlr-band-angle.mjs?v=20261220-renko-atr-auto1';
+import {WLR_ANGLE_MODE,RENKO_BRICK_ATR,normalizeRenkoBrickAtr} from './wlr-band-angle.mjs?v=20261220-wlr-nhomnen-d1';
 
 const KEY='netflow:wlr-band-shape:v1';
 const MODE_LABELS=[['original','Gốc'],['segments','Nối đoạn'],['zigzag','Zigzag'],[WLR_ANGLE_MODE,'Zigzag 3 đoạn · Renko']];
@@ -16,14 +16,14 @@ export function mountWlrBandShape({document,storage,onChange}){
     select.append(option);
   }
   select.value='segments';
-  label.title='Chỉ đổi hình hai biên WLR. Zigzag 3 đoạn dùng Renko để lọc đường giữa WLR trong 48 giờ dữ liệu gần nhất. Mỗi cụm có tối đa ba đoạn ở góc 0° và ±45°. Nét liền đã xác nhận hướng, nét đứt đang hình thành. Đường giữa và tín hiệu giữ công thức gốc.';
+  label.title='Chỉ đổi hình hai biên WLR. Zigzag 3 đoạn dùng Renko để lọc đường giữa WLR trong 48 giờ dữ liệu gần nhất. Mỗi cụm có tối đa ba đoạn tăng, giảm hoặc đi ngang theo thời gian và giá. Biên trên là kháng cự theo đỉnh râu nến, biên dưới là hỗ trợ theo đáy râu nến đã đóng trong nhóm. Nét liền đã xác nhận hướng, nét đứt đang hình thành. Đường giữa và tín hiệu giữ công thức gốc.';
   label.append('Biên WLR: ',select);
 
   const referenceLabel=document.createElement('label'),reference=document.createElement('input');
   reference.id='wlr-angle-reference';
   reference.type='checkbox';
   reference.checked=true;
-  referenceLabel.title='Hiện biên WLR gốc để đối chiếu giá. Các đoạn Renko 45° minh họa hướng và thay đổi vị trí theo độ zoom.';
+  referenceLabel.title='Hiện biên WLR gốc để đối chiếu giá. Các điểm gãy Renko bám theo thời gian và giá khi zoom hoặc kéo biểu đồ.';
   referenceLabel.append(reference,'Biên gốc mờ');
   const modeLabel=document.createElement('label'),brickMode=document.createElement('select');
   modeLabel.className='compact-control';
@@ -51,7 +51,7 @@ export function mountWlrBandShape({document,storage,onChange}){
   brickAtr.setAttribute('aria-label','Kích thước viên Renko theo ATR');
   if(brickAtr.style)brickAtr.style.width='4.5em';
   atrLabel.append('Kích thước ',brickAtr,' × ATR14');
-  atrLabel.title='Viên nhỏ bắt chuyển động sớm hơn. Viên lớn lọc được nhiều dao động ngắn hơn.';
+  atrLabel.title='ATR chỉnh độ nhạy chia nhóm Renko. Đỉnh và đáy nến trong nhóm quyết định hai biên.';
 
   const brickReadout=document.createElement('output');
   brickReadout.className='compact-control';

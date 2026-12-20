@@ -6,7 +6,10 @@ import {mountWlrBandShape} from '../wlr-band-shape-ui.mjs';
 const step=900000,t0=Date.UTC(2026,11,18,14,30);
 const make=values=>values.map((mid,i)=>({t:t0+i*step,upper:mid+.6+i*.01,lower:mid-.6-i*.01}));
 const turn=()=>make(Array.from({length:40},(_,i)=>100+Math.min(i,8)*.25-Math.max(0,i-18)*.20));
-const model=(rows,now=rows.at(-1).t+step,options={})=>angleBandSegments(rows,{step,now,atrByTime:new Map(rows.map(row=>[row.t,1])),...options});
+const candlesFor=rows=>rows.map(row=>({t:row.t,h:row.upper+.25,l:row.lower-.35}));
+const model=(rows,now=rows.at(-1).t+step,options={})=>angleBandSegments(rows,{
+  step,now,candles:candlesFor(rows),atrByTime:new Map(rows.map(row=>[row.t,1])),...options
+});
 const start=g=>g.points[0].t,end=g=>g.points.at(-1).t;
 const locks=groups=>groups.flatMap(g=>g.segments.filter(s=>s.confirmedAt!==null)
   .map(s=>({t:g.points[s.end].t,dir:s.direction,confirmedAt:s.confirmedAt})));
@@ -60,16 +63,82 @@ test('both sides of a data gap still appear and do not connect through it',()=>{
   assert.ok(groups.flatMap(g=>g.segments).every(s=>s.direction===0));
 });
 
-test('independent price and time zoom preserve exact angles and positive width in every group',()=>{
+test('independent zoom and pan preserve the time and price of both Renko edges',()=>{
   const rows=turn(),groups=model(rows);
-  for(const [xScale,yScale] of [[6,12],[11,25],[3,9]]){
+  const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8);
+  for(const [xScale,yScale,xOffset,yOffset] of [[6,12,0,200],[11,25,-68,360],[3,9,32,80]]){
     for(const g of groups){
-      const plot=projectAngleBands(g,time=>((time-t0/1000)/(step/1000))*xScale,price=>200-(price-100)*yScale);
-      assert.ok(plot.halfWidth>0);
-      plot.segments.forEach(s=>assert.ok(Math.abs((s.y2-s.y1)/(s.x2-s.x1)+s.direction)<1e-10));
-      for(let i=1;i<plot.segments.length;i++)assert.equal(plot.segments[i-1].y2,plot.segments[i].y1);
+      const timeToX=time=>((time-t0/1000)/(step/1000))*xScale+xOffset;
+      const priceToY=price=>yOffset-(price-100)*yScale;
+      const yToPrice=y=>100+(yOffset-y)/yScale;
+      const plot=projectAngleBands(g,timeToX,priceToY);
+      for(const [i,s] of plot.entries()){
+        const segment=g.geometry.segments[i];
+        assert.ok(segment.resistanceFrom>=segment.supportFrom&&segment.resistanceTo>=segment.supportTo);
+        close(s.x1,timeToX(g.points[s.start].t/1000));
+        close(s.x2,timeToX(g.points[s.end].t/1000));
+        close(yToPrice(s.upper.y1),segment.resistanceFrom);
+        close(yToPrice(s.lower.y1),segment.supportFrom);
+        close(yToPrice(s.upper.y2),segment.resistanceTo);
+        close(yToPrice(s.lower.y2),segment.supportTo);
+        assert.equal(Math.sign(s.resistanceTo-s.resistanceFrom),s.direction);
+        if(i>0)assert.deepEqual([plot[i-1].x2,plot[i-1].upper.y2,plot[i-1].lower.y2],[s.x1,s.upper.y1,s.lower.y1]);
+      }
     }
   }
+});
+
+test('changes to the open candle do not move the price-space geometry',()=>{
+  const rows=turn(),live=rows.at(-1),now=live.t+step-1;
+  const changed=[...rows.slice(0,-1),{...live,upper:150,lower:146}];
+  const atrByTime=new Map(rows.map(row=>[row.t,1]));
+  const widenedAtr=new Map(atrByTime).set(live.t,100);
+  assert.deepEqual(model(rows,now,{atrByTime}).map(g=>g.geometry),
+    model(changed,now,{atrByTime:widenedAtr}).map(g=>g.geometry));
+});
+
+test('flat groups use independent candle wick highs and lows even when ATR changes',()=>{
+  const rows=make(Array.from({length:49},()=>100));
+  const prices=rows.map(({t},i)=>({t,h:i<24?102:111,l:i<24?95:98}));
+  prices[8].h=105;
+  prices[18].l=94;
+  prices[31].h=113;
+  const baseline=model(rows,undefined,{candles:prices,brickAtr:.25}).map(group=>group.geometry);
+  const updated=model(rows,undefined,{candles:prices,brickAtr:2}).map(group=>group.geometry);
+  assert.deepEqual(updated,baseline);
+  assert.deepEqual(baseline.map(group=>group.segments.map(s=>[s.resistanceFrom,s.supportFrom])),[
+    [[111,94]],[[113,98]]
+  ]);
+  const highWick=prices.map((candle,i)=>i===8?{...candle,h:120}:candle);
+  const widened=model(rows,undefined,{candles:highWick}).map(group=>group.geometry);
+  assert.equal(widened[0].segments[0].resistanceFrom,120);
+  assert.equal(widened[0].segments[0].supportFrom,94);
+  assert.deepEqual(widened[1],baseline[1]);
+});
+
+test('sloping rails envelope every closed candle and touch at least one wick each',()=>{
+  const rows=turn(),candles=candlesFor(rows);
+  for(const group of model(rows,undefined,{candles})){
+    let bestResistance=Infinity,bestSupport=Infinity;
+    for(const segment of group.geometry.segments){
+      for(let i=segment.start;i<=segment.end&&i<group.closed;i++){
+        const candle=candles[(group.points[i].t-t0)/step];
+        const fraction=(i-segment.start)/(segment.end-segment.start);
+        const upper=segment.resistanceFrom+(segment.resistanceTo-segment.resistanceFrom)*fraction;
+        const lower=segment.supportFrom+(segment.supportTo-segment.supportFrom)*fraction;
+        assert.ok(upper>=candle.h-1e-10);
+        assert.ok(lower<=candle.l+1e-10);
+        bestResistance=Math.min(bestResistance,Math.abs(upper-candle.h));
+        bestSupport=Math.min(bestSupport,Math.abs(lower-candle.l));
+      }
+    }
+    assert.ok(bestResistance<1e-10&&bestSupport<1e-10);
+  }
+});
+
+test('missing candle data does not create a support or resistance rail',()=>{
+  const rows=turn(),candles=candlesFor(rows).filter((_,i)=>i!==3);
+  assert.equal(model(rows,undefined,{candles})[0].geometry,null);
 });
 
 test('manual brick sizes are bounded, rounded, and affect reversal sensitivity',()=>{
