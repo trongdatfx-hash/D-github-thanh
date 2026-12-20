@@ -6,7 +6,10 @@ import {mountWlrBandShape} from '../wlr-band-shape-ui.mjs';
 const step=900000,t0=Date.UTC(2026,11,18,14,30);
 const make=values=>values.map((mid,i)=>({t:t0+i*step,upper:mid+.6+i*.01,lower:mid-.6-i*.01}));
 const turn=()=>make(Array.from({length:40},(_,i)=>100+Math.min(i,8)*.25-Math.max(0,i-18)*.20));
-const candlesFor=rows=>rows.map(row=>({t:row.t,h:row.upper+.25,l:row.lower-.35}));
+const candlesFor=rows=>rows.map(row=>{
+  const center=(row.upper+row.lower)/2;
+  return {t:row.t,o:center,c:center,h:row.upper+.25,l:row.lower-.35};
+});
 const model=(rows,now=rows.at(-1).t+step,options={})=>angleBandSegments(rows,{
   step,now,candles:candlesFor(rows),atrByTime:new Map(rows.map(row=>[row.t,1])),...options
 });
@@ -140,6 +143,57 @@ test('sloping rails envelope every closed candle and touch at least one wick eac
 test('missing candle data does not create a support or resistance rail',()=>{
   const rows=turn(),candles=candlesFor(rows).filter((_,i)=>i!==3);
   assert.equal(model(rows,undefined,{candles})[0].geometry,null);
+});
+
+test('the SPY automatic profile draws longer groups while manual uses the original rules',()=>{
+  const rows=make(Array.from({length:160},(_,i)=>100+i*.4));
+  const standard=model(rows,undefined,{brickMode:'auto'});
+  const spy=model(rows,undefined,{brickMode:'auto',stableSpy:true});
+  assert.ok(spy.some(group=>group.points.length===49));
+  assert.ok(spy.every(group=>group.points.length<=49&&group.segments.length<=3));
+  assert.ok(standard.every(group=>group.points.length<=25));
+  assert.deepEqual(model(rows,undefined,{brickAtr:.75,stableSpy:true}),model(rows,undefined,{brickAtr:.75}));
+});
+
+test('SPY wick percentiles keep an isolated wick from widening a mature group',()=>{
+  const rows=make(Array.from({length:49},()=>100));
+  const candles=rows.map(({t})=>({t,o:100,c:100,h:102,l:98}));
+  candles[9].h=150;
+  const options={candles,brickMode:'auto'};
+  const standard=model(rows,undefined,options);
+  const [stable]=model(rows,undefined,{...options,stableSpy:true});
+  assert.equal(standard[0].geometry.segments[0].resistanceFrom,150);
+  assert.equal(stable.geometry.segments[0].resistanceFrom,102);
+  assert.equal(stable.geometry.segments[0].supportFrom,98);
+});
+
+test('SPY clips the first group to 14 days without refitting it after the cutoff advances',()=>{
+  const rows=make(Array.from({length:16*96},(_,i)=>100+i*.4));
+  const now=rows.at(-9).t,options={stableSpy:true,brickMode:'auto'};
+  const [before]=model(rows,now,options),[after]=model(rows,now+step,options);
+  assert.ok(before.visibleStart>0);
+  assert.ok(before.geometry);
+  assert.equal(after.visibleStart,before.visibleStart+1);
+  assert.equal(before.points[0].t,after.points[0].t);
+  assert.deepEqual(after.geometry,before.geometry);
+  const timeToX=time=>(time-t0/1000)/(step/1000)*8;
+  const [projected]=projectAngleBands(after,timeToX,price=>price);
+  const expectedStart=now+step-WLR_RENKO_DAYS*24*60*60*1000;
+  assert.equal(projected.x1,timeToX(expectedStart/1000));
+  const segment=after.geometry.segments[0];
+  const fraction=after.visibleStart/(segment.end-segment.start);
+  assert.ok(Math.abs(projected.upper.y1-(segment.resistanceFrom+fraction*(segment.resistanceTo-segment.resistanceFrom)))<1e-8);
+});
+
+test('SPY automatic brick size smooths an ATR jump on a newly accepted closed brick',()=>{
+  const rows=make(Array.from({length:48},(_,i)=>100+i*3));
+  const atrByTime=new Map(rows.map(row=>[row.t,1])).set(rows.at(-1).t,8);
+  const settings={atrByTime,brickMode:'auto'};
+  const standard=model(rows,undefined,settings);
+  const stable=model(rows,undefined,{...settings,stableSpy:true});
+  assert.equal(standard.at(-1).brickAtr,.35);
+  const expected=(.35+.35*8)/2/8;
+  assert.ok(Math.abs(stable.at(-1).brickAtr-expected)<1e-8);
 });
 
 test('manual brick sizes are bounded, rounded, and affect reversal sensitivity',()=>{
