@@ -169,15 +169,33 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
 
   // Manual requests use the key entered for this click only.
   const keyPanel=document.createElement('div');
-  keyPanel.innerHTML='<label>Khóa API Tradytics<input class="manual-api-key" type="password" autocomplete="off" placeholder="Dán khóa API"></label><label>Phổ GEX<select class="manual-api-scope"><option value="0">SPX GEX 0DTE</option><option value="5">SPY GEX 5DTE</option></select></label><button type="button" class="manual-api-call">Gọi GEX ngay</button><small class="manual-api-status" role="status"></small>';
+  keyPanel.innerHTML='<label>Khóa API Tradytics<input class="manual-api-key" type="password" autocomplete="off" placeholder="Dán khóa API"></label><label>Phổ cần gọi<select class="manual-api-scope"><option value="0">SPX GEX 0DTE</option><option value="5">SPY GEX 5DTE</option><option value="flow">SPY Δ Flow 0DTE</option></select></label><button type="button" class="manual-api-call">Gọi dữ liệu ngay</button><small class="manual-api-status" role="status"></small>';
   manualButton.before(keyPanel);
   const keyInput=keyPanel.querySelector('.manual-api-key'),scopeInput=keyPanel.querySelector('.manual-api-scope');
   const callButton=keyPanel.querySelector('.manual-api-call'),callStatus=keyPanel.querySelector('.manual-api-status');
   callButton.onclick=async()=>{
-    const key=keyInput.value.trim(),dte=Number(scopeInput.value),symbol=dte===5?'SPY':'SPX';
+    const key=keyInput.value.trim(),flow=scopeInput.value==='flow',dte=flow?0:Number(scopeInput.value),symbol=flow||dte===5?'SPY':'SPX';
     if(!key){callStatus.textContent='Dán khóa API Tradytics trước.';return;}
     callButton.disabled=true;callStatus.textContent='Đang gọi '+symbol+' GEX…';
     try{
+      if(flow){
+        let day=flowSession(Date.now()).day;
+        const date=new Date(day+'T12:00:00Z');
+        while([0,6].includes(date.getUTCDay()))date.setUTCDate(date.getUTCDate()-1);
+        day=date.toISOString().slice(0,10);
+        const url=new URL('https://tradytics.com/api/public/v1/options/flow');
+        const prior=cache.flow?.raw?.day===day?cache.flow.raw:null;
+        for(const [k,v] of Object.entries({symbol:'SPY',dte:0,date:day,since:prior?.cursor??0,limit:1000,apiKey:key}))url.searchParams.set(k,String(v));
+        const raw=mergeDeltaFlow(prior,await request(url,fetch,'SPY Δ Flow',null),day);
+        let series=deltaFlowSeries(raw);
+        if(!series.snapshotAt||!series.rows.length)throw Error('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên '+day+'.');
+        const target=await fetchTargetReference(series.snapshotAt,fetch);
+        series=mapSeries(series,target);
+        cache={...cache,flow:{series,raw,slot:null}};
+        mode='flow';select.value=mode;writeLocal(MODE_KEY,mode);writeLocal(STATE_KEY,cache);show();
+        callStatus.textContent='Đã nạp SPY Δ Flow 0DTE · '+stamp(series.snapshotAt)+(raw.partial?' · còn dữ liệu ở lượt sau':'');
+        return;
+      }
       const rows=[];let cursor=null,first=null;
       for(let page=0;page<50;page++){
         const url=new URL('https://tradytics.com/api/public/v1/options/exposure');
