@@ -85,7 +85,49 @@ const MODE_KEY=STATE_KEY+':mode';
 const RANGE_KEY=STATE_KEY+':range';
 const SAVED_KEY=STATE_KEY+':saved';
 function readLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
-function writeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
+// Keep large profiles in IndexedDB; small preferences remain in localStorage.
+let profileMemory, profileWrites=Promise.resolve(), profileDb;
+function openProfileDb(){
+  if(!profileDb)profileDb=new Promise((resolve,reject)=>{
+    if(!globalThis.indexedDB){reject(Error('IndexedDB unavailable'));return;}
+    const req=indexedDB.open('netflow-profiles',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('profiles');
+    req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();profileDb=null;};resolve(db);};
+    req.onerror=()=>reject(req.error);
+    req.onblocked=()=>reject(Error('Database blocked'));
+  }).catch(error=>{profileDb=null;throw error;});
+  return profileDb;
+}
+async function profileStore(key,value){
+  const db=await openProfileDb();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('profiles',value===undefined?'readonly':'readwrite');
+    const req=value===undefined?tx.objectStore('profiles').get(key):tx.objectStore('profiles').put(value,key);
+    tx.oncomplete=()=>resolve(value===undefined?req.result:value);
+    tx.onerror=()=>reject(tx.error||req.error);
+    tx.onabort=()=>reject(tx.error||Error('Storage aborted'));
+  });
+}
+async function loadProfile(key){
+  try{const value=await profileStore(key);if(value!==undefined)return value;}catch{}
+  return readLocal(key,null);
+}
+async function saveProfile(key,value){
+  try{
+    await profileStore(key,value);
+    try{localStorage.removeItem(key);}catch{}
+  }catch{
+    localStorage.setItem(key,JSON.stringify(value));
+  }
+}
+function writeLocal(key,value){
+  if(key===STATE_KEY){
+    profileMemory=value;
+    profileWrites=profileWrites.catch(()=>{}).then(()=>saveProfile(key,value)).catch(()=>{});
+    return;
+  }
+  try{localStorage.setItem(key,JSON.stringify(value));}catch{}
+}
 function currentSlot(now){
   const ny=newYorkTime(now),sessions=sessionsFor(now);
   if(ny.minute>=closeMinute(ny.day))return null;
@@ -98,7 +140,7 @@ async function fetchFlow(key,previous,day,onApiResponse){
   const body=await request(url,fetch,'SPY Δ Flow',onApiResponse);
   return mergeDeltaFlow(previous,body,day);
 }
-export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true,isLeftEnabled=()=>true}={}){
+export async function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true,isLeftEnabled=()=>true}={}){
   const section=document.createElement('section');section.className='gex-0dte-compare';
   section.innerHTML='<h3>Phổ bên phải</h3><label>Chọn loại phổ <select class="profile-mode"><option value="gex">0DTE GEX · SPX</option><option value="flow">0DTE Δ Flow · SPY</option></select></label><label>Phạm vi <select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label><button type="button" class="profile-save">Lưu phổ trái và phải</button><button type="button" class="profile-restore">Khôi phục phổ đã lưu</button><small class="profile-retry-status" role="status" aria-live="polite"></small><small class="profile-left-status"></small><small class="profile-status" role="status" aria-live="polite"></small><small class="profile-schedule"></small><small>RTH New York · 21 mốc mỗi phiên thường. Mỗi mốc một lượt cho SPY GEX 5DTE bên trái và một lượt cho chế độ bên phải. Đổi chế độ chỉ hiển thị bản đã lưu. Δ Flow dùng tối đa 40 lượt API mỗi ngày trên thiết bị.</small><small>Δ Flow = Delta × hợp đồng × 100 × dấu mua/bán, theo từng strike. Bỏ giao dịch mid. Màu xanh là net Delta dương, đỏ là âm. Dữ liệu có thể chậm hoặc chưa đủ khi số giao dịch vượt 1.000 giữa hai lần lấy.</small>';
   const style=document.createElement('style');
@@ -117,7 +159,7 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   const leftStatus=section.querySelector('.profile-left-status'),retryStatus=section.querySelector('.profile-retry-status');
   let mode=readLocal(MODE_KEY,'gex');if(!['gex','flow'].includes(mode))mode='gex';
   select.value=mode;
-  let cache=readLocal(STATE_KEY,{}),busy=new Set(),attempted=readLocal(STATE_KEY+':attempted',{});
+  let cache=(await loadProfile(STATE_KEY))??{},busy=new Set(),attempted=readLocal(STATE_KEY+':attempted',{});
   let range=readLocal(RANGE_KEY,5);if(![0,1,2,5].includes(range))range=5;
   const rangeSelect=section.querySelector('.profile-range');rangeSelect.value=String(range);
   const publish=()=>eventPair({mode,spy5dte:cache.left?.series,spx0dte:cache.gex?.series,spyDeltaFlow:cache.flow?.series},range);
@@ -180,15 +222,15 @@ export function mountGex0dteCompare(field,{onApiResponse=null,isEnabled=()=>true
   }
   rangeSelect.addEventListener('change',()=>{range=Number(rangeSelect.value);writeLocal(RANGE_KEY,range);publish();});
   let restoredHold=false;
-  section.querySelector('.profile-save').addEventListener('click',()=>{
+  section.querySelector('.profile-save').addEventListener('click',async()=>{
     if(!cache.left?.series&&!cache[mode]?.series){status.textContent='Chưa có phổ để lưu.';return;}
     try{
-      localStorage.setItem(SAVED_KEY,JSON.stringify({version:2,mode,range,entries:{left:cache.left,gex:cache.gex,flow:cache.flow},savedAt:new Date().toISOString()}));
+      await saveProfile(SAVED_KEY,{version:2,mode,range,entries:{left:cache.left,gex:cache.gex,flow:cache.flow},savedAt:new Date().toISOString()});
       status.textContent='Đã lưu phổ trái và các phổ phải hiện có trên thiết bị.';
-    }catch{status.textContent='Không lưu được: bộ nhớ trình duyệt có thể đã đầy.';}
+    }catch{status.textContent='Không lưu được trên thiết bị. Kiểm tra quyền lưu trữ hoặc dung lượng trình duyệt.';}
   });
-  section.querySelector('.profile-restore').addEventListener('click',()=>{
-    const saved=readLocal(SAVED_KEY,null);
+  section.querySelector('.profile-restore').addEventListener('click',async()=>{
+    const saved=await loadProfile(SAVED_KEY);
     if(!saved||!['gex','flow'].includes(saved.mode)){status.textContent='Chưa có bản lưu hợp lệ.';return;}
     const entries=saved.entries??{left:saved.left,[saved.mode]:saved.entry};
     if(!entries.left?.series&&!entries[saved.mode]?.series){status.textContent='Bản lưu thiếu dữ liệu phổ.';return;}
