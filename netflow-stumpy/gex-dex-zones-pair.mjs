@@ -76,9 +76,9 @@ export function drawGexDexZones({context:ctx,mediaSize:{width,height},zones=[],p
     ctx.setLineDash(zone.status==='watch'?[4,3]:[]);ctx.strokeRect(x,top,length,h);ctx.setLineDash([]);
     const arrow=zone.breakDirection>0?'↑':zone.breakDirection<0?'↓':'';
     const zoneName=zone.kind==='support'?'HT':'KC';
-    const title=zone.status==='broken'?zoneName+' ĐÃ PHÁ '+arrow:zone.status==='watch'?zoneName+' · ĐANG KIỂM TRA':zoneName;
-    const source=zone.source==='SPY 5DTE'?'SPY 5DTE':'SPX 0DTE';
-    const label=`${source} ${title} · ${Math.round(strength*100)}%`;
+    const statusMark=zone.status==='broken'?arrow:zone.status==='watch'?'~':'';
+    const source=zone.source==='SPY 5DTE'?'SPY':'SPX';
+    const label=`${source} ${zoneName}${statusMark} ${Math.round(strength*100)}%`;
     ctx.globalAlpha=.96;ctx.fillStyle=base;ctx.textAlign='right';ctx.fillText(label,width-10,Math.max(7,Math.min(height-7,(top+bottom)/2)));
   }
   ctx.restore();
