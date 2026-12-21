@@ -79,12 +79,21 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
   if(ys.length||(lineProfile&&profile.potential?.points.length)){
     ctx.fillStyle='rgba(5,14,27,.22)';ctx.fillRect(x-half-3,top,half*2+6,bottom-top);
     ctx.strokeStyle='#b9cee080';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();
+    if(!profile.updatedLabel)drawHeader();
+  }
+  function drawHeader(){
     const titleY=Math.max(font+2,top-3);
-    ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12);
+    const dateGap=profile.updatedLabel?font+3:0;
+    ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12+dateGap);
     ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';ctx.fillStyle='#e2e8f0';ctx.fillText(profile.label??'GEX',x,titleY);
+    if(profile.updatedLabel){
+      ctx.fillStyle='#a9c4d9';ctx.font=`500 ${font-1}px sans-serif`;
+      ctx.fillText(profile.updatedLabel,x,titleY+font+2,half*2);
+      ctx.font=`600 ${font}px sans-serif`;
+    }
     if(profile.view==='call-put'||splitDelta){
-      ctx.fillStyle=splitDelta?'#e2e8f0':'#35e5b1';ctx.fillText('Call',x-half*.5,titleY+font+4);
-      ctx.fillStyle=splitDelta?'#e2e8f0':'#ff6870';ctx.fillText('Put',x+half*.5,titleY+font+4);
+      ctx.fillStyle=splitDelta?'#e2e8f0':'#35e5b1';ctx.fillText('Call',x-half*.5,titleY+font+4+dateGap);
+      ctx.fillStyle=splitDelta?'#e2e8f0':'#ff6870';ctx.fillText('Put',x+half*.5,titleY+font+4+dateGap);
     }
     if(lineProfile&&profile.potential){ctx.fillStyle='#e2e8f0';ctx.fillText('U · thế năng',x,titleY+font*2+8);}
   }
@@ -99,8 +108,9 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
     // Bright outer ends make direction and magnitude readable on small screens.
     ctx.fillStyle=positive?'#91ffcd':'#ff9ba0';ctx.fillRect(call?x-length:x+length-1,b.y-h/2,1,h);
   }
+  if(profile.updatedLabel&&ys.length)drawHeader();
   if(profile.balance&&ys.length){
-    const y=Math.max(font+2,top-3)+font*(splitDelta?2:1)+8;
+    const y=Math.max(font+2,top-3)+font*(splitDelta?2:1)+8+(profile.updatedLabel?font+3:0);
     ctx.fillStyle='rgba(8,18,32,.94)';ctx.fillRect(x-half-3,y-font-2,half*2+6,font+6);
     ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';
     ctx.fillStyle='#35e5b1';ctx.fillText(profile.balance.buy,x-half*.5,y,half);

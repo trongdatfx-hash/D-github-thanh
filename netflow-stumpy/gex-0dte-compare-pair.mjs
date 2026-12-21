@@ -84,7 +84,7 @@ function unpackProfile(record) {
     if (!rows.length) continue;
     try {
       const restored = mapSeries({...series, rows}, series.target);
-      entries[name] = {series:restored, partial:Boolean(entry.partial ?? entry.raw?.partial), progress:entry.progress, minutes:entry.minutes};
+      entries[name] = {series:restored, partial:Boolean(entry.partial ?? entry.raw?.partial), progress:entry.progress, minutes:entry.minutes,fetchedAt:entry.fetchedAt};
     } catch {}
   }
   return Object.keys(entries).length ? {...record, entries} : null;
@@ -112,7 +112,7 @@ function packProfile(entries, range, held, keepProgress, windowMode, flowView) {
     version:4, mode:MODE, range, held, windowMode, flowView, updatedAt:Date.now(),
     entries:Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
       const {symbol, greek, unit, spot, snapshotAt, target, rows} = entry.series;
-      return [name, {partial:entry.partial, progress:keepProgress ? entry.progress : undefined, minutes:entry.minutes,
+      return [name, {partial:entry.partial, progress:keepProgress ? entry.progress : undefined, minutes:entry.minutes,fetchedAt:entry.fetchedAt,
         series:{symbol, greek, unit, spot, snapshotAt, target,
           rows:rows.map(({strike, net, call, put}) => [strike, net, call ?? 0, put ?? 0])}}];
     }))
@@ -273,7 +273,7 @@ async function readApiKey() {
 }
 
 export async function mountGex0dteCompare(field, {
-  enableProfile = () => {}, savedSetup = null, restoreVisibility = true
+  enableProfile = () => {}, savedSetup = null, setupTime = 0, restoreVisibility = true
 } = {}) {
   const section = document.createElement('section');
   section.className = 'gex-0dte-compare';
@@ -337,7 +337,9 @@ export async function mountGex0dteCompare(field, {
   windowSelect.value = windowMode;
   viewSelect.value = flowView;
   if (RANGES.includes(savedSetup?.range)) range = savedSetup.range;
-  if (['session', 'recent'].includes(savedSetup?.windowMode)) windowMode = savedSetup.windowMode;
+  const windowChangedAt = Number(readLocal(STATE_KEY + ':window-changed-at', 0));
+  if (windowChangedAt <= setupTime && ['session', 'recent'].includes(savedSetup?.windowMode)) windowMode = savedSetup.windowMode;
+  windowSelect.value = windowMode;
   if (['net', 'split'].includes(savedSetup?.flowView)) flowView = savedSetup.flowView;
   if (typeof savedSetup?.strikeDetailsOpen === 'boolean') strikeDetails.open = savedSetup.strikeDetailsOpen;
   rangeSelect.value = String(range);
@@ -352,7 +354,7 @@ export async function mountGex0dteCompare(field, {
   }
   function describe(name) {
     const entry = entries[name];
-    return PROFILES[name].label + ' · ' + (entry ? stamp(entry.series.snapshotAt) : 'chưa có dữ liệu') +
+    return PROFILES[name].label + ' · ' + (entry ? 'GD mới nhất ' + stamp(entry.series.snapshotAt) : 'chưa có dữ liệu') +
       (entry?.partial ? ' · Δ Flow còn trang chưa lấy' : '');
   }
   function syncControls() {
@@ -394,14 +396,15 @@ export async function mountGex0dteCompare(field, {
   }
   function show() {
     const flow = visibleFlow();
-    status.textContent = describe('flow') + (held ? ' · đang giữ bản khôi phục' : '') +
+    const fetchedAt = entries.flow?.fetchedAt;
+    status.textContent = describe('flow') + (fetchedAt ? ' · nạp lúc ' + stamp(fetchedAt) + ' giờ VN' : '') + (held ? ' · đang giữ bản khôi phục' : '') +
       (windowMode === 'recent' && !entries.flow?.minutes ? ' · chưa có dữ liệu theo phút' : '') +
       (windowMode === 'recent' && flow && !flow.rows.length ? ' · không có Delta trong cửa sổ 15 phút' : '') +
       ' · đơn vị cổ phiếu SPY tương đương';
     syncControls();
     showStrikeValues(flow);
     globalThis.dispatchEvent(new CustomEvent('netflow:gex-0dte-pair', {detail:{
-      pair:{mode:MODE, spyDeltaFlow:flow, flowView, flowWindow:windowMode}, rangePct:range
+      pair:{mode:MODE, spyDeltaFlow:flow, fetchedAt, flowView, flowWindow:windowMode}, rangePct:range
     }}));
   }
   function setRange(value) {
@@ -423,12 +426,14 @@ export async function mountGex0dteCompare(field, {
   }
 
   strikeDetails.addEventListener('toggle', () => showStrikeValues());
-  windowSelect.addEventListener('change', () => {
-    windowMode = windowSelect.value;
-    writeLocal(STATE_KEY + ':window', windowMode);
+  function setWindow(value) {
+    windowSelect.value = windowMode = value;
+    writeLocal(STATE_KEY + ':window', value);
+    writeLocal(STATE_KEY + ':window-changed-at', Date.now());
     if (held) void persistLive().catch(() => {});
     show();
-  });
+  }
+  windowSelect.addEventListener('change', () => setWindow(windowSelect.value));
   viewSelect.addEventListener('change', () => {
     flowView = viewSelect.value;
     writeLocal(STATE_KEY + ':flow-view', flowView);
@@ -521,7 +526,7 @@ export async function mountGex0dteCompare(field, {
     if (sourceTime < Date.parse(previous?.series.snapshotAt)) return previous;
     let target = previous?.series.snapshotAt === entry.series.snapshotAt ? previous.series.target : null;
     if (!target) target = await fetchTargetReference(entry.series.snapshotAt);
-    return {...entry, series:mapSeries(entry.series, target)};
+    return {...entry, fetchedAt:Date.now(), series:mapSeries(entry.series, target)};
   }
 
   function chargeScheduledRequest() {
@@ -565,7 +570,6 @@ export async function mountGex0dteCompare(field, {
         entries = {flow:entry};
         if (manual) {
           held = false;
-          enableProfile();
         }
         show();
         const result = entry.partial ? 'chưa tải hết phiên' :
@@ -623,5 +627,5 @@ export async function mountGex0dteCompare(field, {
   setInterval(tick, 5000);
   document.addEventListener('visibilitychange', tick);
   for (const name of ['pageshow', 'focus', 'online']) globalThis.addEventListener(name, tick);
-  return {captureSetup: () => ({range, windowMode, flowView, strikeDetailsOpen:strikeDetails.open})};
+  return {showSession: () => setWindow('session'), captureSetup: () => ({range, windowMode, flowView, strikeDetailsOpen:strikeDetails.open})};
 }
