@@ -60,14 +60,15 @@ import {wlrSoftColors} from './wlr-soft-color.mjs?v=20261204-native4';
 import {wlrH1Styles} from './wlr-h1-style.mjs?v=20261204-native4';
 import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=20261204-native4';
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261204-native4';
-import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261204-native4';
+import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthAgreementCandleSignal,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,candleRegimeClusters,continuousCvdSpectrum,projectNetFlowToPrice,dayBoundaryTimes} from './engine.mjs?v=20261220-btc-chart-perf1';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261204-native4';
-import {load,getJSON,okxRequest} from './data.mjs?v=20261220-btc-renko-anchor1';
+import {load,getJSON,okxRequest} from './data.mjs?v=20261220-btc-chart-perf1';
 import {OkxPriceFeed,mergePriceBars,priceFresh} from './okx-price-live.mjs?v=20261205-hybrid3';
 import {createBodyDisplay,bodySignColor,candleClock} from './btc-candle-display.mjs?v=20261205-btc-color1';
 const btcBodyDisplay=createBodyDisplay();
-let livePriceBars=[],priceInterval='',priceReceivedAt=0,lastPriceColors=new Map();
-const priceFeed=new OkxPriceFeed({onData:(bars,receivedAt,interval)=>{if(interval!==$('interval').value)return;livePriceBars=bars;priceReceivedAt=receivedAt;paintLivePrice();},onError:error=>{$('chart').dataset.priceError=error.message;setLive();}});
+let livePriceBars=[],priceInterval='',priceReceivedAt=0,lastPriceColors=new Map(),livePriceFrame=0;
+const priceFeed=new OkxPriceFeed({onData:(bars,receivedAt,interval)=>{if(interval!==$('interval').value)return;livePriceBars=bars;priceReceivedAt=receivedAt;
+ if(!livePriceFrame)livePriceFrame=requestAnimationFrame(()=>{livePriceFrame=0;if(priceInterval===$('interval').value)paintLivePrice();});},onError:error=>{$('chart').dataset.priceError=error.message;setLive();}});
 import {oiWidthByBar} from './oi-width.mjs?v=20261204-native4';
 import {loadForexCalendar,selectCalendarEvents,calendarEventState,actualVsForecast,CALENDAR_TIME_ZONE} from './forex-calendar-native.mjs?v=20261204-native4';
 const $=id=>document.getElementById(id),fmt=x=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:2}):'—',fmtK=x=>Number.isFinite(x)?`${(x/1000).toLocaleString('en-US',{maximumFractionDigits:2})}K`:'—';
@@ -419,8 +420,8 @@ function requestStudies(){
 function requestStats(){
   if(document.hidden||!cache)return;
   const context=[$('symbol').value,$('signal').value,$('interval').value].join('|');
-  if(statsData===cache&&statsContext===context)return;
-  statsData=cache;statsContext=context;
+  if(statsData===rows&&statsContext===context)return;
+  statsData=rows;statsContext=context;
   if(!statsWorker){
     statsWorker=new LatestWorker(new Worker(new URL('./stats-worker.mjs?v=20261204-perf1',import.meta.url),{type:'module'}));
     statsWorker.onmessage=({data})=>{if(data.id!==statsRequest||data.error)return;statsMap=data.stats;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);};
@@ -625,6 +626,23 @@ function wlrBandColor(field,slope,muted){
   if(field==='upper'&&slope<0)return muted?'rgba(255,65,99,.55)':'#ff4163';
   return 'rgba(145,165,189,.35)';
 }
+function renkoGroups(step,now,settings,visibleFrom){
+  const source=chartSource?.BTCUSDT;
+  if(!source?.length||!Number.isFinite(visibleFrom))return [];
+  // Renko uses prior WLR closes and fits only closed candles.
+  const key=[step,Math.floor(now/step),cache.days,visibleFrom,settings?.brickMode,settings?.brickAtr].join('|');
+  const previous=renkoInput;
+  if(previous?.key===key&&previous.source.length===source.length&&source.every((bar,index)=>{
+    const old=previous.source[index];
+    return old.t===bar.t&&(bar.t+step>now||old===bar||
+      (old.o===bar.o&&old.h===bar.h&&old.l===bar.l&&old.c===bar.c));
+  }))return previous.groups;
+  const candles=source.filter(row=>row.t>=renkoHistoryStart(now,cache.days,step));
+  const bands=weightedPriceBands(candles,step),atrByTime=priorBandAtr(candles,step);
+  const groups=angleBandSegments(bands,{step,now,candles,atrByTime,...settings,visibleFrom});
+  renkoInput={source,key,groups};
+  return groups;
+}
 function updateAbaBandColors(){
  if(!series.priceUpper||!series.priceLower)return;
  const on=Boolean($('aba-band-colors')?.checked),supported=$('symbol').value==='BTCUSDT'&&$('interval').value==='15m',enabled=on&&supported&&$('causal-trend-channel').checked,bands=[...priceBandMap.values()];
@@ -633,19 +651,12 @@ function updateAbaBandColors(){
  $('aba-band-history').disabled=!abaBandPhaseMap.size;
  const mode=$('wlr-band-shape')?.value??'original',step=STEPS[$('interval').value];
  const visible=$('price-bands').checked,angleMode=mode===WLR_ANGLE_MODE,showReference=$('wlr-angle-reference')?.checked??true;
- const candles=angleMode&&visible?displayPriceRows():rows[$('symbol').value]??[];
+ const candles=rows[$('symbol').value]??[];
  const now=cache?.serverTime??Date.now()+serverOffsetMs;
  const atrByTime=mode==='original'||angleMode?undefined:priorBandAtr(candles,step);
  const shaped=shapeWlrBands(bands,{mode:angleMode?'original':mode,step,now,atrByTime});
- let angle=[];
- if(angleMode&&visible&&cache&&chartSource?.interval===$('interval').value){
-   if(renkoInput?.source!==chartSource){
-     const from=renkoHistoryStart(now,cache.days,step);
-     const history=chartSource.BTCUSDT.filter(bar=>bar.t>=from);
-     renkoInput={source:chartSource,history,bands:weightedPriceBands(history,step),atr:priorBandAtr(history,step)};
-   }
-   angle=angleBandSegments(renkoInput.bands,{step,now,candles:renkoInput.history,atrByTime:renkoInput.atr,visibleFrom:cache.displayStart,...wlrBandShapeControl.brickSettings()});
- }
+ const angle=angleMode&&visible&&cache&&chartSource?.interval===$('interval').value
+   ?renkoGroups(step,now,wlrBandShapeControl.brickSettings(),cache.displayStart):[];
  wlrBandShapeControl.updateBrickReadout(angle.at(-1)?.brickAtr);
  const bandColor=(field,row)=>wlrBandColor(field,row.slope,enabled&&!result.phases.has(row.t));
  wlrAngleLayer.update(angle,(field,row)=>{
@@ -939,7 +950,8 @@ function render(fit=false){
   candleColorMap=new Map(p.map(x=>[x.t,strengthAgreementCandleSignal(maps.COMPOSITE?.get(x.t),volumeStrengthMap.get(x.t))]));
   candleClusterMap=new Map(candleRegimeClusters(p,volumeStrengthRows,STEPS[$('interval').value]).map(x=>[x.t,x]));
   setOptions(price,{priceFormat:$('symbol').value==='BTCUSDT'?{type:'price',precision:1,minMove:.1}:{type:'price',precision:2,minMove:.01}});
-  const priceBands=weightedPriceBands(p,STEPS[$('interval').value]),h1Wlr=usesH1WlrStyle();
+  const bandStep=STEPS[$('interval').value];
+  const priceBands=renderMemo('price-wlr',[rows,$('symbol').value,bandStep],()=>weightedPriceBands(p,bandStep)),h1Wlr=h1StyleEnabled;
   const trendThickness=h1Wlr?new Map():new Map(wlrSlopeThickness(p,maps.COMPOSITE??new Map(),wlrVolumeStrengthMap,{step:STEPS[$('interval').value],closedBefore}).map(x=>[x.t,x]));
   priceBandMap=new Map(priceBands.map(x=>[x.t,x]));
   const h1ScoreRecords=h1Wlr?(h1ScoreLayer?.getLineScores()??[]):[];
@@ -949,8 +961,8 @@ function render(fit=false){
   updateBodyColorDiagnostics(bodyDisplay);
   const bodyVolumeByTime=new Map(bodyVolumeRows.map(row=>[row.t,row]));
   const gexSignalNow=Date.now()+serverOffsetMs;
-  const gexClosedBody=$('symbol').value==='BTCUSDT'&&$('interval').value==='15m'?bodyVolumeRows.filter(r=>r.t+bodyVolumeStep<=gexSignalNow).at(-1):null;
-  gexFlowState=gexClosedBody?{spyV:gexClosedBody.adjusted,takerNf:(rows.BTCUSDT??[]).find(r=>r.t===gexClosedBody.t)?.net,signalAt:gexClosedBody.t+bodyVolumeStep}:{};
+  const gexClosedBody=$('symbol').value==='BTCUSDT'&&$('interval').value==='15m'?bodyVolumeRows.findLast(r=>r.t+bodyVolumeStep<=gexSignalNow):null;
+  gexFlowState=gexClosedBody?{spyV:gexClosedBody.adjusted,takerNf:maps.BTCUSDT?.get(gexClosedBody.t)?.net,signalAt:gexClosedBody.t+bodyVolumeStep}:{};
   const daoV2On=Boolean($('dao-v2-toggle')?.checked)&&$('symbol').value==='BTCUSDT'&&$('interval').value==='15m';
   const daoV2Source=$('symbol').value==='BTCUSDT'&&$('interval').value==='15m';
   const daoV2State=daoV2Source&&(daoV2On||daoV2Stats?.needsContext())?daoV2Cache.get(cache?.BTCUSDT??[],new Map(),{now:cache?.serverTime??Date.now(),adaptive:false}):{points:[],last:null};
@@ -968,8 +980,8 @@ function render(fit=false){
   h1OiMarkers=h1Wlr&&oiStamp==='15m'&&$('h1-oi-markers-toggle')?.checked?scoreH1OiMarkers({boxes:h1ScoreRecords,bars:p,oi:oiWidths,now:closedBefore,coverage:h1OiMarkerCoverage}):[];
   wlrH1StyleMap=new Map((h1Wlr?wlrH1Styles(priceBands,h1ScoreRecords,{now:cache?.serverTime??Date.now(),alignment:'box',boxStates:h1CandleMap,scoreColor:true}):[]).map(x=>[x.t,x]));
   wlrThicknessMap=trendThickness;const currentThickness=trendThickness.get(p.at(-1)?.t);$('chart').dataset.wlrThicknessModel='slope-r2-flow-noise';$('chart').dataset.wlrThicknessMax=String(WLR_SLOPE_DEFAULTS.maxWidth);$('chart').dataset.wlrThicknessTrendWeight=String(WLR_SLOPE_DEFAULTS.trendWeight);$('chart').dataset.wlrThicknessWindow=String(WLR_SLOPE_DEFAULTS.window);$('chart').dataset.wlrThicknessPairs=String(currentThickness?.pairs??0);
-  writeSeries('priceMid',series.priceMid,priceLineData(priceBands,maps.COMPOSITE??new Map(),wlrVolumeStrengthMap,trendThickness),seriesContext);updateAbaBandColors();
-  compositeClusterRows=clusterTakerNf(p,new Map((rows.BTCUSDT??[]).map(row=>[row.t,row])),bodyVolumeByTime,STEPS[$('interval').value],cache?.serverTime??0);
+  writeSeries('priceMid',series.priceMid,priceLineData(priceBands,maps.COMPOSITE??new Map(),wlrVolumeStrengthMap,trendThickness),seriesContext);
+  compositeClusterRows=clusterTakerNf(p,maps.BTCUSDT??new Map(),bodyVolumeByTime,STEPS[$('interval').value],cache?.serverTime??0);
   writeSeries('COMPOSITE',series.COMPOSITE,compositeClusterRows,seriesContext+'|spy-body-clusters');
   const step=STEPS[$('interval').value];
   writeSeries('alignment',series.alignment,volumeDeltaBandData(spyVolumeDeltaRows,bodyVolumeByTime),seriesContext);
@@ -1189,16 +1201,26 @@ function showStartupPreview(data){
  $('live-indicator').textContent='◌ ĐANG TẢI LỊCH SỬ';
  requestAnimationFrame(()=>{$('chart').dataset.firstPricePaintMs??=String(Math.round(performance.now()));});
 }
+function sameCandles(current,previous){
+ return current.length===previous.length&&current.every((bar,i)=>{
+   const old=previous[i];
+   return bar===old||(bar.t===old.t&&bar.end===old.end&&bar.o===old.o&&bar.h===old.h&&bar.l===old.l&&
+     bar.c===old.c&&bar.v===old.v&&bar.q===old.q&&bar.buy===old.buy&&bar.day===old.day&&bar.session===old.session);
+ });
+}
 function acceptChartData(source,fit,live){
  chartSource=source;
  const data=withNativeFlow({...source,BTCUSDT:source.BTCUSDT.filter(bar=>bar.t>=source.displayStart)});
  const step=STEPS[data.interval];
  if(oiStamp!==data.interval)void refreshOiWidths(data.interval);
- rows={BTCUSDT:analyze(data.BTCUSDT,step),COMPOSITE:analyze(composite(data.BTCUSDT,data.BTCUSDT,step),step)};
- volumeStrengthRows=analyze(data.BTCUSDT,step,{strength:calculateVolumeStrength(data.BTCUSDT,step)});
- spyVolumeDeltaRows=directionalVolumeDelta(rows.BTCUSDT,step);
+ const unchanged=chartLiveResponse&&live&&cache?.interval===data.interval&&cache.days===data.days&&sameCandles(data.BTCUSDT,cache.BTCUSDT);
+ if(!unchanged){
+  rows={BTCUSDT:analyze(data.BTCUSDT,step),COMPOSITE:analyze(composite(data.BTCUSDT,data.BTCUSDT,step),step)};
+  volumeStrengthRows=analyze(data.BTCUSDT,step,{strength:calculateVolumeStrength(data.BTCUSDT,step)});
+  spyVolumeDeltaRows=directionalVolumeDelta(rows.BTCUSDT,step);
   volumeStrengthMap=new Map(volumeStrengthRows.map(r=>[r.t,r]));
- maps=Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,new Map(v.map(x=>[x.t,x]))]));
+  maps=Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,new Map(v.map(x=>[x.t,x]))]));
+ }
  cache=data;
  if(oiWidthClock!==Math.floor(data.serverTime/step)){oiWidths=oiWidthByBar(oiAppliedSamples,step,data.serverTime);oiWidthClock=Math.floor(data.serverTime/step);}
  chartLiveResponse=Boolean(live&&!data.historical&&!data.partial);serverOffsetMs=data.serverTime-Date.now();lastSuccess=chartLiveResponse?new Date():null;restoreH1Colors(data);render(fit);setLive();
