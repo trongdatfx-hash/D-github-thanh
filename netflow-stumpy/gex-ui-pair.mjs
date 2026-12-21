@@ -1,8 +1,9 @@
 import {drawGex} from './gex-profile.mjs?v=20261220-spy-flow-clock1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
-import {mountGex0dteCompare} from './gex-0dte-compare-pair.mjs?v=20261220-spy-flow-clock1';
+import {mountGex0dteCompare} from './gex-0dte-compare-pair.mjs?v=20261220-spy-flow-two-views1';
 
 const VISIBLE_KEY='netflow:gex:visible:v1';
+const SESSION_VISIBLE_KEY='netflow:spy-flow:session-right-visible:v1';
 const timestamp=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit',day:'2-digit',month:'2-digit',hourCycle:'h23'});
 const number=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:1});
 
@@ -42,7 +43,7 @@ function flowOverlay(pair,range){
 
 export function mountGex({price,context,chartSetup=null}){
   const label=document.createElement('label');
-  label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">SPY Δ Flow';
+  label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">Phổ Δ theo cửa sổ';
   const anchorLabel=document.getElementById('alignment')?.closest('label');
   if(anchorLabel)anchorLabel.after(label);else document.querySelector('.toggles').append(label);
   const toggle=label.querySelector('input'),settings=document.createElement('details');
@@ -56,7 +57,6 @@ export function mountGex({price,context,chartSetup=null}){
   sessionButton.id='spy-delta-session-toggle';
   sessionButton.type='button';
   sessionButton.title='Bật hoặc tắt phổ SPY Δ Flow 0DTE cả phiên ở bên phải';
-  sessionButton.disabled=true;
   actions.append(sessionButton,settings);
   const savedGex=chartSetup?.gex?.version>=11?chartSetup.gex:null;
   toggle.checked=savedGex?.enabled??chartSetup?.controls?.['gex-spectrum-toggle']??true;
@@ -66,27 +66,40 @@ export function mountGex({price,context,chartSetup=null}){
     if(typeof preference?.enabled==='boolean'&&(!savedGex||preference.changedAt>(chartSetup?.savedAt??0)))toggle.checked=preference.enabled;
     else if(!savedGex&&typeof preference==='boolean')toggle.checked=preference;
   }catch{}
+  let sessionEnabled=savedGex?.sessionRightEnabled??toggle.checked;
+  try{
+    const preference=JSON.parse(localStorage.getItem(SESSION_VISIBLE_KEY));
+    if(typeof preference?.enabled==='boolean'&&(!savedGex||preference.changedAt>(chartSetup?.savedAt??0)))sessionEnabled=preference.enabled;
+  }catch{}
   if(typeof savedGex?.panelOpen==='boolean')settings.open=savedGex.panelOpen;
-  let overlay=null,flowWindow=savedGex?.profile?.windowMode??'session';
+  let overlay=null,sessionOverlay=null,flowWindow='session';
   const primitive=new SpectrumPrimitive(scope=>{
     const state=context();
-    if(!toggle.checked||!overlay||state.symbol!=='SPYUSDT'||!Number.isFinite(state.anchor))return;
-    const width=scope.mediaSize.width,mobile=width<600,half=Math.min(width*.22,mobile?58:92);
-    const x=width-half-8;
-    drawGex({...scope,...overlay,layout:{x,half,mobile,rowPixels:mobile?3:2,font:mobile?10:12},anchor:x,
+    if(state.symbol!=='SPYUSDT'||!Number.isFinite(state.anchor))return;
+    const right=sessionEnabled?sessionOverlay:null;
+    // One copy is enough when both controls select the same full-session data.
+    const left=toggle.checked&&(!right||flowWindow==='recent')?overlay:null;
+    if(!right&&!left)return;
+    const width=scope.mediaSize.width,mobile=width<600;
+    const half=Math.min((width-28)/4,mobile?56:92);
+    if(half<12)return;
+    const rightX=width-half-8;
+    const leftX=rightX-2*half-12;
+    const draw=(model,x)=>drawGex({...scope,...model,layout:{x,half,mobile,rowPixels:mobile?3:2,font:mobile?10:12},anchor:x,
       priceToY:value=>price.priceToCoordinate(value)});
+    if(left)draw(left,leftX);
+    if(right)draw(right,rightX);
   });
   price.attachPrimitive(primitive);
 
-  function sessionVisible(){return toggle.checked&&flowWindow==='session';}
   function update(){
-    const visible=sessionVisible();
+    const visible=sessionEnabled;
     const buttonText='Δ cả phiên · '+(visible?'BẬT':'TẮT');
     if(sessionButton.textContent!==buttonText){
       sessionButton.textContent=buttonText;
       sessionButton.setAttribute('aria-pressed',String(visible));
     }
-    settings.querySelector('summary').textContent='SPY Δ Flow · '+(toggle.checked?'BẬT':'TẮT');
+    settings.querySelector('summary').textContent='SPY Δ Flow · '+(toggle.checked||sessionEnabled?'BẬT':'TẮT');
     primitive.redraw();
   }
   function setVisible(value){
@@ -95,30 +108,27 @@ export function mountGex({price,context,chartSetup=null}){
     update();
   }
   toggle.addEventListener('change',()=>setVisible(toggle.checked));
+  sessionButton.addEventListener('click',()=>{
+    sessionEnabled=!sessionEnabled;
+    try{localStorage.setItem(SESSION_VISIBLE_KEY,JSON.stringify({enabled:sessionEnabled,changedAt:Date.now()}));}catch{}
+    update();
+  });
   globalThis.addEventListener('netflow:gex-0dte-pair',event=>{
     const detail=event.detail;
     if(!detail?.pair)return;
-    const range=Number(detail.rangePct);
+    const value=Number(detail.rangePct);
+    const range=[0,1,2,5].includes(value)?value:5;
     flowWindow=detail.pair.flowWindow;
-    overlay=flowOverlay(detail.pair,[0,1,2,5].includes(range)?range:5);
+    overlay=flowOverlay(detail.pair,range);
+    sessionOverlay=flowWindow==='session'?overlay:flowOverlay({...detail.pair,spyDeltaFlow:detail.pair.sessionDeltaFlow,flowWindow:'session'},range);
     update();
   });
   const panel=mountGex0dteCompare(settings.querySelector('.gex-panel'),{
     savedSetup:savedGex?.profile,setupTime:chartSetup?.savedAt??0,restoreVisibility:!savedGex,enableProfile:()=>setVisible(true)
   });
-  panel.then(controller=>{
-    sessionButton.disabled=false;
-    sessionButton.addEventListener('click',()=>{
-      if(sessionVisible())setVisible(false);
-      else{
-        if(flowWindow!=='session')controller.showSession();
-        setVisible(true);
-      }
-    });
-  }).catch(()=>{});
   update();
   return {update,async saveSetup(){
-    return {version:11,source:'TRADYTICS',symbol:'SPY',group:'spy0dte-flow',enabled:toggle.checked,
+    return {version:11,source:'TRADYTICS',symbol:'SPY',group:'spy0dte-flow',enabled:toggle.checked,sessionRightEnabled:sessionEnabled,
       panelOpen:settings.open,profile:(await panel).captureSetup()};
   }};
 }

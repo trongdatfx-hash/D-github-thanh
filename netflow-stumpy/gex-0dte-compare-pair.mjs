@@ -404,7 +404,7 @@ export async function mountGex0dteCompare(field, {
     syncControls();
     showStrikeValues(flow);
     globalThis.dispatchEvent(new CustomEvent('netflow:gex-0dte-pair', {detail:{
-      pair:{mode:MODE, spyDeltaFlow:flow, fetchedAt, flowView, flowWindow:windowMode}, rangePct:range
+      pair:{mode:MODE, spyDeltaFlow:flow, sessionDeltaFlow:entries.flow?.series, fetchedAt, flowView, flowWindow:windowMode}, rangePct:range
     }}));
   }
   function setRange(value) {
@@ -627,5 +627,5 @@ export async function mountGex0dteCompare(field, {
   setInterval(tick, 5000);
   document.addEventListener('visibilitychange', tick);
   for (const name of ['pageshow', 'focus', 'online']) globalThis.addEventListener(name, tick);
-  return {showSession: () => setWindow('session'), captureSetup: () => ({range, windowMode, flowView, strikeDetailsOpen:strikeDetails.open})};
+  return {captureSetup: () => ({range, windowMode, flowView, strikeDetailsOpen:strikeDetails.open})};
 }
