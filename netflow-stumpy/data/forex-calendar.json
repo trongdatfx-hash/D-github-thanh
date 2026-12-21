@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-21T07:22:54.230Z",
+  "updatedAt": "2026-12-21T16:59:59.525Z",
   "events": [
     {
       "title": "Private Sector Credit m/m",
@@ -82,6 +82,16 @@
       "actual": "",
       "forecast": "",
       "previous": ""
+    },
+    {
+      "title": "BOJ Core CPI y/y",
+      "country": "JPY",
+      "date": "2026-12-22T05:00:00.000Z",
+      "timestamp": 1797915600000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": "2.3%"
     },
     {
       "title": "Current Account",
