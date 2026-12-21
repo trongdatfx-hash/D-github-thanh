@@ -9,17 +9,18 @@ const USAGE_KEY = 'netflow:tradytics:usage:utc:v1';
 const COOLDOWN_KEY = STATE_KEY + ':retry-at';
 const AUTO_KEY = STATE_KEY + ':paired-auto-slot';
 const BUDGET_KEY = STATE_KEY + ':daily-budget';
-const AUTO_LIMIT = 54;
+const DAILY_LIMIT = 50;
 const FIRST_FLOW_MINUTE = 571;
-const SLOW_FLOW_MINUTE = 631;
+const MID_FLOW_MINUTE = 631;
+const STOP_AUTO_MINUTE = 675;
 const MODE = 'flow';
 const RANGES = [0, 1, 2, 5];
 const PROFILES = {flow:{symbol:'SPY', greek:'delta_flow', label:'SPY Δ Flow 0DTE'}};
 
 export function flowAutoSlot(now) {
   const {day,minute} = newYorkTime(now);
-  if (minute < FIRST_FLOW_MINUTE || minute >= closeMinute(day) || !isUsMarketTradingDay(day)) return '';
-  const start = minute < SLOW_FLOW_MINUTE ? FIRST_FLOW_MINUTE : SLOW_FLOW_MINUTE;
+  if (minute < FIRST_FLOW_MINUTE || minute >= Math.min(STOP_AUTO_MINUTE, closeMinute(day)) || !isUsMarketTradingDay(day)) return '';
+  const start = minute < MID_FLOW_MINUTE ? FIRST_FLOW_MINUTE : MID_FLOW_MINUTE;
   const interval = start === FIRST_FLOW_MINUTE ? 5 : 8;
   return day + '/flow-' + (start + Math.floor((minute - start) / interval) * interval);
 }
@@ -147,6 +148,7 @@ function rateLimitMessage() {
 }
 async function request(path, params, key, label, onResponse, charge) {
   if (Date.now() < cooldown()) throw Error(rateLimitMessage());
+  if (readUsage().attempts >= DAILY_LIMIT) throw Error('Thiết bị đã dùng đủ ' + DAILY_LIMIT + ' lượt API hôm nay.');
   charge?.();
   const url = new URL('/api/public/v1/' + path, 'https://tradytics.com');
   url.search = new URLSearchParams({...params, apiKey:key});
@@ -510,7 +512,8 @@ export async function mountGex0dteCompare(field, {
 
   async function fetchProfile(key, manual, onResponse, charge) {
     const previous = entries.flow;
-    const entry = await fetchFlow(key, previous, manual ? 3 : 1, onResponse, charge);
+    const pages = manual ? Math.max(1, Math.min(3, DAILY_LIMIT - readUsage().attempts)) : 1;
+    const entry = await fetchFlow(key, previous, pages, onResponse, charge);
     if (entry === previous) return previous;
     const sourceTime = Date.parse(entry.series.snapshotAt);
     if (sourceTime < Date.parse(previous?.series.snapshotAt)) return previous;
@@ -521,7 +524,7 @@ export async function mountGex0dteCompare(field, {
 
   function chargeScheduledRequest() {
     const budget = dailyBudget(Date.now());
-    if (budget.count >= AUTO_LIMIT) throw Error('Thiết bị đã dùng đủ ' + AUTO_LIMIT + ' lượt tự động trong phiên.');
+    if (budget.count >= DAILY_LIMIT || accountExhausted()) throw Error('Đã hết lượt gọi tự động hôm nay.');
     localBudget = {...budget, count:budget.count + 1};
     writeLocal(BUDGET_KEY, localBudget);
   }
@@ -546,8 +549,8 @@ export async function mountGex0dteCompare(field, {
           return true;
         }
         if (!manual) {
-          if (held || document.hidden || slot === lastAutoSlot || readLocal(AUTO_KEY, '') === slot ||
-              dailyBudget(Date.now()).count >= AUTO_LIMIT || accountExhausted() || Date.now() < cooldown()) return true;
+          if (held || document.hidden || flowAutoSlot(Date.now()) !== slot || slot === lastAutoSlot || readLocal(AUTO_KEY, '') === slot ||
+              dailyBudget(Date.now()).count >= DAILY_LIMIT || readUsage().attempts >= DAILY_LIMIT || accountExhausted() || Date.now() < cooldown()) return true;
           lastAutoSlot = slot;
           writeLocal(AUTO_KEY, slot);
         }
@@ -597,14 +600,15 @@ export async function mountGex0dteCompare(field, {
     showUsage();
     const now = Date.now();
     const budget = dailyBudget(now);
-    const note = 'New York · 09:31–10:30 mỗi 5 phút · từ 10:31 mỗi 8 phút đến đóng cửa · ' + budget.count + '/' +
-      AUTO_LIMIT + ' lượt API tự động trên thiết bị. Cần mở tab và có khóa đã lưu.' +
+    const used = readUsage().attempts;
+    const note = 'New York · 09:31–10:30 mỗi 5 phút · 10:31–11:14 mỗi 8 phút · từ 11:15 gọi tay · ' + used + '/' +
+      DAILY_LIMIT + ' lượt trên thiết bị, gồm gọi tay. Tự động khi mở tab và có khóa đã lưu.' +
       (held ? ' Đang giữ phổ đã khôi phục. Bấm Gọi dữ liệu ngay để tiếp tục lịch.' : accountExhausted() ? ' Tài khoản đã hết lượt theo phản hồi gần nhất.' : '');
     if (schedule.textContent !== note) schedule.textContent = note;
     if (document.hidden || held || apiBusy || storageBusy) return;
     const slot = flowAutoSlot(now);
     if (savedKey && slot && Date.now() >= cooldown() && slot !== lastAutoSlot &&
-        readLocal(AUTO_KEY, '') !== slot && budget.count < AUTO_LIMIT && !accountExhausted()) {
+        readLocal(AUTO_KEY, '') !== slot && budget.count < DAILY_LIMIT && used < DAILY_LIMIT && !accountExhausted()) {
       void runApi(slot);
     }
   }
