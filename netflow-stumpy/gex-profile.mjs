@@ -99,6 +99,13 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
     // Bright outer ends make direction and magnitude readable on small screens.
     ctx.fillStyle=positive?'#91ffcd':'#ff9ba0';ctx.fillRect(call?x-length:x+length-1,b.y-h/2,1,h);
   }
+  if(profile.balance&&ys.length){
+    const y=Math.max(font+2,top-3)+font*(splitDelta?2:1)+8;
+    ctx.fillStyle='rgba(8,18,32,.94)';ctx.fillRect(x-half-3,y-font-2,half*2+6,font+6);
+    ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';
+    ctx.fillStyle='#35e5b1';ctx.fillText(profile.balance.buy,x-half*.5,y,half);
+    ctx.fillStyle='#ff9ba0';ctx.fillText(profile.balance.sell,x+half*.5,y,half);
+  }
   if(lineProfile&&profile.potential){
     let active=null;ctx.lineWidth=2;ctx.setLineDash([]);
     for(const segment of gexPotentialSegments(profile.potential.points)){
