@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-22T11:28:15.228Z",
+  "updatedAt": "2026-12-22T18:09:28.568Z",
   "events": [
     {
       "title": "Private Sector Credit m/m",
@@ -204,6 +204,16 @@
       "previous": ""
     },
     {
+      "title": "German Import Prices m/m",
+      "country": "EUR",
+      "date": "2026-12-23T07:00:00.000Z",
+      "timestamp": 1798009200000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "-0.4%",
+      "previous": "1.8%"
+    },
+    {
       "title": "Foreign Direct Investment ytd/y",
       "country": "CNY",
       "date": "2026-12-23T07:02:00.000Z",
@@ -260,7 +270,7 @@
       "timestamp": 1798032600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.5%",
+      "forecast": "-0.7%",
       "previous": "0.2%"
     },
     {
@@ -320,7 +330,7 @@
       "timestamp": 1798039800000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "-0.9M",
       "previous": "-2.1M"
     },
     {
@@ -330,7 +340,7 @@
       "timestamp": 1798045200000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "-100B",
       "previous": "-55B"
     },
     {
