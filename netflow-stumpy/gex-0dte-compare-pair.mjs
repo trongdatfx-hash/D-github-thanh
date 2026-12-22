@@ -40,7 +40,7 @@ function writeLocal(key, value) {
 }
 
 let profileDb;
-function openProfileDb() {
+export function openProfileDb() {
   if (!profileDb) profileDb = new Promise((resolve, reject) => {
     const req = indexedDB.open('netflow-profiles', 1);
     let expired = false;
@@ -60,7 +60,7 @@ function openProfileDb() {
   return profileDb;
 }
 
-async function profileStore(key, value) {
+export async function profileStore(key, value) {
   const db = await openProfileDb();
   const writing = value !== undefined;
   return new Promise((resolve, reject) => {
@@ -124,7 +124,7 @@ function packProfile(entries, range, held, keepProgress, windowMode, flowView) {
 }
 
 let usageMemory, retryAt = 0;
-function readUsage() {
+export function readUsage() {
   const day = new Date().toISOString().slice(0, 10);
   const saved = readLocal(USAGE_KEY, null);
   if (saved?.day === day && (saved.attempts ?? 0) >= (usageMemory?.day === day ? usageMemory.attempts : 0)) return saved;
@@ -142,7 +142,7 @@ function recordUsage(response) {
   usageMemory = u;
   writeLocal(USAGE_KEY, u);
 }
-function cooldown() {
+export function cooldown() {
   return Math.max(retryAt, Number(readLocal(COOLDOWN_KEY, 0)) || 0);
 }
 function stamp(value) {
@@ -152,7 +152,7 @@ function stamp(value) {
 function rateLimitMessage() {
   return 'Tradytics HTTP 429 · thử lại sau ' + stamp(cooldown()) + ' giờ Việt Nam.';
 }
-async function request(path, params, key, label, onResponse, charge) {
+export async function request(path, params, key, label, onResponse, charge) {
   if (Date.now() < cooldown()) throw Error(rateLimitMessage());
   if (readUsage().attempts >= DAILY_LIMIT) throw Error('Thiết bị đã dùng đủ ' + DAILY_LIMIT + ' lượt API hôm nay.');
   charge?.();
@@ -332,14 +332,14 @@ export async function fetchFlow(key, previous, pageLimit, onResponse, charge, {n
 
 const CREDENTIAL_KEY = STATE_KEY + ':encrypted-key';
 
-async function rememberApiKey(value) {
+export async function rememberApiKey(value) {
   const key = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(value));
   await profileStore(CREDENTIAL_KEY, {key, iv, ciphertext});
 }
 
-async function readApiKey() {
+export async function readApiKey() {
   const record = await profileStore(CREDENTIAL_KEY);
   if (!record?.key) return '';
   const bytes = await crypto.subtle.decrypt({name:'AES-GCM', iv:record.iv}, record.key, record.ciphertext);
