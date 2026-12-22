@@ -11,7 +11,6 @@ const AUTO_KEY = STATE_KEY + ':paired-auto-slot';
 const BUDGET_KEY = STATE_KEY + ':daily-budget';
 const FEED_RETRY_KEY = STATE_KEY + ':feed-retry';
 const SCHEDULE_ISSUE_KEY = STATE_KEY + ':schedule-issue';
-const FEED_RETRY_MS = 5 * 60000;
 const DAILY_LIMIT = 50;
 const AUTO_LIMIT = 40;
 const FIRST_FLOW_MINUTE = 571;
@@ -176,7 +175,9 @@ async function request(path, params, key, label, onResponse, charge) {
     writeLocal(COOLDOWN_KEY, retryAt);
     throw Error(rateLimitMessage());
   }
-  if (!response.ok) throw Error('Tradytics ' + label + ' HTTP ' + response.status + '.');
+  if (!response.ok) {
+    throw Object.assign(Error('Tradytics ' + label + ' HTTP ' + response.status + '.'), {status:response.status});
+  }
   try { return await response.json(); }
   catch { throw Error('Tradytics chưa trả về JSON hợp lệ.'); }
 }
@@ -208,10 +209,8 @@ export function flowSessionQuery(now) {
   const ny = newYorkTime(now);
   const live = day === ny.day && ny.minute < closeMinute(day);
   if (!live) return {day, live, params:{date:day, expiry:day}};
-  // The 14:30 UTC probe is either 09:30 EST or 10:30 EDT on this same NY date.
-  const probe = Date.parse(day + 'T14:30:00Z');
-  const open = probe + (570 - newYorkTime(probe).minute) * 60000;
-  return {day, live, params:{from:new Date(open).toISOString(), expiry:day}};
+  // Historical date filters can require different plan access.
+  return {day, live, params:{expiry:day}};
 }
 
 function flowWait(message) {
@@ -626,7 +625,12 @@ export async function mountGex0dteCompare(field, {
     } catch (error) {
       const now = Date.now();
       const day = latestFlowDay(now);
-      if (error?.code === 'SPY_FLOW_WAIT') writeLocal(FEED_RETRY_KEY, {day, until:now + FEED_RETRY_MS});
+      const retry = readLocal(FEED_RETRY_KEY, null);
+      if (error?.code === 'SPY_FLOW_WAIT' || [401, 403].includes(error?.status)) {
+        const consecutive = retry?.day === day ? (Number(retry.consecutive) || 0) + 1 : 1;
+        const minutes = [401, 403].includes(error?.status) ? 30 : Math.min(30, 5 * 2 ** Math.min(3, consecutive - 1));
+        writeLocal(FEED_RETRY_KEY, {day, consecutive, until:now + minutes * 60000});
+      }
       if (!manual) writeLocal(SCHEDULE_ISSUE_KEY, {day});
       callStatus.textContent = (error?.message ?? 'Không gọi được API.') + ' Giữ phổ hiện có.';
     } finally {
@@ -662,7 +666,7 @@ export async function mountGex0dteCompare(field, {
     const note = 'New York · 09:31–10:30 mỗi 2 phút · 10:31–11:14 mỗi 4–5 phút · từ 11:15 gọi tay · tự động ' + budget.count + '/' + AUTO_LIMIT + ' · tổng ' + used + '/' +
       DAILY_LIMIT + ' lượt trên thiết bị, gồm gọi tay. Tự động khi mở tab và có khóa đã lưu.' +
       (held ? ' Đang giữ phổ đã khôi phục. Bấm Gọi dữ liệu ngay để tiếp tục lịch.' : accountExhausted() ? ' Tài khoản đã hết lượt theo phản hồi gần nhất.' :
-        waitingForFeed ? ' Chờ nguồn đúng phiên. Lịch tự thử lại từ ' + stamp(retry.until) + ' giờ VN.' : '');
+        waitingForFeed ? ' Tạm dừng theo lịch. Tự thử lại từ ' + stamp(retry.until) + ' giờ VN.' : '');
     if (schedule.textContent !== note) schedule.textContent = note;
     if (document.hidden || held || apiBusy || storageBusy || waitingForFeed) return;
     const slot = flowAutoSlot(now);

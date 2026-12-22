@@ -10,12 +10,9 @@ const order = (expiry, id, minute = '45') => ({
   side:'bought', type:'call', strike:730, delta:.4, size:2
 });
 
-test('live requests anchor the SPY expiry and range to the NY session, with DST', () => {
-  assert.deepEqual(flowSessionQuery(now), {
-    day, live:true, params:{expiry:day, from:'2026-12-22T14:30:00.000Z'}
-  });
-  assert.equal(flowSessionQuery(Date.parse('2026-07-15T14:00:00Z')).params.from,
-    '2026-07-15T13:30:00.000Z');
+test('live requests filter SPY expiry without historical parameters in winter or summer', () => {
+  assert.deepEqual(flowSessionQuery(now), {day, live:true, params:{expiry:day}});
+  assert.deepEqual(flowSessionQuery(Date.parse('2026-07-15T14:00:00Z')).params, {expiry:'2026-07-15'});
   assert.deepEqual(flowSessionQuery(Date.parse(day + 'T14:10:00Z')), {
     day:olderDay, live:false, params:{date:olderDay, expiry:olderDay}
   });
@@ -27,7 +24,8 @@ test('stale response stops before the old cursor can consume a second API call',
   const get = async (_path, params) => {
     calls++;
     assert.equal(params.expiry, day);
-    assert.equal(params.from, day + 'T14:30:00.000Z');
+    assert.equal(params.from, undefined);
+    assert.equal(params.date, undefined);
     return {data:[order(olderDay, 15)], next_cursor:olderDay + ':14'};
   };
   await assert.rejects(fetchFlow('', null, 3, null, null, {now,get}), {code:'SPY_FLOW_WAIT'});
