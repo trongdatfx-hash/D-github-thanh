@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fetchFlow, flowSessionQuery} from '../gex-0dte-compare-pair.mjs';
+import {fetchFlow, flowSessionQuery, nextFlowSourceState} from '../gex-0dte-compare-pair.mjs';
 
 const day = '2026-12-22';
 const now = Date.parse(day + 'T15:00:00Z');
@@ -73,4 +73,56 @@ test('a wrong-session cursor is rejected even when the response contains a match
   };
   await assert.rejects(fetchFlow('', null, 3, null, null, {now,get}), {code:'SPY_FLOW_WAIT'});
   assert.equal(calls,1);
+});
+
+test('marks the actual Free response as delayed before any rows or cursors are used', async () => {
+  const sourceEvents=[];
+  let calls=0;
+  const get=async () => {
+    calls++;
+    return {data:[], next_cursor:null, meta:{date:olderDay, delayed:true, count:0,
+      note:'Free plan returns the previous completed session for options flow (delayed)'}};
+  };
+  await assert.rejects(fetchFlow('', null, 3, null, null,
+    {now,get,onSource:(source, request)=>sourceEvents.push({source,request})}),
+  {code:'SPY_FLOW_FREE_DELAYED'});
+  assert.equal(calls,1);
+  assert.deepEqual(sourceEvents, [{
+    source:{date:olderDay,delayed:true,freePreviousSession:true},request:{day,live:true}
+  }]);
+});
+
+test('a delayed reply for the requested archive session keeps provenance and uses one call', async () => {
+  let calls=0;
+  const get=async (_path, params) => {
+    calls++;
+    assert.equal(params.date,olderDay);
+    assert.equal(params.expiry,olderDay);
+    return {data:[order(olderDay,20)], next_cursor:olderDay+':19',
+      meta:{date:olderDay,delayed:true,note:'Free plan returns the previous completed session'}};
+  };
+  const loaded=await fetchFlow('',null,3,null,null,{get,now:Date.parse(day+'T14:00:00Z')});
+  assert.equal(calls,1);
+  assert.equal(loaded.series.snapshotAt,'2026-12-21T14:45:00.000Z');
+  assert.equal(loaded.source.date,olderDay);
+  assert.equal(loaded.source.delayed,true);
+  assert.equal(loaded.partial,true);
+});
+
+test('does not mistake generic delay for the Free previous-session restriction', async () => {
+  const sourceEvents=[];
+  const get=async ()=>({data:[order(day,20)],meta:{date:day,delayed:true,note:'Delayed quotes'}});
+  const loaded=await fetchFlow('',null,1,null,null,{now,get,onSource:source=>sourceEvents.push(source)});
+  assert.equal(loaded.series.rows.length,1);
+  assert.equal(sourceEvents[0].freePreviousSession,false);
+});
+
+test('the Free stop persists across sessions and only a confirmed live reply resumes it', () => {
+  const free={date:olderDay,delayed:true,freePreviousSession:true};
+  const paused=nextFlowSourceState(null,free,{day,live:true});
+  assert.equal(paused.pauseFree,true);
+  const archived={date:olderDay,delayed:false,freePreviousSession:false};
+  assert.equal(nextFlowSourceState(paused,archived,{day:olderDay,live:false}).pauseFree,true);
+  const live={date:day,delayed:false,freePreviousSession:false};
+  assert.equal(nextFlowSourceState(paused,live,{day,live:true}).pauseFree,false);
 });

@@ -11,6 +11,8 @@ const AUTO_KEY = STATE_KEY + ':paired-auto-slot';
 const BUDGET_KEY = STATE_KEY + ':daily-budget';
 const FEED_RETRY_KEY = STATE_KEY + ':feed-retry';
 const SCHEDULE_ISSUE_KEY = STATE_KEY + ':schedule-issue';
+const SOURCE_KEY = STATE_KEY + ':source:';
+const sourceMemory = new Map();
 const DAILY_LIMIT = 50;
 const AUTO_LIMIT = 40;
 const FIRST_FLOW_MINUTE = 571;
@@ -86,7 +88,7 @@ function unpackProfile(record) {
     if (!rows.length) continue;
     try {
       const restored = mapSeries({...series, rows}, series.target);
-      entries[name] = {series:restored, partial:Boolean(entry.partial ?? entry.raw?.partial), progress:entry.progress, minutes:entry.minutes,fetchedAt:entry.fetchedAt};
+      entries[name] = {series:restored, partial:Boolean(entry.partial ?? entry.raw?.partial), progress:entry.progress, minutes:entry.minutes,fetchedAt:entry.fetchedAt,source:entry.source};
     } catch {}
   }
   return Object.keys(entries).length ? {...record, entries} : null;
@@ -114,7 +116,7 @@ function packProfile(entries, range, held, keepProgress, windowMode, flowView) {
     version:4, mode:MODE, range, held, windowMode, flowView, updatedAt:Date.now(),
     entries:Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
       const {symbol, greek, unit, spot, snapshotAt, target, rows} = entry.series;
-      return [name, {partial:entry.partial, progress:keepProgress ? entry.progress : undefined, minutes:entry.minutes,fetchedAt:entry.fetchedAt,
+      return [name, {partial:entry.partial, progress:keepProgress ? entry.progress : undefined, minutes:entry.minutes,fetchedAt:entry.fetchedAt,source:entry.source,
         series:{symbol, greek, unit, spot, snapshotAt, target,
           rows:rows.map(({strike, net, call, put}) => [strike, net, call ?? 0, put ?? 0])}}];
     }))
@@ -217,12 +219,44 @@ function flowWait(message) {
   return Object.assign(Error(message), {code:'SPY_FLOW_WAIT'});
 }
 
+export function readFlowSource(meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(meta.date ?? '') ? meta.date : null;
+  const delayed = meta.delayed === true ? true : meta.delayed === false ? false : null;
+  if (!date && delayed === null) return null;
+  const note = typeof meta.note === 'string' ? meta.note : '';
+  return {date, delayed, freePreviousSession:delayed === true && /\bfree plan\b/i.test(note) && /\bprevious\b/i.test(note)};
+}
+
+function sourceState(keyId) {
+  if (!keyId) return null;
+  return readLocal(SOURCE_KEY + keyId, sourceMemory.get(keyId) ?? null);
+}
+
+export function nextFlowSourceState(prior, source, request) {
+  const fresh = request.live && source.delayed !== true && source.date === request.day;
+  return {source, pauseFree:source.freePreviousSession || (Boolean(prior?.pauseFree) && !fresh)};
+}
+
+function rememberSource(keyId, source, request) {
+  if (!keyId || !source) return;
+  const state = nextFlowSourceState(sourceState(keyId), source, request);
+  sourceMemory.set(keyId, state);
+  writeLocal(SOURCE_KEY + keyId, state);
+}
+
+async function flowKeyId(key) {
+  if (!key) return '';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function cursorMatchesDay(cursor, day) {
   // Cursors are opaque. When they expose a YYYY-MM-DD prefix, reject a different session.
   return !/^\d{4}-\d{2}-\d{2}/.test(cursor) || cursor.startsWith(day);
 }
 
-export async function fetchFlow(key, previous, pageLimit, onResponse, charge, {now=Date.now(), get=request} = {}) {
+export async function fetchFlow(key, previous, pageLimit, onResponse, charge, {now=Date.now(), get=request, onSource} = {}) {
   const {day, live, params:scope} = flowSessionQuery(now);
   // Drop legacy or mismatched cursors. Retain the displayed snapshot until a scoped fetch succeeds.
   let progress = previous?.progress?.day === day && previous.progress.scoped && previous.minutes
@@ -234,12 +268,24 @@ export async function fetchFlow(key, previous, pageLimit, onResponse, charge, {n
   let minutes = progress ? previous.minutes : {};
   const backfill = !progress || Boolean(progress.older && (!progress.newest || progress.backfillNext || (!live && progress.archiveComplete)));
   const usedCursors = new Set();
-  let newTrades = false;
+  let newTrades = false, source = null;
   for (let page = 0; page < pageLimit; page++) {
     const params = {symbol:'SPY', dte:0, limit:1000, ...scope};
     if (backfill && progress?.older) params.cursor = progress.older;
     if (!backfill) params.since = aggregate.cursor;
     const body = await get('options/flow', params, key, PROFILES.flow.label, onResponse, charge);
+    const metadata = readFlowSource(body?.meta);
+    if (metadata) {
+      source = metadata;
+      onSource?.(metadata, {day, live});
+      if (metadata.date && metadata.date !== day) {
+        if (newTrades) break;
+        if (metadata.freePreviousSession) {
+          throw Object.assign(Error('Tradytics Free đang trả phiên ' + metadata.date + ' New York. Đã dừng lịch tự động.'), {code:'SPY_FLOW_FREE_DELAYED'});
+        }
+        throw flowWait('Tradytics đang trả phiên ' + metadata.date + ', chưa có phiên ' + day + '.');
+      }
+    }
     if (!Array.isArray(body?.data)) throw Error('Tradytics không trả danh sách giao dịch SPY.');
     const next = typeof body.next_cursor === 'string' ? body.next_cursor : null;
     const sessionOrders = body.data.filter(order => {
@@ -267,7 +313,7 @@ export async function fetchFlow(key, previous, pageLimit, onResponse, charge, {n
       progress = {day, scoped:true, older:next, newest:aggregate.cursor, pending:Boolean(next), backfillNext:false,
         archiveComplete:!live && (!progress || Boolean(progress.archiveComplete)),
         oldest:ids.length ? Math.min(...ids, progress?.oldest ?? Infinity) : progress?.oldest};
-      if (!next) break;
+      if (!next || source?.freePreviousSession) break;
     } else {
       const lastId = aggregate.cursor;
       const pageFlow = mergeDeltaFlow(aggregate, {data:sessionOrders}, day, {collectMinutes:true, close:closeMinute(day)});
@@ -276,12 +322,12 @@ export async function fetchFlow(key, previous, pageLimit, onResponse, charge, {n
       aggregate = pageFlow;
       progress = {...progress, newest:aggregate.cursor, pending:Boolean(next || progress.older), backfillNext:!next,
         archiveComplete:!live && !next};
-      if (!next || aggregate.cursor === lastId) break;
+      if (!next || source?.freePreviousSession || aggregate.cursor === lastId) break;
     }
   }
   const series = deltaFlowSeries(aggregate);
   if (!series.snapshotAt || !series.rows.length) throw flowWait('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên ' + day + '.');
-  return {series, minutes, progress, partial:progress.pending, newTrades};
+  return {series, minutes, progress, partial:progress.pending, newTrades, source:source?.date === day ? source : previous?.source?.date === day ? previous.source : null};
 }
 
 const CREDENTIAL_KEY = STATE_KEY + ':encrypted-key';
@@ -309,7 +355,7 @@ export async function mountGex0dteCompare(field, {
     '<label>Cửa sổ Δ Flow<select class="profile-window"><option value="session">Từ mở phiên</option><option value="recent">15 phút gần nhất</option></select></label>' +
     '<label>Thanh Δ Flow<select class="profile-flow-view"><option value="net">Net Delta</option><option value="split">Tách Call / Put</option></select></label>' +
     '<label>Phạm vi<select class="profile-range"><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>' +
-    '<small class="profile-status"></small>' +
+    '<small class="profile-status"></small><small class="profile-source" role="status"></small>' +
     '<details class="profile-strikes"><summary>Giá trị Δ theo strike</summary><div class="profile-strike-list" style="max-height:13em;overflow:auto"></div></details>' +
     '<button type="button" class="profile-save" disabled>Lưu phổ Δ Flow</button><button type="button" class="profile-restore" disabled>Khôi phục phổ đã lưu</button>' +
     '<small class="profile-storage" role="status">Đang đọc dữ liệu trên thiết bị…</small>' +
@@ -329,14 +375,15 @@ export async function mountGex0dteCompare(field, {
   const strikeDetails = find('.profile-strikes'), strikeList = find('.profile-strike-list');
   const saveButton = find('.profile-save'), restoreButton = find('.profile-restore');
   const storageStatus = find('.profile-storage'), keyStatus = find('.profile-key-status');
-  const status = find('.profile-status');
+  const status = find('.profile-status'), sourceStatus = find('.profile-source');
   const usage = find('.profile-usage'), accountUsage = find('.profile-account-usage'), schedule = find('.profile-schedule');
   const callButton = find('.manual-api-call'), callStatus = find('.manual-api-status');
   const keyInput = find('.manual-api-key');
   const remember = find('.profile-remember');
 
-  let savedKey = '', keyTask = false;
-  const keyReady = readApiKey().then(key => {
+  let savedKey = '', savedKeyId = '', lastSource = null, keyTask = false;
+  const keyReady = readApiKey().then(async key => {
+    savedKeyId = await flowKeyId(key);
     savedKey = key;
     showKey();
   }).catch(() => {
@@ -378,10 +425,19 @@ export async function mountGex0dteCompare(field, {
     const snapshot = Date.parse(entries.flow?.series.snapshotAt);
     const hasSessionData = Number.isFinite(snapshot) && newYorkTime(snapshot).day === day;
     const started = ny.day === day && ny.minute >= FIRST_FLOW_MINUTE && isUsMarketTradingDay(day);
+    const shownDay = Number.isFinite(snapshot) ? newYorkTime(snapshot).day : null;
+    const previous = Boolean(shownDay && shownDay < ny.day);
+    const active = sourceState(savedKeyId);
+    const source = lastSource ?? active?.source;
     const issue = readLocal(SCHEDULE_ISSUE_KEY, null);
-    const message = started && !hasSessionData ? 'Chưa có Δ Flow phiên ' + day
+    const message = previous ? 'Đang hiển thị dữ liệu phiên ' + shownDay + ' New York'
+      : active?.pauseFree && !hasSessionData ? 'Tradytics Free chỉ trả phiên đã hoàn tất'
+      : started && !hasSessionData ? 'Chưa có Δ Flow phiên ' + day
       : issue?.day === day ? 'Lượt Δ Flow theo lịch chưa cập nhật' : '';
-    onScheduleStatus(message);
+    const text = source?.date ? 'Phiên Tradytics trả về ' + source.date + ' New York' +
+      (source.delayed === true ? ' · dữ liệu trễ' : '') : '';
+    if (sourceStatus.textContent !== text) sourceStatus.textContent = text;
+    onScheduleStatus({message, previous, shownDay});
   }
 
   function showUsage() {
@@ -535,6 +591,8 @@ export async function mountGex0dteCompare(field, {
       await keyReady;
       await profileStore(CREDENTIAL_KEY, null);
       savedKey = '';
+      savedKeyId = '';
+      lastSource = null;
       showKey();
     } catch {
       remember.checked = true;
@@ -558,10 +616,15 @@ export async function mountGex0dteCompare(field, {
     return locks ? locks.request(STATE_KEY + ':batch', {ifAvailable:true}, lock => lock ? task() : false) : task();
   }
 
-  async function fetchProfile(key, manual, onResponse, charge) {
+  async function fetchProfile(key, keyId, manual, onResponse, charge) {
     const previous = entries.flow;
-    const pages = manual ? Math.max(1, Math.min(3, DAILY_LIMIT - readUsage().attempts)) : 1;
-    const entry = await fetchFlow(key, previous, pages, onResponse, charge);
+    const pages = manual && !sourceState(keyId)?.pauseFree ? Math.max(1, Math.min(3, DAILY_LIMIT - readUsage().attempts)) : 1;
+    const entry = await fetchFlow(key, previous, pages, onResponse, charge, {
+      onSource(source, request) {
+        lastSource = source;
+        rememberSource(keyId, source, request);
+      }
+    });
     if (entry === previous) return previous;
     const sourceTime = Date.parse(entry.series.snapshotAt);
     if (sourceTime < Date.parse(previous?.series.snapshotAt)) return previous;
@@ -596,15 +659,16 @@ export async function mountGex0dteCompare(field, {
           if (manual) throw Error('Dán khóa API Tradytics để gọi SPY Δ Flow.');
           return true;
         }
+        const keyId = typedKey && typedKey !== savedKey ? await flowKeyId(key) : savedKeyId;
         if (!manual) {
-          if (held || document.hidden || flowAutoSlot(Date.now()) !== slot || slot === lastAutoSlot || readLocal(AUTO_KEY, '') === slot ||
+          if (sourceState(keyId)?.pauseFree || held || document.hidden || flowAutoSlot(Date.now()) !== slot || slot === lastAutoSlot || readLocal(AUTO_KEY, '') === slot ||
               dailyBudget(Date.now()).count >= AUTO_LIMIT || readUsage().attempts >= DAILY_LIMIT || accountExhausted() || Date.now() < cooldown()) return true;
           lastAutoSlot = slot;
           writeLocal(AUTO_KEY, slot);
         }
         callStatus.textContent = (manual ? 'Đang gọi ' : 'Đang cập nhật theo lịch ') + PROFILES.flow.label + '…';
         const previous = entries.flow;
-        const entry = await fetchProfile(key, manual, response => {
+        const entry = await fetchProfile(key, keyId, manual, response => {
           accepted ||= Boolean(response?.ok);
           showUsage();
         }, manual ? undefined : chargeScheduledRequest);
@@ -640,8 +704,10 @@ export async function mountGex0dteCompare(field, {
         remember.disabled = true;
         try {
           await rememberApiKey(typedKey);
+          savedKeyId = await flowKeyId(typedKey);
           savedKey = typedKey;
           showKey();
+          updateScheduleStatus();
           if (keyInput.value.trim() === typedKey) keyInput.value = '';
         } catch {
           keyStatus.textContent = 'Trình duyệt chưa lưu được khóa mã hóa. Khóa dán vẫn dùng được trong tab này.';
@@ -662,13 +728,15 @@ export async function mountGex0dteCompare(field, {
     const used = readUsage().attempts;
     const retry = readLocal(FEED_RETRY_KEY, null);
     const waitingForFeed = retry?.day === budget.day && now < retry.until;
+    const pauseFree = sourceState(savedKeyId)?.pauseFree === true;
     updateScheduleStatus(now);
-    const note = 'New York · 09:31–10:30 mỗi 2 phút · 10:31–11:14 mỗi 4–5 phút · từ 11:15 gọi tay · tự động ' + budget.count + '/' + AUTO_LIMIT + ' · tổng ' + used + '/' +
+    const note = pauseFree ? 'Tự động đã dừng · Tradytics Free chỉ có phiên trước. Nếu quyền live thay đổi, bấm Gọi dữ liệu ngay để kiểm tra một lượt.'
+      : 'New York · 09:31–10:30 mỗi 2 phút · 10:31–11:14 mỗi 4–5 phút · từ 11:15 gọi tay · tự động ' + budget.count + '/' + AUTO_LIMIT + ' · tổng ' + used + '/' +
       DAILY_LIMIT + ' lượt trên thiết bị, gồm gọi tay. Tự động khi mở tab và có khóa đã lưu.' +
       (held ? ' Đang giữ phổ đã khôi phục. Bấm Gọi dữ liệu ngay để tiếp tục lịch.' : accountExhausted() ? ' Tài khoản đã hết lượt theo phản hồi gần nhất.' :
         waitingForFeed ? ' Tạm dừng theo lịch. Tự thử lại từ ' + stamp(retry.until) + ' giờ VN.' : '');
     if (schedule.textContent !== note) schedule.textContent = note;
-    if (document.hidden || held || apiBusy || storageBusy || waitingForFeed) return;
+    if (pauseFree || document.hidden || held || apiBusy || storageBusy || waitingForFeed) return;
     const slot = flowAutoSlot(now);
     if (savedKey && slot && Date.now() >= cooldown() && slot !== lastAutoSlot &&
         readLocal(AUTO_KEY, '') !== slot && budget.count < AUTO_LIMIT && used < DAILY_LIMIT && !accountExhausted()) {
