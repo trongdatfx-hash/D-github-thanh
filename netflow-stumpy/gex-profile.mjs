@@ -85,7 +85,7 @@ export function drawGex({context:ctx,mediaSize:{width,height},profile,basis,scal
     const titleY=Math.max(font+2,top-3);
     const dateGap=profile.updatedLabel?font+3:0;
     ctx.fillStyle='rgba(8,18,32,.93)';ctx.fillRect(x-half-3,titleY-font-2,half*2+6,font*(lineProfile?3:2)+12+dateGap);
-    ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';ctx.fillStyle='#e2e8f0';ctx.fillText(profile.label??'GEX',x,titleY);
+    ctx.font=`600 ${font}px sans-serif`;ctx.textAlign='center';ctx.fillStyle=profile.titleColor??'#e2e8f0';ctx.fillText(profile.label??'GEX',x,titleY);
     if(profile.updatedLabel){
       ctx.fillStyle='#a9c4d9';ctx.font=`500 ${font-1}px sans-serif`;
       ctx.fillText(profile.updatedLabel,x,titleY+font+2,half*2);

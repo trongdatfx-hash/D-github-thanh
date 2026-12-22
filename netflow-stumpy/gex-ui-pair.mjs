@@ -1,6 +1,6 @@
-import {drawGex} from './gex-profile.mjs?v=20261220-spy-flow-clock1';
+import {drawGex} from './gex-profile.mjs?v=20261222-flow-session1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
-import {mountGex0dteCompare} from './gex-0dte-compare-pair.mjs?v=20261220-spy-flow-two-views1';
+import {mountGex0dteCompare} from './gex-0dte-compare-pair.mjs?v=20261222-flow-session1';
 
 const VISIBLE_KEY='netflow:gex:visible:v1';
 const SESSION_VISIBLE_KEY='netflow:spy-flow:session-right-visible:v1';
@@ -50,7 +50,7 @@ export function mountGex({price,context,chartSetup=null}){
   settings.id='gex-settings';
   settings.innerHTML='<summary>SPY Δ Flow 0DTE</summary><div class="gex-panel"><small>Buy/Sell ước lượng từ phần Δ ròng dương và âm theo strike trong cửa sổ và phạm vi đang chọn.</small></div>';
   const style=document.createElement('style');
-  style.textContent='#gex-settings summary{cursor:pointer;white-space:nowrap;font-size:12px}#gex-settings .gex-panel{position:fixed;top:78px;right:8px;z-index:210;box-sizing:border-box;width:min(430px,calc(100vw - 16px));max-height:calc(100dvh - 92px);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:12px;background:#101e30;color:#e2e8f0;border:1px solid #4a657f;border-radius:9px;box-shadow:0 8px 26px #0008;white-space:normal}#gex-settings label:not(.gex-switch){display:flex;flex-direction:column;gap:4px;font-size:12px}#gex-settings .gex-switch{display:flex;gap:7px;align-items:center;min-height:32px}#gex-settings select{box-sizing:border-box;width:100%;background:#17283c;color:#e2e8f0;border:1px solid #496178;border-radius:5px;padding:7px;font-size:14px}#gex-settings small,#gex-tradytics-status{font-size:11px;line-height:1.5;white-space:normal;color:#b6c8dd}#gex-settings fieldset{min-width:0;margin:0;padding:9px;border:1px solid #3c536b;display:flex;flex-direction:column;gap:9px}#gex-settings legend{font-size:12px;color:#ffe4a0}#gex-settings button{min-height:36px;white-space:normal}@media(max-width:600px){#gex-settings .gex-panel{top:66px;max-height:calc(100dvh - 80px)}#gex-settings select{font-size:16px}}';
+  style.textContent='#gex-settings summary{cursor:pointer;white-space:nowrap;font-size:12px}#gex-settings[data-flow-waiting] summary{color:#ffd166}#gex-settings .gex-panel{position:fixed;top:78px;right:8px;z-index:210;box-sizing:border-box;width:min(430px,calc(100vw - 16px));max-height:calc(100dvh - 92px);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:12px;background:#101e30;color:#e2e8f0;border:1px solid #4a657f;border-radius:9px;box-shadow:0 8px 26px #0008;white-space:normal}#gex-settings label:not(.gex-switch){display:flex;flex-direction:column;gap:4px;font-size:12px}#gex-settings .gex-switch{display:flex;gap:7px;align-items:center;min-height:32px}#gex-settings select{box-sizing:border-box;width:100%;background:#17283c;color:#e2e8f0;border:1px solid #496178;border-radius:5px;padding:7px;font-size:14px}#gex-settings small,#gex-tradytics-status{font-size:11px;line-height:1.5;white-space:normal;color:#b6c8dd}#gex-settings fieldset{min-width:0;margin:0;padding:9px;border:1px solid #3c536b;display:flex;flex-direction:column;gap:9px}#gex-settings legend{font-size:12px;color:#ffe4a0}#gex-settings button{min-height:36px;white-space:normal}@media(max-width:600px){#gex-settings .gex-panel{top:66px;max-height:calc(100dvh - 80px)}#gex-settings select{font-size:16px}}';
   settings.append(style);
   const actions=document.querySelector('.chart-actions');
   const sessionButton=document.createElement('button');
@@ -72,7 +72,8 @@ export function mountGex({price,context,chartSetup=null}){
     if(typeof preference?.enabled==='boolean'&&(!savedGex||preference.changedAt>(chartSetup?.savedAt??0)))sessionEnabled=preference.enabled;
   }catch{}
   if(typeof savedGex?.panelOpen==='boolean')settings.open=savedGex.panelOpen;
-  let overlay=null,sessionOverlay=null,flowWindow='session';
+  let overlay=null,sessionOverlay=null,flowWindow='session',scheduleIssue='';
+  const summary=settings.querySelector('summary');
   const primitive=new SpectrumPrimitive(scope=>{
     const state=context();
     if(state.symbol!=='SPYUSDT'||!Number.isFinite(state.anchor))return;
@@ -85,7 +86,7 @@ export function mountGex({price,context,chartSetup=null}){
     if(half<12)return;
     const rightX=width-half-8;
     const leftX=rightX-2*half-12;
-    const draw=(model,x)=>drawGex({...scope,...model,layout:{x,half,mobile,rowPixels:mobile?3:2,font:mobile?10:12},anchor:x,
+    const draw=(model,x)=>drawGex({...scope,...model,profile:{...model.profile,titleColor:scheduleIssue?'#ffd166':undefined},layout:{x,half,mobile,rowPixels:mobile?3:2,font:mobile?10:12},anchor:x,
       priceToY:value=>price.priceToCoordinate(value)});
     if(left)draw(left,leftX);
     if(right)draw(right,rightX);
@@ -99,7 +100,10 @@ export function mountGex({price,context,chartSetup=null}){
       sessionButton.textContent=buttonText;
       sessionButton.setAttribute('aria-pressed',String(visible));
     }
-    settings.querySelector('summary').textContent='SPY Δ Flow · '+(toggle.checked||sessionEnabled?'BẬT':'TẮT');
+    const enabled=toggle.checked||sessionEnabled;
+    settings.toggleAttribute('data-flow-waiting',enabled&&Boolean(scheduleIssue));
+    summary.textContent='SPY Δ Flow · '+(enabled?(scheduleIssue?'CHỜ DATA':'BẬT'):'TẮT');
+    summary.title=enabled?scheduleIssue:'';
     primitive.redraw();
   }
   function setVisible(value){
@@ -124,7 +128,12 @@ export function mountGex({price,context,chartSetup=null}){
     update();
   });
   const panel=mountGex0dteCompare(settings.querySelector('.gex-panel'),{
-    savedSetup:savedGex?.profile,setupTime:chartSetup?.savedAt??0,restoreVisibility:!savedGex,enableProfile:()=>setVisible(true)
+    savedSetup:savedGex?.profile,setupTime:chartSetup?.savedAt??0,restoreVisibility:!savedGex,enableProfile:()=>setVisible(true),
+    onScheduleStatus:message=>{
+      if(message===scheduleIssue)return;
+      scheduleIssue=message;
+      update();
+    }
   });
   update();
   return {update,async saveSetup(){

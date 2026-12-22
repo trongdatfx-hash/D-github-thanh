@@ -9,6 +9,9 @@ const USAGE_KEY = 'netflow:tradytics:usage:utc:v1';
 const COOLDOWN_KEY = STATE_KEY + ':retry-at';
 const AUTO_KEY = STATE_KEY + ':paired-auto-slot';
 const BUDGET_KEY = STATE_KEY + ':daily-budget';
+const FEED_RETRY_KEY = STATE_KEY + ':feed-retry';
+const SCHEDULE_ISSUE_KEY = STATE_KEY + ':schedule-issue';
+const FEED_RETRY_MS = 5 * 60000;
 const DAILY_LIMIT = 50;
 const AUTO_LIMIT = 40;
 const FIRST_FLOW_MINUTE = 571;
@@ -200,33 +203,57 @@ function latestFlowDay(now) {
   return ny.day;
 }
 
-async function fetchFlow(key, previous, pageLimit, onResponse, charge) {
-  const now = Date.now();
+export function flowSessionQuery(now) {
   const day = latestFlowDay(now);
-  const today = day === newYorkTime(now).day;
-  // Earlier caches have totals only. Start fresh once so historical minutes are populated.
-  let progress = previous?.progress?.day === day && previous.minutes ? {...previous.progress} : null;
-  if (progress && !progress.older && !today) return previous;
+  const ny = newYorkTime(now);
+  const live = day === ny.day && ny.minute < closeMinute(day);
+  if (!live) return {day, live, params:{date:day, expiry:day}};
+  // The 14:30 UTC probe is either 09:30 EST or 10:30 EDT on this same NY date.
+  const probe = Date.parse(day + 'T14:30:00Z');
+  const open = probe + (570 - newYorkTime(probe).minute) * 60000;
+  return {day, live, params:{from:new Date(open).toISOString(), expiry:day}};
+}
+
+function flowWait(message) {
+  return Object.assign(Error(message), {code:'SPY_FLOW_WAIT'});
+}
+
+function cursorMatchesDay(cursor, day) {
+  // Cursors are opaque. When they expose a YYYY-MM-DD prefix, reject a different session.
+  return !/^\d{4}-\d{2}-\d{2}/.test(cursor) || cursor.startsWith(day);
+}
+
+export async function fetchFlow(key, previous, pageLimit, onResponse, charge, {now=Date.now(), get=request} = {}) {
+  const {day, live, params:scope} = flowSessionQuery(now);
+  // Drop legacy or mismatched cursors. Retain the displayed snapshot until a scoped fetch succeeds.
+  let progress = previous?.progress?.day === day && previous.progress.scoped && previous.minutes
+    ? {...previous.progress} : null;
+  if (!live && progress?.archiveComplete && !progress.older && !progress.pending) return previous;
   const bins = Object.fromEntries((progress ? previous.series.rows : []).map(row =>
     [row.strike, {strike:row.strike, call:row.call, put:row.put, net:row.net}]));
   let aggregate = {day, bins, cursor:progress?.newest ?? 0, latestAt:progress ? previous.series.snapshotAt : null};
   let minutes = progress ? previous.minutes : {};
-  const backfill = !progress || Boolean(progress.older && (!today || !progress.newest || progress.backfillNext));
-  const dated = progress?.dated ?? (!today || newYorkTime(now).minute >= closeMinute(day));
+  const backfill = !progress || Boolean(progress.older && (!progress.newest || progress.backfillNext || (!live && progress.archiveComplete)));
   const usedCursors = new Set();
   let newTrades = false;
   for (let page = 0; page < pageLimit; page++) {
-    const params = {symbol:'SPY', dte:0, limit:1000};
-    if (backfill) {
-      if (dated) params.date = day;
-      if (progress?.older) params.cursor = progress.older;
-    } else {
-      params.since = aggregate.cursor;
+    const params = {symbol:'SPY', dte:0, limit:1000, ...scope};
+    if (backfill && progress?.older) params.cursor = progress.older;
+    if (!backfill) params.since = aggregate.cursor;
+    const body = await get('options/flow', params, key, PROFILES.flow.label, onResponse, charge);
+    if (!Array.isArray(body?.data)) throw Error('Tradytics không trả danh sách giao dịch SPY.');
+    const next = typeof body.next_cursor === 'string' ? body.next_cursor : null;
+    const sessionOrders = body.data.filter(order => {
+      if (order?.symbol !== 'SPY' || order.expiry !== day || order.dte !== 0) return false;
+      const time = Date.parse(order.time);
+      if (!Number.isFinite(time)) return false;
+      const ny = newYorkTime(time);
+      return ny.day === day && ny.minute >= 570 && ny.minute < closeMinute(day);
+    });
+    if ((!sessionOrders.length && (body.data.length || next)) || (next && !cursorMatchesDay(next, day))) {
+      if (!newTrades) throw flowWait('Tradytics chưa trả đúng phiên SPY 0DTE ' + day + '.');
+      break;
     }
-    const body = await request('options/flow', params, key, PROFILES.flow.label, onResponse, charge);
-    if (!Array.isArray(body.data)) throw Error('Tradytics không trả danh sách giao dịch SPY.');
-    const next = body.next_cursor || null;
-    const sessionOrders = body.data.filter(order => order.expiry === day && order.dte === 0);
     if (backfill) {
       if (next && (next === progress?.older || usedCursors.has(next))) throw Error('Trang Δ Flow bị lặp.');
       if (next) usedCursors.add(next);
@@ -238,7 +265,8 @@ async function fetchFlow(key, previous, pageLimit, onResponse, charge) {
       newTrades ||= Boolean(pageFlow.latestAt);
       const ids = orders.map(order => Number(order.id)).filter(id => Number.isSafeInteger(id) && id > 0);
       aggregate.cursor = Math.max(aggregate.cursor, pageFlow.cursor);
-      progress = {day, dated, older:next, newest:aggregate.cursor, pending:Boolean(next), backfillNext:false,
+      progress = {day, scoped:true, older:next, newest:aggregate.cursor, pending:Boolean(next), backfillNext:false,
+        archiveComplete:!live && (!progress || Boolean(progress.archiveComplete)),
         oldest:ids.length ? Math.min(...ids, progress?.oldest ?? Infinity) : progress?.oldest};
       if (!next) break;
     } else {
@@ -247,12 +275,13 @@ async function fetchFlow(key, previous, pageLimit, onResponse, charge) {
       newTrades ||= Boolean(Object.keys(pageFlow.minutes).length);
       minutes = mergeFlowMinutes(minutes, pageFlow.minutes);
       aggregate = pageFlow;
-      progress = {...progress, newest:aggregate.cursor, pending:Boolean(next || progress.older), backfillNext:!next};
+      progress = {...progress, newest:aggregate.cursor, pending:Boolean(next || progress.older), backfillNext:!next,
+        archiveComplete:!live && !next};
       if (!next || aggregate.cursor === lastId) break;
     }
   }
   const series = deltaFlowSeries(aggregate);
-  if (!series.snapshotAt || !series.rows.length) throw Error('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên ' + day + '.');
+  if (!series.snapshotAt || !series.rows.length) throw flowWait('Chưa có giao dịch SPY 0DTE đủ điều kiện cho phiên ' + day + '.');
   return {series, minutes, progress, partial:progress.pending, newTrades};
 }
 
@@ -273,7 +302,7 @@ async function readApiKey() {
 }
 
 export async function mountGex0dteCompare(field, {
-  enableProfile = () => {}, savedSetup = null, setupTime = 0, restoreVisibility = true
+  enableProfile = () => {}, onScheduleStatus = () => {}, savedSetup = null, setupTime = 0, restoreVisibility = true
 } = {}) {
   const section = document.createElement('section');
   section.className = 'gex-0dte-compare';
@@ -344,6 +373,18 @@ export async function mountGex0dteCompare(field, {
   if (typeof savedSetup?.strikeDetailsOpen === 'boolean') strikeDetails.open = savedSetup.strikeDetailsOpen;
   rangeSelect.value = String(range);
 
+  function updateScheduleStatus(now = Date.now()) {
+    const ny = newYorkTime(now);
+    const day = latestFlowDay(now);
+    const snapshot = Date.parse(entries.flow?.series.snapshotAt);
+    const hasSessionData = Number.isFinite(snapshot) && newYorkTime(snapshot).day === day;
+    const started = ny.day === day && ny.minute >= FIRST_FLOW_MINUTE && isUsMarketTradingDay(day);
+    const issue = readLocal(SCHEDULE_ISSUE_KEY, null);
+    const message = started && !hasSessionData ? 'Chưa có Δ Flow phiên ' + day
+      : issue?.day === day ? 'Lượt Δ Flow theo lịch chưa cập nhật' : '';
+    onScheduleStatus(message);
+  }
+
   function showUsage() {
     const u = readUsage();
     const localText = 'Thiết bị hôm nay: ' + (u.attempts ?? 0) + ' lượt gọi API (kể cả lượt lỗi)';
@@ -406,6 +447,7 @@ export async function mountGex0dteCompare(field, {
     globalThis.dispatchEvent(new CustomEvent('netflow:gex-0dte-pair', {detail:{
       pair:{mode:MODE, spyDeltaFlow:flow, sessionDeltaFlow:entries.flow?.series, fetchedAt, flowView, flowWindow:windowMode}, rangePct:range
     }}));
+    updateScheduleStatus();
   }
   function setRange(value) {
     range = value;
@@ -568,6 +610,8 @@ export async function mountGex0dteCompare(field, {
           showUsage();
         }, manual ? undefined : chargeScheduledRequest);
         entries = {flow:entry};
+        writeLocal(FEED_RETRY_KEY, null);
+        writeLocal(SCHEDULE_ISSUE_KEY, null);
         if (manual) {
           held = false;
         }
@@ -580,8 +624,13 @@ export async function mountGex0dteCompare(field, {
       });
       if (!ran && manual) callStatus.textContent = 'Tab khác đang gọi API. Hãy chờ lượt đó hoàn tất.';
     } catch (error) {
+      const now = Date.now();
+      const day = latestFlowDay(now);
+      if (error?.code === 'SPY_FLOW_WAIT') writeLocal(FEED_RETRY_KEY, {day, until:now + FEED_RETRY_MS});
+      if (!manual) writeLocal(SCHEDULE_ISSUE_KEY, {day});
       callStatus.textContent = (error?.message ?? 'Không gọi được API.') + ' Giữ phổ hiện có.';
     } finally {
+      updateScheduleStatus();
       if (manual && accepted && typedKey && remember.checked && typedKey !== savedKey) {
         keyTask = true;
         remember.disabled = true;
@@ -607,11 +656,15 @@ export async function mountGex0dteCompare(field, {
     const now = Date.now();
     const budget = dailyBudget(now);
     const used = readUsage().attempts;
+    const retry = readLocal(FEED_RETRY_KEY, null);
+    const waitingForFeed = retry?.day === budget.day && now < retry.until;
+    updateScheduleStatus(now);
     const note = 'New York · 09:31–10:30 mỗi 2 phút · 10:31–11:14 mỗi 4–5 phút · từ 11:15 gọi tay · tự động ' + budget.count + '/' + AUTO_LIMIT + ' · tổng ' + used + '/' +
       DAILY_LIMIT + ' lượt trên thiết bị, gồm gọi tay. Tự động khi mở tab và có khóa đã lưu.' +
-      (held ? ' Đang giữ phổ đã khôi phục. Bấm Gọi dữ liệu ngay để tiếp tục lịch.' : accountExhausted() ? ' Tài khoản đã hết lượt theo phản hồi gần nhất.' : '');
+      (held ? ' Đang giữ phổ đã khôi phục. Bấm Gọi dữ liệu ngay để tiếp tục lịch.' : accountExhausted() ? ' Tài khoản đã hết lượt theo phản hồi gần nhất.' :
+        waitingForFeed ? ' Chờ nguồn đúng phiên. Lịch tự thử lại từ ' + stamp(retry.until) + ' giờ VN.' : '');
     if (schedule.textContent !== note) schedule.textContent = note;
-    if (document.hidden || held || apiBusy || storageBusy) return;
+    if (document.hidden || held || apiBusy || storageBusy || waitingForFeed) return;
     const slot = flowAutoSlot(now);
     if (savedKey && slot && Date.now() >= cooldown() && slot !== lastAutoSlot &&
         readLocal(AUTO_KEY, '') !== slot && budget.count < AUTO_LIMIT && used < DAILY_LIMIT && !accountExhausted()) {
