@@ -248,3 +248,43 @@ test('the Renko settings restore together and controls only show in the appropri
   assert.equal(added[6].children[0].checked,false);
   assert.equal(added[9].hidden,false);
 });
+
+for (const brickMode of ['auto','manual']) {
+  test(`solid Renko rails keep both prices and endpoints on every M15 close (${brickMode})`,()=>{
+    const rows=make(Array.from({length:170},(_,i)=>{
+      const j=i%60;
+      return 600+.5*Math.max(0,Math.min(j-13,41-j));
+    }));
+    const candles=candlesFor(rows).map((bar,i)=>({
+      ...bar,h:bar.h+(i%60>=19?1.5:0),l:bar.l-(i%60>=21 ? .8 : 0)
+    }));
+    const locked=new Map();
+    for(let n=8;n<rows.length;n++){
+      const now=rows[n].t;
+      const groups=model(rows.slice(0,n+1),now,{candles,stableSpy:true,brickMode});
+      const current=new Map();
+      for(const group of groups){
+        for(const s of projectAngleBands(group,t=>t,p=>p)){
+          if(s.confirmedAt===null)continue;
+          assert.ok(s.confirmedAt<=now);
+          current.set(s.x1,s);
+        }
+      }
+      for(const [x,s] of locked)assert.deepEqual(current.get(x),s,`repaint at candle ${n}, start ${x}`);
+      for(const [x,s] of current)locked.set(x,s);
+    }
+    assert.ok([...locked.values()].some(s=>s.direction===0 && s.upper.y1===s.upper.y2 && s.lower.y1===s.lower.y2));
+    assert.ok([...locked.values()].some(s=>s.direction!==0));
+  });
+
+  test(`a pending turn at the Renko group limit cannot retract a solid line (${brickMode})`,()=>{
+    const cap=brickMode==='auto'?48:24,confirm=brickMode==='auto'?3:2;
+    const rows=make(Array.from({length:cap+10},(_,i)=>600+Math.max(0,i-cap+1)));
+    const view=n=>model(rows.slice(0,n+1),rows[n].t,{stableSpy:true,brickMode})[0].segments;
+    assert.equal(view(cap+1)[0].confirmedAt,null);
+    const turned=view(cap+confirm);
+    assert.equal(turned[0].end,cap-1);
+    assert.ok(turned.every(s=>s.confirmedAt!==null));
+    assert.deepEqual(view(cap+8),turned);
+  });
+}
