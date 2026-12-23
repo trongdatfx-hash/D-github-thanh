@@ -3,7 +3,7 @@ import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
   from './gex-0dte-compare-pair.mjs?v=20261222-dex-pair1';
 import {DEX_AUTO_LIMIT, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
-  dexQuery, dexRequestSession, dexSourceInfo, keepDexSnapshot, readDexSnapshot} from './dex-0dte.mjs?v=20261222-dex-pair1';
+  dexQuery, dexRequestSession, dexSourceInfo, keepDexSnapshot, readDexSnapshot} from './dex-0dte.mjs?v=20261223-dex-anydate1';
 import {ny} from './rth-structure.mjs';
 
 const LIVE_KEY = 'netflow:dex0dte:live:v1';
@@ -63,7 +63,7 @@ function restored(record) {
 }
 
 function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, points, priceToY, day) {
-  const old = snapshot && (snapshot.delayed || snapshot.date < day);
+  const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
   const edge = x-half-2;
   ctx.save();
   ctx.beginPath();
@@ -105,11 +105,11 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, points, priceT
   ctx.fillRect(edge,0,half*2+4,2*font+12);
   ctx.textAlign='center';
   ctx.font=`600 ${font}px sans-serif`;
-  ctx.fillStyle=old?'#ffd166':'#e2e8f0';
+  ctx.fillStyle=old?'#ff9f43':'#e2e8f0';
   ctx.fillText(symbol+' DEX 0DTE',x,font+4,half*2);
   ctx.font=`500 ${font-1}px sans-serif`;
-  ctx.fillStyle=old?'#ffd166':'#afc6dc';
-  const label=snapshot?(old?'Phiên ':'')+shortDay(snapshot.date)+' '+timeFormat.format(snapshot.timestamp)+' NY':'Chưa có dữ liệu';
+  ctx.fillStyle=old?'#ff9f43':'#afc6dc';
+  const label=snapshot?(old?'Phiên ':'')+shortDay(snapshot.date)+' '+timeFormat.format(snapshot.timestamp)+(snapshot.referenceFallback?' ~':' NY'):'Chưa có dữ liệu';
   ctx.fillText(label,x,2*font+7,half*2);
   ctx.restore();
 }
@@ -146,7 +146,7 @@ export function mountGex({price,context,chartSetup=null}) {
   const style=document.createElement('style');
   style.textContent=`
     #gex-settings summary{cursor:pointer;white-space:nowrap;font-size:12px}
-    #gex-settings[data-stale]>summary,#gex-settings small[data-stale]{color:#ffd166}
+    #gex-settings[data-stale]>summary,#gex-settings small[data-stale]{color:#ff9f43}
     .dex-panel{position:fixed;z-index:210;top:78px;right:8px;box-sizing:border-box;width:min(405px,calc(100vw - 16px));max-height:calc(100dvh - 88px);overflow:auto;display:grid;gap:8px;padding:12px;color:#e2e8f0;background:#101e30;border:1px solid #4a657f;border-radius:9px;box-shadow:0 8px 26px #0008;white-space:normal}
     .dex-panel label{display:grid;gap:4px;font-size:12px}
     .dex-panel label.dex-toggle{display:flex;align-items:center;gap:7px}
@@ -230,11 +230,11 @@ export function mountGex({price,context,chartSetup=null}) {
     for(const symbol of DEX_SYMBOLS){
       const snapshot=snapshots[symbol], pause=paused(savedId,symbol);
       if(snapshot)available++;
-      const prior=Boolean(snapshot && (snapshot.date<day||snapshot.delayed));
+      const prior=Boolean(snapshot && (snapshot.date!==day||snapshot.delayed||snapshot.referenceFallback));
       const waiting=prior||Boolean(pause)||!snapshot||Boolean(messages[symbol]?.error);
       stale ||= waiting;
       status[symbol].toggleAttribute('data-stale',waiting);
-      const info=snapshot?'phiên '+snapshot.date+' · '+timeFormat.format(snapshot.timestamp)+' NY'+(snapshot.spotFallback?' · trục strike SPY 1:1':''):
+      const info=snapshot?'phiên '+snapshot.date+' · '+timeFormat.format(snapshot.timestamp)+' NY'+(snapshot.spotFallback?' · trục strike SPY 1:1':'')+(snapshot.referenceFallback?' · quy đổi xấp xỉ (thiếu giá SPYUSDT lịch sử)':''):
         'chưa có snapshot';
       setText(status[symbol],symbol+' · '+info+(prior?' · dữ liệu trễ/cũ':'')+
         (pause?' · '+pause.reason+' · tự động dừng':messages[symbol]?.text?' · '+messages[symbol].text:''));
@@ -353,16 +353,22 @@ export function mountGex({price,context,chartSetup=null}) {
             if(source.delayed&&(source.freePrevious||(source.date&&source.date<today.day))){
               setPause(id,symbol,{reason:source.date?'Nguồn trễ · phiên '+source.date:'Nguồn chỉ có phiên trước'});
             }
-            if(source.date&&source.date!==today.day)throw Error('Nguồn trả phiên '+source.date+'; giữ phổ đang có.');
             const latest=readDexSnapshot(body,symbol,today);
             if(today.live&&!latest.delayed)setPause(id,symbol,null);
             const prior=snapshots[symbol];
-            if(keepDexSnapshot(prior,latest)===prior){
+            if(prior?.date===latest.date&&keepDexSnapshot(prior,latest)===prior&&!prior.referenceFallback){
               messages[symbol]={text:'chưa có snapshot mới'};
               continue;
             }
-            const reference=await fetchTargetReference(new Date(latest.timestamp).toISOString());
-            snapshots={...snapshots,[symbol]:{...latest,spot:latest.spot??reference.price,spotFallback:!latest.spot,reference:reference.price}};
+            let reference,referenceFallback=false;
+            try{
+              reference=await fetchTargetReference(new Date(latest.timestamp).toISOString());
+            }catch(error){
+              if(latest.date===ny(Date.now()).day||!latest.spot)throw error;
+              reference={price:symbol==='SPX'?latest.spot/10:latest.spot};
+              referenceFallback=true;
+            }
+            snapshots={...snapshots,[symbol]:{...latest,spot:latest.spot??reference.price,spotFallback:!latest.spot,reference:reference.price,referenceFallback}};
             messages[symbol]={text:'đã cập nhật'};
             await profileStore(LIVE_KEY,snapshots).catch(()=>setText(storeStatus,'Dữ liệu mới đang hiển thị, chưa ghi được vào thiết bị.'));
             repaint();
@@ -390,7 +396,10 @@ export function mountGex({price,context,chartSetup=null}) {
     }
   }
   fetchButton.addEventListener('click',()=>{void run().catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu DEX.'));});
+  let displayedDay=ny(Date.now()).day;
   function tick(){
+    const day=ny(Date.now()).day;
+    if(day!==displayedDay){displayedDay=day;primitive.redraw();}
     present();
     if(document.hidden||busy||restoring||!savedKey||!mayRequest(true)||
         DEX_SYMBOLS.every(symbol=>paused(savedId,symbol)))return;
