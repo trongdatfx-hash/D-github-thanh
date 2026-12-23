@@ -84,23 +84,22 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceTo
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Collapse nearby strike guides into one per pixel band while keeping the strongest.
-  const guides=new Map();
+  // Group overlapping strikes on zoom and keep the largest absolute exposure.
+  const bars=new Map();
+  const thickness=font<=10?4:5;
   for(const point of model?.strikes??[]){
+    if(!point.delta)continue;
     const y=priceToY(point.price);
     if(!Number.isFinite(y)||y<header||y>=height)continue;
-    const bucket=Math.floor(y/4);
-    const prior=guides.get(bucket);
-    if(!prior||Math.abs(point.net)>Math.abs(prior.net))guides.set(bucket,{...point,y});
+    const bucket=Math.floor(y/(thickness+1));
+    const prior=bars.get(bucket);
+    if(!prior||Math.abs(point.delta)>Math.abs(prior.delta))bars.set(bucket,{delta:point.delta,y});
   }
-  ctx.lineWidth=1;
-  for(const mark of guides.values()){
-    ctx.globalAlpha=mark.net===0?.16:.30;
-    ctx.strokeStyle=colorFor(mark.net);
-    ctx.beginPath();
-    ctx.moveTo(edge+2,mark.y);
-    ctx.lineTo(x+half,mark.y);
-    ctx.stroke();
+  ctx.globalAlpha=.55;
+  for(const {delta,y} of bars.values()){
+    const end=x+delta*half;
+    ctx.fillStyle=colorFor(delta);
+    ctx.fillRect(Math.min(x,end),y-thickness/2,Math.abs(end-x),thickness);
   }
   ctx.globalAlpha=1;
 
@@ -133,22 +132,6 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceTo
       ctx.lineTo(x+b.delta*half,b.y);
     }
     ctx.stroke();
-  }
-
-  // Label a few strong strikes with their original SPX or SPY strike prices.
-  const labels=[];
-  const ranked=[...guides.values()].filter(mark=>mark.net!==0).sort((a,b)=>Math.abs(b.net)-Math.abs(a.net));
-  for(const mark of ranked){
-    if(labels.length===4)break;
-    if(mark.y<header+font || labels.some(y=>Math.abs(y-mark.y)<font+4))continue;
-    labels.push(mark.y);
-    const text=strikeFormat.format(mark.strike);
-    ctx.font=`600 ${font-1}px sans-serif`;
-    ctx.textAlign='left';
-    ctx.fillStyle='#091526e8';
-    ctx.fillRect(edge+2,mark.y-font,ctx.measureText(text).width+7,font+3);
-    ctx.fillStyle=colorFor(mark.net);
-    ctx.fillText(text,edge+5,mark.y,half*2-10);
   }
 
   ctx.fillStyle='#091526';
