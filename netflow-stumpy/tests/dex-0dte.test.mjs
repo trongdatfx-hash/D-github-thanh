@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEX_AUTO_LIMIT, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
-  dexQuery, dexRequestSession, dexSourceInfo, keepDexSnapshot, readDexSnapshot} from '../dex-0dte.mjs';
+  dexQuery, dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from '../dex-0dte.mjs';
 
 const day='2026-12-22';
 const now=Date.parse(day+'T15:36:00Z');
@@ -67,7 +67,36 @@ test('old or older snapshots cannot replace current-session DEX',()=>{
 
 test('maps the source spot to the SPYUSDT reference and normalizes each line independently',()=>{
   const snapshot={...readDexSnapshot(response(),'SPX',session,now),reference:735};
-  assert.deepEqual(dexLinePoints(snapshot,5),[{price:732.5,delta:-.5},{price:735,delta:1}]);
+  assert.deepEqual(dexLinePoints(snapshot,5),[{strike:7325,net:-700,price:732.5,delta:-.5},{strike:7350,net:1400,price:735,delta:1}]);
   const flat={...snapshot,rows:[{strike:7350,net:0},{strike:7400,net:0}]};
   assert.ok(dexLinePoints(flat,5).every(point=>point.delta===0));
 });
+
+test('DEX totals use signed source rows and exclude unavailable legacy Call/Put splits',()=>{
+  const legacy={spot:100, rows:[{strike:100,net:15},{strike:120,net:-10}]};
+  assert.deepEqual(dexTotals(legacy.rows),{net:5,call:null,put:null});
+  assert.deepEqual(dexTotals(dexRowsInRange(legacy,5)),{net:15,call:null,put:null});
+  assert.equal(dexTotals([]),null);
+  assert.deepEqual(dexTotals([{net:9,call:14,put:-5},{net:-2,call:3,put:-5}]),{net:7,call:17,put:-10});
+  const data=response().data;
+  data.rows[0].call=300;data.rows[0].put=-1000;
+  assert.deepEqual(readDexSnapshot({data},'SPX',session,now).rows[0],{strike:7325,net:-700,call:300,put:-1000});
+});
+
+test('smoothed curve retains every strike and creates no extra extremes or sign reversals',()=>{
+  const knots=[{price:727,delta:-.8},{price:728,delta:-.4},{price:730,delta:1},
+    {price:730.5,delta:.4},{price:733,delta:-.6}];
+  const segments=6, curve=smoothDexLine(knots,segments);
+  assert.deepEqual(curve.filter((_,i)=>i%segments===0),knots);
+  for(let i=0;i<knots.length-1;i++){
+    const left=knots[i],right=knots[i+1];
+    const direction=Math.sign(right.delta-left.delta);
+    for(let j=i*segments+1;j<=(i+1)*segments;j++){
+      assert.ok(curve[j].price>curve[j-1].price);
+      assert.ok(curve[j].delta<=Math.max(left.delta,right.delta));
+      assert.ok(curve[j].delta>=Math.min(left.delta,right.delta));
+      assert.ok((curve[j].delta-curve[j-1].delta)*direction>=0);
+    }
+  }
+});
+

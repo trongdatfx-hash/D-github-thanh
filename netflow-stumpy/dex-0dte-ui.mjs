@@ -3,7 +3,7 @@ import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
   from './gex-0dte-compare-pair.mjs?v=20261222-dex-pair1';
 import {DEX_AUTO_LIMIT, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
-  dexQuery, dexRequestSession, dexSourceInfo, keepDexSnapshot, readDexSnapshot} from './dex-0dte.mjs?v=20261223-dex-anydate1';
+  dexQuery, dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from './dex-0dte.mjs?v=20261223-dex-strikes1';
 import {ny} from './rth-structure.mjs';
 
 const LIVE_KEY = 'netflow:dex0dte:live:v1';
@@ -17,6 +17,10 @@ const timeFormat = new Intl.DateTimeFormat('vi-VN',{timeZone:'America/New_York',
   hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const SIGN_COLOR = ['#ff6870','#36e3b1'];
 const shortDay = day => day ? day.slice(8,10)+'/'+day.slice(5,7) : '';
+const netFormat = new Intl.NumberFormat('vi-VN',{signDisplay:'exceptZero',maximumFractionDigits:1});
+const compactNet = new Intl.NumberFormat('vi-VN',{signDisplay:'exceptZero',notation:'compact',maximumFractionDigits:1});
+const strikeFormat = new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
+const colorFor = value => value===0?'#a7b5c6':SIGN_COLOR[Number(value>0)];
 
 function getSetting(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -62,9 +66,9 @@ function restored(record) {
   return Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,safeSnapshot(record?.[symbol],symbol)]));
 }
 
-function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, points, priceToY, day) {
+function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceToY, day) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
-  const edge = x-half-2;
+  const edge = x-half-2, header=3*font+13;
   ctx.save();
   ctx.beginPath();
   ctx.rect(edge,0,half*2+4,height);
@@ -75,34 +79,80 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, points, priceT
   ctx.lineWidth=1;
   ctx.setLineDash([3,4]);
   ctx.beginPath();
-  ctx.moveTo(x,2*font+12);
+  ctx.moveTo(x,header);
   ctx.lineTo(x,height);
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.lineWidth=1.7;
-  const coords=points.map(({delta,price})=>({delta,y:priceToY(price)}));
-  function leg(a,b,color){
-    ctx.strokeStyle=color;
+
+  // Collapse nearby strike guides into one per pixel band while keeping the strongest.
+  const guides=new Map();
+  for(const point of model?.strikes??[]){
+    const y=priceToY(point.price);
+    if(!Number.isFinite(y)||y<header||y>=height)continue;
+    const bucket=Math.floor(y/4);
+    const prior=guides.get(bucket);
+    if(!prior||Math.abs(point.net)>Math.abs(prior.net))guides.set(bucket,{...point,y});
+  }
+  ctx.lineWidth=1;
+  for(const mark of guides.values()){
+    ctx.globalAlpha=mark.net===0?.16:.30;
+    ctx.strokeStyle=colorFor(mark.net);
     ctx.beginPath();
-    ctx.moveTo(x+a.delta*half,a.y);
-    ctx.lineTo(x+b.delta*half,b.y);
+    ctx.moveTo(edge+2,mark.y);
+    ctx.lineTo(x+half,mark.y);
     ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+
+  const segments=new Map();
+  const coords=(model?.curve??[]).map(({delta,price})=>({delta,y:priceToY(price)}));
+  function leg(a,b,sign){
+    if(!segments.has(sign))segments.set(sign,[]);
+    segments.get(sign).push([a,b]);
   }
   for(let i=1;i<coords.length;i++){
     const a=coords[i-1],b=coords[i];
     if(!Number.isFinite(a.y)||!Number.isFinite(b.y) ||
-        Math.min(a.y,b.y)>height || Math.max(a.y,b.y)<2*font+12)continue;
+        Math.min(a.y,b.y)>height || Math.max(a.y,b.y)<header)continue;
     if(a.delta*b.delta<0){
       const fraction=-a.delta/(b.delta-a.delta);
       const mid={delta:0,y:a.y+fraction*(b.y-a.y)};
-      leg(a,mid,SIGN_COLOR[Number(a.delta>=0)]);
-      leg(mid,b,SIGN_COLOR[Number(b.delta>=0)]);
+      leg(a,mid,Math.sign(a.delta));
+      leg(mid,b,Math.sign(b.delta));
     }else{
-      leg(a,b,a.delta===0&&b.delta===0?'#a7b5c6':SIGN_COLOR[Number(a.delta+b.delta>=0)]);
+      leg(a,b,Math.sign(a.delta+b.delta));
     }
   }
+  ctx.lineWidth=1.8;
+  ctx.lineJoin='round';
+  for(const [sign,pieces] of segments){
+    ctx.strokeStyle=colorFor(sign);
+    ctx.beginPath();
+    for(const [a,b] of pieces){
+      ctx.moveTo(x+a.delta*half,a.y);
+      ctx.lineTo(x+b.delta*half,b.y);
+    }
+    ctx.stroke();
+  }
+
+  // Label a few strong strikes with their original SPX or SPY strike prices.
+  const labels=[];
+  const ranked=[...guides.values()].filter(mark=>mark.net!==0).sort((a,b)=>Math.abs(b.net)-Math.abs(a.net));
+  for(const mark of ranked){
+    if(labels.length===4)break;
+    if(mark.y<header+font || labels.some(y=>Math.abs(y-mark.y)<font+4))continue;
+    labels.push(mark.y);
+    const text=strikeFormat.format(mark.strike);
+    ctx.font=`600 ${font-1}px sans-serif`;
+    ctx.textAlign='left';
+    ctx.fillStyle='#091526e8';
+    ctx.fillRect(edge+2,mark.y-font,ctx.measureText(text).width+7,font+3);
+    ctx.fillStyle=colorFor(mark.net);
+    ctx.fillText(text,edge+5,mark.y,half*2-10);
+  }
+
   ctx.fillStyle='#091526';
-  ctx.fillRect(edge,0,half*2+4,2*font+12);
+  ctx.fillRect(edge,0,half*2+4,header);
   ctx.textAlign='center';
   ctx.font=`600 ${font}px sans-serif`;
   ctx.fillStyle=old?'#ff9f43':'#e2e8f0';
@@ -111,6 +161,10 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, points, priceT
   ctx.fillStyle=old?'#ff9f43':'#afc6dc';
   const label=snapshot?(old?'Phiên ':'')+shortDay(snapshot.date)+' '+timeFormat.format(snapshot.timestamp)+(snapshot.referenceFallback?' ~':' NY'):'Chưa có dữ liệu';
   ctx.fillText(label,x,2*font+7,half*2);
+  if(model?.all){
+    ctx.fillStyle=colorFor(model.all.net);
+    ctx.fillText('Net '+compactNet.format(model.all.net)+' cp EQ',x,3*font+8,half*2);
+  }
   ctx.restore();
 }
 
@@ -134,7 +188,10 @@ export function mountGex({price,context,chartSetup=null}) {
     <label class="dex-toggle"><input type="checkbox" data-show> Hiện hai phổ line</label>
     <label>Phạm vi quanh giá nguồn<select data-range><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>
     <small class="dex-help">Trái SPX · phải SPY. Delta ròng của dealer theo strike. Mỗi phổ có thang độ rộng riêng.</small>
-    <small data-symbol="SPX" role="status"></small><small data-symbol="SPY" role="status"></small>
+    <small data-symbol="SPX" role="status"></small><p data-net="SPX"></p>
+    <details data-strikes="SPX"><summary>Strike SPX</summary><div class="dex-strikes"></div></details>
+    <small data-symbol="SPY" role="status"></small><p data-net="SPY"></p>
+    <details data-strikes="SPY"><summary>Strike SPY</summary><div class="dex-strikes"></div></details>
     <button class="profile-save" type="button">Lưu hai phổ DEX</button>
     <button class="profile-restore" type="button">Khôi phục phổ DEX đã lưu</button>
     <small data-store role="status"></small>
@@ -154,6 +211,11 @@ export function mountGex({price,context,chartSetup=null}) {
     .dex-panel button{min-height:34px}
     .dex-panel small{font-size:11px;line-height:1.45;color:#b6c8dd}
     .dex-panel [data-usage]{font-weight:600;color:#9de4f4}
+    .dex-panel p[data-net]{margin:0;font-size:12px;font-weight:600}
+    .dex-strikes{max-height:200px;overflow:auto}
+    .dex-strikes table{width:100%;border-collapse:collapse;text-align:right;font-size:11px}
+    .dex-strikes th,.dex-strikes td{padding:4px 6px;border-bottom:1px solid #293c55}
+    .dex-strikes th{position:sticky;top:0;background:#101e30}
     @media(max-width:600px){.dex-panel{top:66px;max-height:calc(100dvh - 76px)}.dex-panel select,.dex-panel input:not([type=checkbox]){font-size:16px}}
   `;
   settings.append(style);
@@ -163,6 +225,8 @@ export function mountGex({price,context,chartSetup=null}) {
   const remember=find('[data-remember]'), fetchButton=find('[data-fetch]'), saveButton=find('.profile-save');
   const restoreButton=find('.profile-restore'), storeStatus=find('[data-store]'), usage=find('[data-usage]'), schedule=find('[data-schedule]');
   const status=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-symbol="${symbol}"]`)]));
+  const totals=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-net="${symbol}"]`)]));
+  const strikeDetails=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-strikes="${symbol}"]`)]));
   const messages={};
   let snapshots={}, lines={}, savedKey='', savedId='', busy=false, lastSlot='', budget=null, restoring=false, initialized=false;
   const pausedInMemory=new Map();
@@ -175,15 +239,63 @@ export function mountGex({price,context,chartSetup=null}) {
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
       const x=i===0?right-2*half-9:right;
-      drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,snapshots[symbol],lines[symbol]??[],measure,day);
+      drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,snapshots[symbol],lines[symbol],measure,day);
     }
   });
   price.attachPrimitive(primitive);
 
   function repaint(){
-    lines=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,dexLinePoints(snapshots[symbol],range)]));
+    lines=Object.fromEntries(DEX_SYMBOLS.map(symbol=>{
+      const snapshot=snapshots[symbol];
+      const strikes=dexLinePoints(snapshot,range);
+      const rows=dexRowsInRange(snapshot,range);
+      return [symbol,{strikes,curve:smoothDexLine(strikes),rows,all:dexTotals(snapshot?.rows??[]),local:dexTotals(rows)}];
+    }));
+    for(const symbol of DEX_SYMBOLS){
+      const model=lines[symbol], node=totals[symbol];
+      if(!model.all){
+        node.textContent='Net DEX · chưa có dữ liệu';
+        node.style.color='#a7b5c6';
+      }else{
+        const {net,call,put}=model.all;
+        const total='Net DEX '+netFormat.format(net)+' cp tương đương';
+        const local=range?' · vùng '+(model.local?netFormat.format(model.local.net):'—'):'';
+        const split=call===null?'':' · Call '+netFormat.format(call)+' · Put '+netFormat.format(put);
+        node.textContent=total+local+split;
+        node.style.color=colorFor(net);
+      }
+      if(strikeDetails[symbol].open)renderStrikes(symbol);
+    }
     primitive.redraw();
   }
+
+  function renderStrikes(symbol){
+    const detail=strikeDetails[symbol], box=detail.querySelector('.dex-strikes');
+    const rows=lines[symbol]?.rows??[];
+    box.replaceChildren();
+    if(!rows.length){box.textContent='Chưa có strike trong phạm vi.';return;}
+    const table=document.createElement('table');
+    const head=table.createTHead().insertRow();
+    for(const name of ['Strike '+symbol,'Giá SPYUSDT','Net DEX (cp EQ)']){
+      const th=document.createElement('th');
+      th.textContent=name;
+      head.append(th);
+    }
+    const body=table.createTBody();
+    const ratio=snapshots[symbol].reference/snapshots[symbol].spot;
+    for(const row of rows){
+      const entry=body.insertRow();
+      entry.insertCell().textContent=strikeFormat.format(row.strike);
+      entry.insertCell().textContent=strikeFormat.format(row.strike*ratio);
+      const net=entry.insertCell();
+      net.textContent=netFormat.format(row.net);
+      net.style.color=colorFor(row.net);
+    }
+    box.append(table);
+  }
+  for(const symbol of DEX_SYMBOLS)strikeDetails[symbol].addEventListener('toggle',()=>{
+    if(strikeDetails[symbol].open)renderStrikes(symbol);
+  });
 
   function setPrefs(){
     setSetting(PREFS_KEY,{enabled:toggle.checked,range,updatedAt:Date.now()});
@@ -353,6 +465,7 @@ export function mountGex({price,context,chartSetup=null}) {
             if(source.delayed&&(source.freePrevious||(source.date&&source.date<today.day))){
               setPause(id,symbol,{reason:source.date?'Nguồn trễ · phiên '+source.date:'Nguồn chỉ có phiên trước'});
             }
+
             const latest=readDexSnapshot(body,symbol,today);
             if(today.live&&!latest.delayed)setPause(id,symbol,null);
             const prior=snapshots[symbol];
@@ -418,3 +531,4 @@ export function mountGex({price,context,chartSetup=null}) {
     return {version:12,source:'TRADYTICS',group:'dex0dte-pair',enabled:toggle.checked,range,panelOpen:settings.open};
   }};
 }
+

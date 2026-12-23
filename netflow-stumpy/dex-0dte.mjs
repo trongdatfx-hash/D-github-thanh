@@ -76,7 +76,8 @@ export function readDexSnapshot(body, symbol, session, now = Date.now()) {
       throw Error('Strike, Delta hoặc đáo hạn DEX không khớp phiên.');
     }
     seen.add(row.strike);
-    return {strike:row.strike, net:row.net};
+    return {strike:row.strike, net:row.net,
+      ...(Number.isFinite(row.call) && Number.isFinite(row.put) ? {call:row.call, put:row.put} : {})};
   }).sort((a,b) => a.strike-b.strike);
   return {symbol,date,timestamp,spot,rows,delayed:source.delayed};
 }
@@ -87,9 +88,59 @@ export function keepDexSnapshot(previous, latest) {
   return previous;
 }
 
-export function dexLinePoints(snapshot, range) {
-  if (!snapshot) return [];
-  const rows = snapshot.rows.filter(row => !range || Math.abs(row.strike / snapshot.spot - 1) <= range / 100);
-  const peak = rows.reduce((max, row) => Math.max(max, Math.abs(row.net)), 0);
-  return rows.map(row => ({price:row.strike * (snapshot.reference / snapshot.spot), delta:peak > 0 ? row.net / peak : 0}));
+export function dexRowsInRange(snapshot, range) {
+  return snapshot?.rows.filter(row => !range || Math.abs(row.strike / snapshot.spot - 1) <= range / 100) ?? [];
 }
+
+export function dexTotals(rows) {
+  if (!rows.length) return null;
+  let net=0, call=0, put=0, split=true;
+  for (const row of rows) {
+    net+=row.net;
+    if (Number.isFinite(row.call) && Number.isFinite(row.put)) {
+      call+=row.call;
+      put+=row.put;
+    } else split=false;
+  }
+  return {net, call:split?call:null, put:split?put:null};
+}
+
+export function dexLinePoints(snapshot, range) {
+  const rows=dexRowsInRange(snapshot, range);
+  const peak = rows.reduce((max, row) => Math.max(max, Math.abs(row.net)), 0);
+  return rows.map(row => ({strike:row.strike, net:row.net, price:row.strike * (snapshot.reference / snapshot.spot), delta:peak > 0 ? row.net / peak : 0}));
+}
+
+/** Smooth the curve between strike observations with monotone cubic interpolation. */
+export function smoothDexLine(points, steps=4) {
+  if (points.length<3) return points;
+  const widths=[], slopes=[];
+  for (let i=1;i<points.length;i++) {
+    const width=points[i].price-points[i-1].price;
+    if (!(width>0)) return points;
+    widths.push(width);
+    slopes.push((points[i].delta-points[i-1].delta)/width);
+  }
+  const tangents=[slopes[0]];
+  for (let i=1;i<points.length-1;i++) {
+    const a=slopes[i-1], b=slopes[i];
+    const left=widths[i-1], right=widths[i];
+    const first=2*right+left, second=right+2*left;
+    tangents.push(a*b>0 ? (first+second)/(first/a+second/b) : 0);
+  }
+  tangents.push(slopes.at(-1));
+  const result=[points[0]];
+  for (let i=0;i<widths.length;i++) {
+    const a=points[i], b=points[i+1], width=widths[i];
+    const min=Math.min(a.delta,b.delta), max=Math.max(a.delta,b.delta);
+    for (let j=1;j<steps;j++) {
+      const t=j/steps, t2=t*t, t3=t2*t;
+      const delta=(2*t3-3*t2+1)*a.delta+(t3-2*t2+t)*width*tangents[i]
+        +(-2*t3+3*t2)*b.delta+(t3-t2)*width*tangents[i+1];
+      result.push({price:a.price+t*width, delta:Math.max(min,Math.min(max,delta))});
+    }
+    result.push(b);
+  }
+  return result;
+}
+
