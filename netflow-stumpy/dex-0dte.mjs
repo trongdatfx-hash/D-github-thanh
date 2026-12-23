@@ -56,7 +56,7 @@ export function readDexSnapshot(body, symbol, session, now = Date.now()) {
   const source = dexSourceInfo(body);
   const date = isDate(data?.date) ? data.date : source.date;
   const timestamp = Date.parse(data?.time);
-  if (!date || !isUsMarketTradingDay(date) || date > session.day || (source.date && source.date !== date)) {
+  if (!date || !isUsMarketTradingDay(date) || (source.date && source.date !== date)) {
     throw Error('Ngày phiên DEX chưa hợp lệ.');
   }
   if (!Number.isFinite(timestamp) || timestamp > now + 60000 ||
