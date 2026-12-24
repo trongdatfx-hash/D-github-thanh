@@ -2,7 +2,7 @@ import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1'
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
   from './gex-0dte-compare-pair.mjs?v=20261222-dex-pair1';
-import {DEX_AUTO_LIMIT, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
+import {DEX_AUTO_LIMIT, DEX_AUTO_MINUTES, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
   dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from './dex-0dte.mjs?v=20261224-dex-schedule2';
 import {ny} from './rth-structure.mjs';
 import {AUTO_CHOICES, EXPOSURE_MODES, exposureLabel, exposureUnit, selectedAutoSymbols, exposureQuery, readGammaSnapshot} from './exposure-pair.mjs?v=20261224-gex-schedule1';
@@ -20,16 +20,28 @@ const PREFS_KEY = 'netflow:dex0dte:prefs:v1';
 const PAUSE_KEY = 'netflow:gex5dte-pair:pause:v1:';
 const BATCH_LOCK = 'netflow:0dte-right-profile:v1:batch';
 const RANGES = [1,2,5,0];
-const timeFormat = new Intl.DateTimeFormat('vi-VN',{timeZone:'America/New_York',
-  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-const dateTimeFormat = new Intl.DateTimeFormat('vi-VN',{timeZone:'America/New_York',
-  day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const vnTime = {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
+const timeFormat = new Intl.DateTimeFormat('vi-VN',vnTime);
+const shortDateTimeFormat = new Intl.DateTimeFormat('vi-VN',{...vnTime,
+  day:'2-digit',month:'2-digit',second:'2-digit'});
+const dateTimeFormat = new Intl.DateTimeFormat('vi-VN',{...vnTime,
+  day:'2-digit',month:'2-digit',year:'numeric',second:'2-digit'});
 const SIGN_COLOR = ['#ff6870','#36e3b1'];
-const shortDay = day => day ? day.slice(8,10)+'/'+day.slice(5,7) : '';
 const netFormat = new Intl.NumberFormat('vi-VN',{signDisplay:'exceptZero',maximumFractionDigits:1});
 const compactNet = new Intl.NumberFormat('vi-VN',{signDisplay:'exceptZero',notation:'compact',maximumFractionDigits:1});
 const strikeFormat = new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
 const colorFor = value => value===0?'#a7b5c6':SIGN_COLOR[Number(value>0)];
+
+function localAutoSchedule(nyDay){
+  // UTC noon and all scheduled calls fall on the same New York day, after any DST change.
+  const noon=Date.parse(nyDay+'T12:00:00Z');
+  const anchor=ny(noon).minute;
+  const local=minute=>timeFormat.format(noon+(minute-anchor)*60000);
+  const opening=DEX_AUTO_MINUTES.slice(0,-5);
+  const later=DEX_AUTO_MINUTES.slice(-5).map(local).join(', ');
+  return 'Giờ VN · '+local(opening[0])+'–'+local(opening.at(-1))+' mỗi 4 phút · '+later+
+    ' · từ '+local(DEX_AUTO_MINUTES.at(-1)+1)+' gọi tay.';
+}
 
 function getSetting(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -151,10 +163,10 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, mode
   ctx.fillText(symbol+' '+exposureLabel(mode),x,font+4,half*2);
   ctx.font=`500 ${font-1}px sans-serif`;
   ctx.fillStyle=old?'#ff9f43':'#afc6dc';
-  const label=snapshot?'Snapshot '+shortDay(ny(snapshot.timestamp).day)+' '+timeFormat.format(snapshot.timestamp)+' NY':'Snapshot · chưa có';
+  const label=snapshot?'Snapshot '+shortDateTimeFormat.format(snapshot.timestamp)+' VN':'Snapshot · chưa có';
   ctx.fillText(label,x,2*font+7,half*2);
   ctx.fillStyle='#afc6dc';
-  const called=lastCall?'API '+shortDay(ny(lastCall.at).day)+' '+timeFormat.format(lastCall.at)+' NY':'API · chưa ghi';
+  const called=lastCall?'API '+shortDateTimeFormat.format(lastCall.at)+' VN':'API · chưa ghi';
   ctx.fillText(called,x,3*font+8,half*2);
   if(model?.all){
     ctx.fillStyle=colorFor(model.all.net);
@@ -239,6 +251,7 @@ export function mountGex({price,context,chartSetup=null}) {
   const datasets={dex:{},gex:{}};
   let lines={}, savedKey='', savedId='', busy=false, lastSlot='', budget=null, restoring=false, initialized=false;
   const pausedInMemory=new Map();
+  let scheduleDay='', scheduleText='';
 
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize})=>{
     if(!toggle.checked||context().symbol!=='SPYUSDT'||mediaSize.width<185)return;
@@ -380,18 +393,19 @@ export function mountGex({price,context,chartSetup=null}) {
       const info=snapshot?' · phiên '+snapshot.date+(snapshot.spotFallback?' · trục strike SPY 1:1':'')+(snapshot.referenceFallback?' · quy đổi xấp xỉ (thiếu giá SPYUSDT lịch sử)':''):
         '';
       const called=lastCalls[mode][symbol];
-      setText(snapshotTimes[symbol],'Giờ snapshot · '+(snapshot?dateTimeFormat.format(snapshot.timestamp)+' NY':'chưa có dữ liệu'));
-      setText(apiTimes[symbol],'Giờ gọi API cuối · '+(called?dateTimeFormat.format(called.at)+' NY · '+(called.auto?'tự động':'gọi tay'):'chưa ghi trên thiết bị'));
+      setText(snapshotTimes[symbol],'Giờ snapshot · '+(snapshot?dateTimeFormat.format(snapshot.timestamp)+' giờ VN':'chưa có dữ liệu'));
+      setText(apiTimes[symbol],'Giờ gọi API cuối · '+(called?dateTimeFormat.format(called.at)+' giờ VN · '+(called.auto?'tự động':'gọi tay'):'chưa ghi trên thiết bị'));
       setText(status[symbol],symbol+info+(prior?' · dữ liệu trễ/cũ':'')+
         (pause?' · '+pause.reason+' · tự động dừng':messages[mode][symbol]?.text?' · '+messages[mode][symbol].text:''));
     }
     settings.toggleAttribute('data-stale',toggle.checked&&stale);
     setText(summary,exposureLabel(mode)+' · '+(!toggle.checked?'TẮT':available===0?'CHỜ DATA':stale?'KIỂM TRA PHIÊN':'BẬT'));
+    if(scheduleDay!==day){scheduleDay=day;scheduleText=localAutoSchedule(day);}
     const autoSymbols=selectedAutoSymbols(autoChoice);
     const allPaused=autoSymbols.length>0&&Boolean(savedId)&&autoSymbols.every(symbol=>paused(savedId,symbol,mode));
     setText(schedule,!autoSymbols.length?'Tự động đang tắt.':!savedKey?'Lưu khóa API trên thiết bị để gọi theo lịch.':allPaused?
       'Tự động đã dừng hôm nay do nguồn trễ hoặc lỗi quyền.':
-      exposureLabel(mode)+' · '+autoSymbols.join(' + ')+' · NY 09:31–10:27 mỗi 4 phút · 10:31, 10:39, 10:47, 10:56, 11:14 · từ 11:15 gọi tay.');
+      exposureLabel(mode)+' · '+autoSymbols.join(' + ')+' · '+scheduleText);
     gexButton.disabled=!initialized||busy||restoring;
     saveButton.textContent='Lưu hai phổ '+exposureLabel(mode);
     restoreButton.textContent='Khôi phục phổ '+exposureLabel(mode)+' đã lưu';
