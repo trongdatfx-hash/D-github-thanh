@@ -3,14 +3,19 @@ import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
   from './gex-0dte-compare-pair.mjs?v=20261222-dex-pair1';
 import {DEX_AUTO_LIMIT, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
-  dexQuery, dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from './dex-0dte.mjs?v=20261223-dex-strikes1';
+  dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from './dex-0dte.mjs?v=20261223-dex-strikes1';
 import {ny} from './rth-structure.mjs';
+import {AUTO_CHOICES, EXPOSURE_MODES, exposureLabel, exposureUnit, selectedAutoSymbols, exposureQuery, readGammaSnapshot} from './exposure-pair.mjs?v=20261224-gex-schedule1';
 
 const LIVE_KEY = 'netflow:dex0dte:live:v1';
 const BACKUP_KEY = 'netflow:dex0dte:saved:v1';
+const GEX_LIVE_KEY = 'netflow:gex5dte-pair:live:v1';
+const GEX_BACKUP_KEY = 'netflow:gex5dte-pair:saved:v1';
+const liveKey = mode => mode==='gex'?GEX_LIVE_KEY:LIVE_KEY;
+const backupKey = mode => mode==='gex'?GEX_BACKUP_KEY:BACKUP_KEY;
 const BUDGET_KEY = 'netflow:dex0dte:auto:v1';
 const PREFS_KEY = 'netflow:dex0dte:prefs:v1';
-const PAUSE_KEY = 'netflow:dex0dte:pause:v1:';
+const PAUSE_KEY = 'netflow:gex5dte-pair:pause:v1:';
 const BATCH_LOCK = 'netflow:0dte-right-profile:v1:batch';
 const RANGES = [1,2,5,0];
 const timeFormat = new Intl.DateTimeFormat('vi-VN',{timeZone:'America/New_York',
@@ -66,7 +71,7 @@ function restored(record) {
   return Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,safeSnapshot(record?.[symbol],symbol)]));
 }
 
-function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceToY, day) {
+function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceToY, day, mode) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
   const edge = x-half-2, header=3*font+13;
   ctx.save();
@@ -139,21 +144,21 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceTo
   ctx.textAlign='center';
   ctx.font=`600 ${font}px sans-serif`;
   ctx.fillStyle=old?'#ff9f43':'#e2e8f0';
-  ctx.fillText(symbol+' DEX 0DTE',x,font+4,half*2);
+  ctx.fillText(symbol+' '+exposureLabel(mode),x,font+4,half*2);
   ctx.font=`500 ${font-1}px sans-serif`;
   ctx.fillStyle=old?'#ff9f43':'#afc6dc';
   const label=snapshot?(old?'Phiên ':'')+shortDay(snapshot.date)+' '+timeFormat.format(snapshot.timestamp)+(snapshot.referenceFallback?' ~':' NY'):'Chưa có dữ liệu';
   ctx.fillText(label,x,2*font+7,half*2);
   if(model?.all){
     ctx.fillStyle=colorFor(model.all.net);
-    ctx.fillText('Net '+compactNet.format(model.all.net)+' cp EQ',x,3*font+8,half*2);
+    ctx.fillText('Net '+compactNet.format(model.all.net)+ ' '+exposureUnit(mode),x,3*font+8,half*2);
   }
   ctx.restore();
 }
 
 export function mountGex({price,context,chartSetup=null}) {
   const label=document.createElement('label');
-  label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">DEX 0DTE';
+  label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">GEX / DEX';
   const alignment=document.getElementById('alignment')?.closest('label');
   if(alignment)alignment.after(label);else document.querySelector('.toggles').append(label);
   const toggle=label.querySelector('input');
@@ -163,24 +168,31 @@ export function mountGex({price,context,chartSetup=null}) {
   toggle.checked=usePrefs ? preferences.enabled??savedSetup?.enabled??true : savedSetup.enabled??true;
   let range=usePrefs ? preferences.range??savedSetup?.range : savedSetup.range;
   if(!RANGES.includes(range)) range=5;
+  let mode=usePrefs?preferences.mode??savedSetup?.mode:savedSetup?.mode;
+  if(!EXPOSURE_MODES.includes(mode))mode='dex';
+  let autoChoice=usePrefs?preferences.autoChoice??savedSetup?.autoChoice:savedSetup?.autoChoice;
+  if(!AUTO_CHOICES.includes(autoChoice))autoChoice='both';
 
   const settings=document.createElement('details');
   settings.id='gex-settings';
   settings.open=Boolean(savedSetup?.panelOpen);
-  settings.innerHTML=`<summary>DEX 0DTE</summary><section class="dex-panel">
+  settings.innerHTML=`<summary>GEX / DEX</summary><section class="dex-panel">
+    <label>Phổ hiển thị<select data-mode><option value="dex">DEX 0DTE · SPX / SPY</option><option value="gex">GEX 5DTE · SPX / SPY</option></select></label>
     <label class="dex-toggle"><input type="checkbox" data-show> Hiện hai phổ line</label>
     <label>Phạm vi quanh giá nguồn<select data-range><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>
-    <small class="dex-help">Trái SPX · phải SPY. Delta ròng của dealer theo strike. Mỗi phổ có thang độ rộng riêng.</small>
+    <small class="dex-help">Trái SPX · phải SPY. Exposure ròng của dealer theo strike. Mỗi phổ có thang độ rộng riêng.</small>
     <small data-symbol="SPX" role="status"></small><p data-net="SPX"></p>
     <details data-strikes="SPX"><summary>Strike SPX</summary><div class="dex-strikes"></div></details>
     <small data-symbol="SPY" role="status"></small><p data-net="SPY"></p>
     <details data-strikes="SPY"><summary>Strike SPY</summary><div class="dex-strikes"></div></details>
-    <button class="profile-save" type="button">Lưu hai phổ DEX</button>
-    <button class="profile-restore" type="button">Khôi phục phổ DEX đã lưu</button>
+    <button class="profile-save" type="button">Lưu hai phổ</button>
+    <button class="profile-restore" type="button">Khôi phục phổ đã lưu</button>
     <small data-store role="status"></small>
     <label>Khóa API Tradytics<input data-key type="password" autocomplete="off" spellcheck="false"></label>
     <label class="dex-toggle"><input type="checkbox" data-remember> Lưu khóa mã hóa trên thiết bị</label>
-    <button data-fetch type="button">Gọi DEX ngay</button>
+    <label>GEX 5DTE theo kế hoạch<select data-auto><option value="both">SPX + SPY (tối đa 40 lượt)</option><option value="SPX">Chỉ SPX (tối đa 20 lượt)</option><option value="SPY">Chỉ SPY (tối đa 20 lượt)</option><option value="off">Tắt tự động</option></select></label>
+    <button data-fetch type="button">Gọi DEX 0DTE ngay · SPX + SPY</button>
+    <button data-fetch-gex type="button">Gọi GEX 5DTE ngay · SPX + SPY</button>
     <small data-usage role="status"></small><small data-schedule></small>
   </section>`;
   const style=document.createElement('style');
@@ -205,13 +217,15 @@ export function mountGex({price,context,chartSetup=null}) {
   document.querySelector('.chart-actions').append(settings);
   const find=selector=>settings.querySelector(selector);
   const summary=find('summary'), show=find('[data-show]'), select=find('[data-range]'), keyInput=find('[data-key]');
-  const remember=find('[data-remember]'), fetchButton=find('[data-fetch]'), saveButton=find('.profile-save');
+  const remember=find('[data-remember]'), fetchButton=find('[data-fetch]'), gexButton=find('[data-fetch-gex]'), saveButton=find('.profile-save');
+  const modeSelect=find('[data-mode]'), autoSelect=find('[data-auto]');
   const restoreButton=find('.profile-restore'), storeStatus=find('[data-store]'), usage=find('[data-usage]'), schedule=find('[data-schedule]');
   const status=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-symbol="${symbol}"]`)]));
   const totals=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-net="${symbol}"]`)]));
   const strikeDetails=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-strikes="${symbol}"]`)]));
-  const messages={};
-  let snapshots={}, lines={}, savedKey='', savedId='', busy=false, lastSlot='', budget=null, restoring=false, initialized=false;
+  const messages={dex:{},gex:{}};
+  const datasets={dex:{},gex:{}};
+  let lines={}, savedKey='', savedId='', busy=false, lastSlot='', budget=null, restoring=false, initialized=false;
   const pausedInMemory=new Map();
 
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize})=>{
@@ -222,14 +236,14 @@ export function mountGex({price,context,chartSetup=null}) {
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
       const x=i===0?right-2*half-9:right;
-      drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,snapshots[symbol],lines[symbol],measure,day);
+      drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,datasets[mode][symbol],lines[symbol],measure,day,mode);
     }
   });
   price.attachPrimitive(primitive);
 
   function repaint(){
     lines=Object.fromEntries(DEX_SYMBOLS.map(symbol=>{
-      const snapshot=snapshots[symbol];
+      const snapshot=datasets[mode][symbol];
       const strikes=dexLinePoints(snapshot,range);
       const rows=dexRowsInRange(snapshot,range);
       return [symbol,{strikes,curve:smoothDexLine(strikes),rows,all:dexTotals(snapshot?.rows??[]),local:dexTotals(rows)}];
@@ -237,11 +251,11 @@ export function mountGex({price,context,chartSetup=null}) {
     for(const symbol of DEX_SYMBOLS){
       const model=lines[symbol], node=totals[symbol];
       if(!model.all){
-        node.textContent='Net DEX · chưa có dữ liệu';
+        node.textContent='Net '+exposureLabel(mode)+' · chưa có dữ liệu';
         node.style.color='#a7b5c6';
       }else{
         const {net,call,put}=model.all;
-        const total='Net DEX '+netFormat.format(net)+' cp tương đương';
+        const total='Net '+exposureLabel(mode)+' '+netFormat.format(net)+' '+exposureUnit(mode);
         const local=range?' · vùng '+(model.local?netFormat.format(model.local.net):'—'):'';
         const split=call===null?'':' · Call '+netFormat.format(call)+' · Put '+netFormat.format(put);
         node.textContent=total+local+split;
@@ -259,13 +273,13 @@ export function mountGex({price,context,chartSetup=null}) {
     if(!rows.length){box.textContent='Chưa có strike trong phạm vi.';return;}
     const table=document.createElement('table');
     const head=table.createTHead().insertRow();
-    for(const name of ['Strike '+symbol,'Giá SPYUSDT','Net DEX (cp EQ)']){
+    for(const name of ['Strike '+symbol,'Giá SPYUSDT','Net '+exposureLabel(mode)+' ('+exposureUnit(mode)+')']){
       const th=document.createElement('th');
       th.textContent=name;
       head.append(th);
     }
     const body=table.createTBody();
-    const ratio=snapshots[symbol].reference/snapshots[symbol].spot;
+    const ratio=datasets[mode][symbol].reference/datasets[mode][symbol].spot;
     for(const row of rows){
       const entry=body.insertRow();
       entry.insertCell().textContent=strikeFormat.format(row.strike);
@@ -281,7 +295,7 @@ export function mountGex({price,context,chartSetup=null}) {
   });
 
   function setPrefs(){
-    setSetting(PREFS_KEY,{enabled:toggle.checked,range,updatedAt:Date.now()});
+    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,autoChoice,updatedAt:Date.now()});
   }
   function visible(value){
     show.checked=toggle.checked=value;
@@ -291,6 +305,18 @@ export function mountGex({price,context,chartSetup=null}) {
   }
   show.checked=toggle.checked;
   select.value=String(range);
+  modeSelect.value=mode;autoSelect.value=autoChoice;
+  function setMode(value){
+    if(!EXPOSURE_MODES.includes(value))return;
+    mode=value;modeSelect.value=mode;setPrefs();present();repaint();
+  }
+  modeSelect.addEventListener('change',()=>setMode(modeSelect.value));
+  autoSelect.addEventListener('change',()=>{autoChoice=autoSelect.value;setPrefs();present();});
+  globalThis.addEventListener('storage',event=>{
+    if(event.key!==PREFS_KEY)return;
+    const latest=getSetting(PREFS_KEY,{}).autoChoice;
+    if(AUTO_CHOICES.includes(latest)){autoChoice=latest;autoSelect.value=latest;present();}
+  });
   show.addEventListener('change',()=>visible(show.checked));
   toggle.addEventListener('change',()=>visible(toggle.checked));
   select.addEventListener('change',()=>{
@@ -302,11 +328,13 @@ export function mountGex({price,context,chartSetup=null}) {
   function paused(id,symbol){
     if(!id)return null;
     const key=pauseKey(id,symbol);
-    return getSetting(key,pausedInMemory.get(key)??null);
+    const state=getSetting(key,pausedInMemory.get(key)??null);
+    return state?.day===ny(Date.now()).day?state:null;
   }
   function setPause(id,symbol,state){
     if(!id)return;
     const key=pauseKey(id,symbol);
+    if(state)state={...state,day:ny(Date.now()).day};
     pausedInMemory.set(key,state);
     setSetting(key,state);
   }
@@ -317,28 +345,33 @@ export function mountGex({price,context,chartSetup=null}) {
     const u=readUsage();
     const attempts=budget?.day===ny(Date.now()).day ? budget.claims.length : 0;
     const account=u.accountUsed==null?'':' · Tài khoản '+u.accountUsed+'/'+u.accountLimit;
-    setText(usage,'Tự động '+attempts+'/'+DEX_AUTO_LIMIT+' · Thiết bị '+u.attempts+'/50'+account);
+    setText(usage,'GEX tự động '+attempts+'/'+DEX_AUTO_LIMIT+' · Thiết bị '+u.attempts+'/50'+account);
   }
   function present(){
     const day=ny(Date.now()).day;
     let stale=false, available=0;
     for(const symbol of DEX_SYMBOLS){
-      const snapshot=snapshots[symbol], pause=paused(savedId,symbol);
+      const snapshot=datasets[mode][symbol], pause=mode==='gex'?paused(savedId,symbol):null;
       if(snapshot)available++;
       const prior=Boolean(snapshot && (snapshot.date!==day||snapshot.delayed||snapshot.referenceFallback));
-      const waiting=prior||Boolean(pause)||!snapshot||Boolean(messages[symbol]?.error);
+      const waiting=prior||Boolean(pause)||!snapshot||Boolean(messages[mode][symbol]?.error);
       stale ||= waiting;
       status[symbol].toggleAttribute('data-stale',waiting);
       const info=snapshot?'phiên '+snapshot.date+' · '+timeFormat.format(snapshot.timestamp)+' NY'+(snapshot.spotFallback?' · trục strike SPY 1:1':'')+(snapshot.referenceFallback?' · quy đổi xấp xỉ (thiếu giá SPYUSDT lịch sử)':''):
         'chưa có snapshot';
       setText(status[symbol],symbol+' · '+info+(prior?' · dữ liệu trễ/cũ':'')+
-        (pause?' · '+pause.reason+' · tự động dừng':messages[symbol]?.text?' · '+messages[symbol].text:''));
+        (pause?' · '+pause.reason+' · tự động dừng':messages[mode][symbol]?.text?' · '+messages[mode][symbol].text:''));
     }
     settings.toggleAttribute('data-stale',toggle.checked&&stale);
-    setText(summary,'DEX 0DTE · '+(!toggle.checked?'TẮT':available===0?'CHỜ DATA':stale?'KIỂM TRA PHIÊN':'BẬT'));
-    const allPaused=Boolean(savedId)&&DEX_SYMBOLS.every(symbol=>paused(savedId,symbol));
-    setText(schedule, allPaused?'Tự động đã dừng cho cả hai mã. Gọi tay để kiểm tra lại quyền dữ liệu.'
-      : 'New York · 09:31–10:27 mỗi 4 phút · 10:31, 10:39, 10:47, 10:56, 11:06 · từ 11:15 gọi tay.');
+    setText(summary,exposureLabel(mode)+' · '+(!toggle.checked?'TẮT':available===0?'CHỜ DATA':stale?'KIỂM TRA PHIÊN':'BẬT'));
+    const autoSymbols=selectedAutoSymbols(autoChoice);
+    const allPaused=autoSymbols.length>0&&Boolean(savedId)&&autoSymbols.every(symbol=>paused(savedId,symbol));
+    setText(schedule,'DEX 0DTE chỉ gọi tay. '+(!autoSymbols.length?'GEX tự động đang tắt.':!savedKey?'Lưu khóa API trên thiết bị để chạy GEX theo lịch.':allPaused?
+      'GEX tự động đã dừng hôm nay do nguồn trễ hoặc lỗi quyền.':
+      'GEX 5DTE '+autoSymbols.join(' + ')+' · NY 09:31–10:27 mỗi 4 phút · 10:31, 10:39, 10:47, 10:56, 11:06.'));
+    gexButton.disabled=!initialized||busy||restoring;
+    saveButton.textContent='Lưu hai phổ '+exposureLabel(mode);
+    restoreButton.textContent='Khôi phục phổ '+exposureLabel(mode)+' đã lưu';
     fetchButton.disabled=!initialized||busy||restoring;
     saveButton.disabled=!initialized||restoring||!available;
     restoreButton.disabled=!initialized||busy||restoring;
@@ -369,14 +402,15 @@ export function mountGex({price,context,chartSetup=null}) {
   });
   const ready=Promise.all([
     loadKey(),
-    profileStore(LIVE_KEY).then(record=>{ snapshots=restored(record); }).catch(()=>{}),
+    profileStore(LIVE_KEY).then(record=>{ datasets.dex=restored(record); }).catch(()=>{}),
+    profileStore(GEX_LIVE_KEY).then(record=>{ datasets.gex=restored(record); }).catch(()=>{}),
     profileStore(BUDGET_KEY).then(record=>{ budget=record; }).catch(()=>{})
   ]).then(()=>{initialized=true;present();repaint();});
   present();
 
   saveButton.addEventListener('click',async()=>{
     try{
-      await profileStore(BACKUP_KEY,snapshots);
+      await profileStore(backupKey(mode),datasets[mode]);
       setText(storeStatus,'Đã lưu hai phổ trên thiết bị.');
     }catch{
       setText(storeStatus,'Chưa lưu được bản phổ trên thiết bị.');
@@ -387,17 +421,18 @@ export function mountGex({price,context,chartSetup=null}) {
     restoring=true;
     present();
     try{
-      const backup=restored(await profileStore(BACKUP_KEY));
+      const restoringMode=mode;
+      const backup=restored(await profileStore(backupKey(restoringMode)));
       if(!DEX_SYMBOLS.some(symbol=>backup[symbol])){
-        setText(storeStatus,'Chưa có bản DEX đã lưu.');
+        setText(storeStatus,'Chưa có bản phổ đã lưu.');
         return;
       }
-      snapshots=backup;
-      await profileStore(LIVE_KEY,snapshots);
-      setText(storeStatus,'Đã khôi phục phổ DEX đã lưu.');
+      datasets[restoringMode]=backup;
+      await profileStore(liveKey(restoringMode),backup);
+      setText(storeStatus,'Đã khôi phục phổ '+exposureLabel(restoringMode)+' đã lưu.');
       repaint();
     }catch{
-      setText(storeStatus,'Chưa khôi phục được phổ DEX.');
+      setText(storeStatus,'Chưa khôi phục được phổ.');
     }finally{
       restoring=false;
       present();
@@ -406,13 +441,13 @@ export function mountGex({price,context,chartSetup=null}) {
 
   function mayRequest(automatic){
     const {accountLimit,accountUsed,attempts}=readUsage();
-    if(Date.now()<cooldown()||attempts>=50)return false;
+    if(Date.now()<cooldown()||attempts>=(automatic?DEX_AUTO_LIMIT:50))return false;
     if(accountLimit>0 && accountUsed >= (automatic ? Math.min(DEX_AUTO_LIMIT,accountLimit) : accountLimit))return false;
     return true;
   }
 
-  async function run(session=null){
-    if(busy||restoring)return;
+  async function run(kind,session=null){
+    if(busy||restoring||!EXPOSURE_MODES.includes(kind)||(session&&kind!=='gex'))return;
     busy=true;
     present();
     const typed=session?'':keyInput.value.trim();
@@ -421,39 +456,39 @@ export function mountGex({price,context,chartSetup=null}) {
       await ready;
       const key=typed||savedKey;
       if(!key){
-        if(!session)setText(storeStatus,'Dán khóa API Tradytics để gọi DEX.');
+        if(!session)setText(storeStatus,'Dán khóa API Tradytics để gọi '+exposureLabel(kind)+'.');
         return;
       }
       const id=typed&&typed!==savedKey?await credentialId(key):savedId;
       const fetchPair=async()=>{
         const today=dexRequestSession(Date.now());
-        for(const symbol of DEX_SYMBOLS){
-          if(session&&paused(id,symbol))continue;
+        for(const symbol of (session?selectedAutoSymbols(autoChoice):DEX_SYMBOLS)){
+          if(session&&(!selectedAutoSymbols(autoChoice).includes(symbol)||paused(id,symbol)))continue;
           if(!mayRequest(Boolean(session))){
             if(!session)setText(storeStatus,'Đang chờ hạn mức Tradytics hoặc thời gian thử lại.');
             break;
           }
           try{
-            const params=dexQuery(symbol,today);
+            const params=exposureQuery(kind,symbol,today);
             if(session){
               const record=await reserveAuto(session,symbol);
               if(!record)continue;
               budget=record;
             }
-            const body=await request('options/exposure',params,key,symbol+' DEX 0DTE',response=>{
+            const body=await request('options/exposure',params,key,symbol+' '+exposureLabel(kind),response=>{
               accepted ||= Boolean(response?.ok);
               accountInfo();
             });
             const source=dexSourceInfo(body);
-            if(source.delayed&&(source.freePrevious||(source.date&&source.date<today.day))){
+            if(kind==='gex'&&source.delayed&&(source.freePrevious||(source.date&&source.date<today.day))){
               setPause(id,symbol,{reason:source.date?'Nguồn trễ · phiên '+source.date:'Nguồn chỉ có phiên trước'});
             }
 
-            const latest=readDexSnapshot(body,symbol,today);
-            if(today.live&&!latest.delayed)setPause(id,symbol,null);
-            const prior=snapshots[symbol];
-            if(prior?.date===latest.date&&keepDexSnapshot(prior,latest)===prior&&!prior.referenceFallback){
-              messages[symbol]={text:'chưa có snapshot mới'};
+            const latest=kind==='gex'?readGammaSnapshot(body,symbol):readDexSnapshot(body,symbol,today);
+            if(kind==='gex'&&today.live&&!latest.delayed&&latest.date===today.day)setPause(id,symbol,null);
+            const prior=datasets[kind][symbol];
+            if(prior&&(latest.date<prior.date||(latest.date===prior.date&&keepDexSnapshot(prior,latest)===prior&&!prior.referenceFallback))){
+              messages[kind][symbol]={text:'chưa có snapshot mới'};
               continue;
             }
             let reference,referenceFallback=false;
@@ -464,20 +499,20 @@ export function mountGex({price,context,chartSetup=null}) {
               reference={price:symbol==='SPX'?latest.spot/10:latest.spot};
               referenceFallback=true;
             }
-            snapshots={...snapshots,[symbol]:{...latest,spot:latest.spot??reference.price,spotFallback:!latest.spot,reference:reference.price,referenceFallback}};
-            messages[symbol]={text:'đã cập nhật'};
-            await profileStore(LIVE_KEY,snapshots).catch(()=>setText(storeStatus,'Dữ liệu mới đang hiển thị, chưa ghi được vào thiết bị.'));
+            datasets[kind]={...datasets[kind],[symbol]:{...latest,spot:latest.spot??reference.price,spotFallback:!latest.spot,reference:reference.price,referenceFallback}};
+            messages[kind][symbol]={text:'đã cập nhật'};
+            await profileStore(liveKey(kind),datasets[kind]).catch(()=>setText(storeStatus,'Dữ liệu mới đang hiển thị, chưa ghi được vào thiết bị.'));
             repaint();
           }catch(error){
-            if(error?.status===401||error?.status===403)setPause(id,symbol,{reason:'HTTP '+error.status});
-            messages[symbol]={text:error?.message??'Không lấy được DEX.',error:true};
+            if(kind==='gex'&&(error?.status===401||error?.status===403))setPause(id,symbol,{reason:'HTTP '+error.status});
+            messages[kind][symbol]={text:error?.message??'Không lấy được '+exposureLabel(kind)+'.',error:true};
           }finally{
             present();
           }
         }
       };
       const locks=globalThis.navigator?.locks;
-      if(locks)await locks.request(BATCH_LOCK,{ifAvailable:true},lock=>lock?fetchPair():undefined);
+      if(locks)await locks.request(BATCH_LOCK,{ifAvailable:true},lock=>{if(lock)return fetchPair();if(!session)setText(storeStatus,'Tab khác đang gọi API. Vui lòng thử lại.');});
       else await fetchPair();
     }finally{
       if(typed&&accepted&&remember.checked&&typed!==savedKey){
@@ -491,27 +526,29 @@ export function mountGex({price,context,chartSetup=null}) {
       present();
     }
   }
-  fetchButton.addEventListener('click',()=>{void run().catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu DEX.'));});
+  fetchButton.addEventListener('click',()=>{setMode('dex');void run('dex').catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu DEX.'));});
+  gexButton.addEventListener('click',()=>{setMode('gex');void run('gex').catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu GEX.'));});
   let displayedDay=ny(Date.now()).day;
   function tick(){
     const day=ny(Date.now()).day;
     if(day!==displayedDay){displayedDay=day;primitive.redraw();}
     present();
     if(document.hidden||busy||restoring||!savedKey||!mayRequest(true)||
-        DEX_SYMBOLS.every(symbol=>paused(savedId,symbol)))return;
+        !selectedAutoSymbols(autoChoice).some(symbol=>!paused(savedId,symbol)))return;
     const session=dexAutoSession(Date.now());
     if(!session)return;
     const slot=session.day+':'+session.minute;
     if(slot===lastSlot)return;
     lastSlot=slot;
-    void run(session).catch(()=>setText(storeStatus,'Lượt DEX theo lịch chưa hoàn tất.'));
+    void run('gex',session).catch(()=>setText(storeStatus,'Lượt GEX theo lịch chưa hoàn tất.'));
   }
   void ready.then(tick);
   setInterval(tick,5000);
   document.addEventListener('visibilitychange',tick);
   return {update:()=>primitive.redraw(),async saveSetup(){
     await ready;
-    return {version:12,source:'TRADYTICS',group:'dex0dte-pair',enabled:toggle.checked,range,panelOpen:settings.open};
+    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,panelOpen:settings.open};
   }};
 }
+
 
