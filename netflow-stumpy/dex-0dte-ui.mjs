@@ -89,6 +89,7 @@ function restored(record) {
 
 function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
+  const barScale = mode==='gex' ? -half : half;
   const edge = x-half-2, header=4*font+14;
   ctx.save();
   ctx.beginPath();
@@ -118,7 +119,7 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, mode
   }
   ctx.globalAlpha=.55;
   for(const {delta,y} of bars.values()){
-    const end=x+delta*half;
+    const end=x+delta*barScale;
     ctx.fillStyle=colorFor(delta);
     ctx.fillRect(Math.min(x,end),y-thickness/2,Math.abs(end-x),thickness);
   }
@@ -149,8 +150,8 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, mode
     ctx.strokeStyle=colorFor(sign);
     ctx.beginPath();
     for(const [a,b] of pieces){
-      ctx.moveTo(x+a.delta*half,a.y);
-      ctx.lineTo(x+b.delta*half,b.y);
+      ctx.moveTo(x+a.delta*barScale,a.y);
+      ctx.lineTo(x+b.delta*barScale,b.y);
     }
     ctx.stroke();
   }
