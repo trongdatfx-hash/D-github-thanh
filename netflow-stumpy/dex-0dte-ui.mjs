@@ -89,7 +89,7 @@ function restored(record) {
 
 function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
-  const barScale = mode==='gex' ? -half : half;
+  const barScale = -half;
   const edge = x-half-2, header=4*font+14;
   ctx.save();
   ctx.beginPath();
