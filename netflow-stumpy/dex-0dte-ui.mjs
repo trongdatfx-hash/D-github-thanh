@@ -14,12 +14,16 @@ const GEX_BACKUP_KEY = 'netflow:gex5dte-pair:saved:v1';
 const liveKey = mode => mode==='gex'?GEX_LIVE_KEY:LIVE_KEY;
 const backupKey = mode => mode==='gex'?GEX_BACKUP_KEY:BACKUP_KEY;
 const BUDGET_KEY = 'netflow:dex0dte:auto:v1';
+const LAST_CALL_PREFIX = 'netflow:exposure-pair:last-call:v1:';
+const lastCallKey = (mode,symbol) => LAST_CALL_PREFIX+mode+':'+symbol;
 const PREFS_KEY = 'netflow:dex0dte:prefs:v1';
 const PAUSE_KEY = 'netflow:gex5dte-pair:pause:v1:';
 const BATCH_LOCK = 'netflow:0dte-right-profile:v1:batch';
 const RANGES = [1,2,5,0];
 const timeFormat = new Intl.DateTimeFormat('vi-VN',{timeZone:'America/New_York',
   hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const dateTimeFormat = new Intl.DateTimeFormat('vi-VN',{timeZone:'America/New_York',
+  day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const SIGN_COLOR = ['#ff6870','#36e3b1'];
 const shortDay = day => day ? day.slice(8,10)+'/'+day.slice(5,7) : '';
 const netFormat = new Intl.NumberFormat('vi-VN',{signDisplay:'exceptZero',maximumFractionDigits:1});
@@ -71,9 +75,9 @@ function restored(record) {
   return Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,safeSnapshot(record?.[symbol],symbol)]));
 }
 
-function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceToY, day, mode) {
+function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
-  const edge = x-half-2, header=3*font+13;
+  const edge = x-half-2, header=4*font+14;
   ctx.save();
   ctx.beginPath();
   ctx.rect(edge,0,half*2+4,height);
@@ -147,11 +151,14 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, model, priceTo
   ctx.fillText(symbol+' '+exposureLabel(mode),x,font+4,half*2);
   ctx.font=`500 ${font-1}px sans-serif`;
   ctx.fillStyle=old?'#ff9f43':'#afc6dc';
-  const label=snapshot?(old?'Phiên ':'')+shortDay(snapshot.date)+' '+timeFormat.format(snapshot.timestamp)+(snapshot.referenceFallback?' ~':' NY'):'Chưa có dữ liệu';
+  const label=snapshot?'Snapshot '+shortDay(ny(snapshot.timestamp).day)+' '+timeFormat.format(snapshot.timestamp)+' NY':'Snapshot · chưa có';
   ctx.fillText(label,x,2*font+7,half*2);
+  ctx.fillStyle='#afc6dc';
+  const called=lastCall?'API '+shortDay(ny(lastCall.at).day)+' '+timeFormat.format(lastCall.at)+' NY':'API · chưa ghi';
+  ctx.fillText(called,x,3*font+8,half*2);
   if(model?.all){
     ctx.fillStyle=colorFor(model.all.net);
-    ctx.fillText('Net '+compactNet.format(model.all.net)+ ' '+exposureUnit(mode),x,3*font+8,half*2);
+    ctx.fillText('Net '+compactNet.format(model.all.net)+ ' '+exposureUnit(mode),x,4*font+9,half*2);
   }
   ctx.restore();
 }
@@ -181,9 +188,9 @@ export function mountGex({price,context,chartSetup=null}) {
     <label class="dex-toggle"><input type="checkbox" data-show> Hiện hai phổ line</label>
     <label>Phạm vi quanh giá nguồn<select data-range><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>
     <small class="dex-help">Trái SPX · phải SPY. Exposure ròng của dealer theo strike. Mỗi phổ có thang độ rộng riêng.</small>
-    <small data-symbol="SPX" role="status"></small><p data-net="SPX"></p>
+    <div class="dex-times"><small data-symbol="SPX" role="status"></small><small data-snapshot="SPX"></small><small data-last-call="SPX"></small></div><p data-net="SPX"></p>
     <details data-strikes="SPX"><summary>Strike SPX</summary><div class="dex-strikes"></div></details>
-    <small data-symbol="SPY" role="status"></small><p data-net="SPY"></p>
+    <div class="dex-times"><small data-symbol="SPY" role="status"></small><small data-snapshot="SPY"></small><small data-last-call="SPY"></small></div><p data-net="SPY"></p>
     <details data-strikes="SPY"><summary>Strike SPY</summary><div class="dex-strikes"></div></details>
     <button class="profile-save" type="button">Lưu hai phổ</button>
     <button class="profile-restore" type="button">Khôi phục phổ đã lưu</button>
@@ -205,6 +212,7 @@ export function mountGex({price,context,chartSetup=null}) {
     .dex-panel input:not([type=checkbox]),.dex-panel select{box-sizing:border-box;width:100%;color:inherit;background:#17283c;border:1px solid #496178;border-radius:5px;padding:7px}
     .dex-panel button{min-height:34px}
     .dex-panel small{font-size:11px;line-height:1.45;color:#b6c8dd}
+    .dex-times{display:grid;gap:2px}
     .dex-panel [data-usage]{font-weight:600;color:#9de4f4}
     .dex-panel p[data-net]{margin:0;font-size:12px;font-weight:600}
     .dex-strikes{max-height:200px;overflow:auto}
@@ -221,6 +229,10 @@ export function mountGex({price,context,chartSetup=null}) {
   const modeSelect=find('[data-mode]'), autoSelect=find('[data-auto]');
   const restoreButton=find('.profile-restore'), storeStatus=find('[data-store]'), usage=find('[data-usage]'), schedule=find('[data-schedule]');
   const status=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-symbol="${symbol}"]`)]));
+  const snapshotTimes=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-snapshot="${symbol}"]`)]));
+  const apiTimes=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-last-call="${symbol}"]`)]));
+  const lastCalls=Object.fromEntries(EXPOSURE_MODES.map(kind=>[kind,Object.fromEntries(
+    DEX_SYMBOLS.map(symbol=>[symbol,getSetting(lastCallKey(kind,symbol),null)]))]));
   const totals=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-net="${symbol}"]`)]));
   const strikeDetails=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-strikes="${symbol}"]`)]));
   const messages={dex:{},gex:{}};
@@ -236,7 +248,7 @@ export function mountGex({price,context,chartSetup=null}) {
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
       const x=i===0?right-2*half-9:right;
-      drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,datasets[mode][symbol],lines[symbol],measure,day,mode);
+      drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
     }
   });
   price.attachPrimitive(primitive);
@@ -313,6 +325,14 @@ export function mountGex({price,context,chartSetup=null}) {
   modeSelect.addEventListener('change',()=>setMode(modeSelect.value));
   autoSelect.addEventListener('change',()=>{autoChoice=autoSelect.value;setPrefs();present();});
   globalThis.addEventListener('storage',event=>{
+    if(event.key?.startsWith(LAST_CALL_PREFIX)){
+      const [kind,symbol]=event.key.slice(LAST_CALL_PREFIX.length).split(':');
+      if(EXPOSURE_MODES.includes(kind)&&DEX_SYMBOLS.includes(symbol)){
+        lastCalls[kind][symbol]=getSetting(event.key,null);
+        if(kind===mode){present();primitive.redraw();}
+      }
+      return;
+    }
     if(event.key!==PREFS_KEY)return;
     const latest=getSetting(PREFS_KEY,{}).autoChoice;
     if(AUTO_CHOICES.includes(latest)){autoChoice=latest;autoSelect.value=latest;present();}
@@ -357,9 +377,12 @@ export function mountGex({price,context,chartSetup=null}) {
       const waiting=prior||Boolean(pause)||!snapshot||Boolean(messages[mode][symbol]?.error);
       stale ||= waiting;
       status[symbol].toggleAttribute('data-stale',waiting);
-      const info=snapshot?'phiên '+snapshot.date+' · '+timeFormat.format(snapshot.timestamp)+' NY'+(snapshot.spotFallback?' · trục strike SPY 1:1':'')+(snapshot.referenceFallback?' · quy đổi xấp xỉ (thiếu giá SPYUSDT lịch sử)':''):
-        'chưa có snapshot';
-      setText(status[symbol],symbol+' · '+info+(prior?' · dữ liệu trễ/cũ':'')+
+      const info=snapshot?' · phiên '+snapshot.date+(snapshot.spotFallback?' · trục strike SPY 1:1':'')+(snapshot.referenceFallback?' · quy đổi xấp xỉ (thiếu giá SPYUSDT lịch sử)':''):
+        '';
+      const called=lastCalls[mode][symbol];
+      setText(snapshotTimes[symbol],'Giờ snapshot · '+(snapshot?dateTimeFormat.format(snapshot.timestamp)+' NY':'chưa có dữ liệu'));
+      setText(apiTimes[symbol],'Giờ gọi API cuối · '+(called?dateTimeFormat.format(called.at)+' NY · '+(called.auto?'tự động':'gọi tay'):'chưa ghi trên thiết bị'));
+      setText(status[symbol],symbol+info+(prior?' · dữ liệu trễ/cũ':'')+
         (pause?' · '+pause.reason+' · tự động dừng':messages[mode][symbol]?.text?' · '+messages[mode][symbol].text:''));
     }
     settings.toggleAttribute('data-stale',toggle.checked&&stale);
@@ -462,6 +485,13 @@ export function mountGex({price,context,chartSetup=null}) {
       const id=typed&&typed!==savedKey?await credentialId(key):savedId;
       const fetchPair=async()=>{
         const today=dexRequestSession(Date.now());
+        const responses=[];
+        function showFailure(symbol,error){
+          if(error?.status===401||error?.status===403)setPause(id,symbol,kind,{reason:'HTTP '+error.status});
+          messages[kind][symbol]={text:error?.message??'Không lấy được '+exposureLabel(kind)+'.',error:true};
+          present();
+        }
+        // Send each Tradytics request before waiting for chart-price lookups.
         for(const symbol of (session?selectedAutoSymbols(autoChoice):DEX_SYMBOLS)){
           if(session&&(kind!==mode||!selectedAutoSymbols(autoChoice).includes(symbol)||paused(id,symbol,kind)))continue;
           if(!mayRequest(Boolean(session))){
@@ -478,7 +508,19 @@ export function mountGex({price,context,chartSetup=null}) {
             const body=await request('options/exposure',params,key,symbol+' '+exposureLabel(kind),response=>{
               accepted ||= Boolean(response?.ok);
               accountInfo();
+            },()=>{
+              const called={at:Date.now(),auto:Boolean(session)};
+              lastCalls[kind][symbol]=called;
+              setSetting(lastCallKey(kind,symbol),called);
+              if(kind===mode){present();primitive.redraw();}
             });
+            responses.push({symbol,body});
+          }catch(error){
+            showFailure(symbol,error);
+          }
+        }
+        for(const {symbol,body} of responses){
+          try{
             const source=dexSourceInfo(body);
             if(source.delayed&&(source.freePrevious||(source.date&&source.date<today.day))){
               setPause(id,symbol,kind,{reason:source.date?'Nguồn trễ · phiên '+source.date:'Nguồn chỉ có phiên trước'});
@@ -504,8 +546,7 @@ export function mountGex({price,context,chartSetup=null}) {
             await profileStore(liveKey(kind),datasets[kind]).catch(()=>setText(storeStatus,'Dữ liệu mới đang hiển thị, chưa ghi được vào thiết bị.'));
             repaint();
           }catch(error){
-            if(error?.status===401||error?.status===403)setPause(id,symbol,kind,{reason:'HTTP '+error.status});
-            messages[kind][symbol]={text:error?.message??'Không lấy được '+exposureLabel(kind)+'.',error:true};
+            showFailure(symbol,error);
           }finally{
             present();
           }
