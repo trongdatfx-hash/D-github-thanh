@@ -5,7 +5,7 @@ export const DEX_SYMBOLS = Object.freeze(['SPX', 'SPY']);
 export const DEX_AUTO_LIMIT = 40;
 export const DEX_AUTO_MINUTES = Object.freeze([
   571,575,579,583,587,591,595,599,603,607,611,615,619,623,627,
-  631,639,647,656,666
+  631,639,647,656,674
 ]);
 const AUTO_STOP = 675;
 const isDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);

@@ -100,3 +100,8 @@ test('smoothed curve retains every strike and creates no extra extremes or sign 
   }
 });
 
+
+test('last automatic slot is 11:14 New York',()=>{
+  assert.equal(dexAutoSession(Date.parse('2026-12-22T16:14:00Z')).minute,674);
+  assert.equal(dexAutoSession(Date.parse('2026-12-22T16:06:00Z')),null);
+});
