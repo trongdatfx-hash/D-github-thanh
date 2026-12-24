@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-23T17:29:40.875Z",
+  "updatedAt": "2026-12-24T09:15:09.515Z",
   "events": [
     {
       "title": "Private Sector Credit m/m",
@@ -366,22 +366,12 @@
     {
       "title": "BOJ Gov Ueda Speaks",
       "country": "JPY",
-      "date": "2026-12-24T01:05:00.000Z",
-      "timestamp": 1798074300000,
+      "date": "2026-12-24T03:44:00.000Z",
+      "timestamp": 1798083840000,
       "impact": "High",
       "actual": "",
       "forecast": "",
       "previous": ""
-    },
-    {
-      "title": "Foreign Direct Investment ytd/y",
-      "country": "CNY",
-      "date": "2026-12-24T07:02:00.000Z",
-      "timestamp": 1798095720000,
-      "impact": "Low",
-      "actual": "",
-      "forecast": "",
-      "previous": "-2.4%"
     },
     {
       "title": "German Bank Holiday",
@@ -462,6 +452,16 @@
       "actual": "",
       "forecast": "",
       "previous": ""
+    },
+    {
+      "title": "Foreign Direct Investment ytd/y",
+      "country": "CNY",
+      "date": "2026-12-25T07:02:00.000Z",
+      "timestamp": 1798182120000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": "-2.4%"
     },
     {
       "title": "German Bank Holiday",
