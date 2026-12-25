@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-24T09:15:09.515Z",
+  "updatedAt": "2026-12-25T15:40:12.466Z",
   "events": [
     {
       "title": "Private Sector Credit m/m",
@@ -454,16 +454,6 @@
       "previous": ""
     },
     {
-      "title": "Foreign Direct Investment ytd/y",
-      "country": "CNY",
-      "date": "2026-12-25T07:02:00.000Z",
-      "timestamp": 1798182120000,
-      "impact": "Low",
-      "actual": "",
-      "forecast": "",
-      "previous": "-2.4%"
-    },
-    {
       "title": "German Bank Holiday",
       "country": "EUR",
       "date": "2026-12-25T07:02:00.000Z",
@@ -492,6 +482,16 @@
       "actual": "",
       "forecast": "",
       "previous": ""
+    },
+    {
+      "title": "Foreign Direct Investment ytd/y",
+      "country": "CNY",
+      "date": "2026-12-25T09:00:00.000Z",
+      "timestamp": 1798189200000,
+      "impact": "Low",
+      "actual": "",
+      "forecast": "",
+      "previous": "-2.4%"
     },
     {
       "title": "Bank Holiday",
