@@ -1,9 +1,10 @@
+import {gammaField,drawField} from './btc-gex-field.mjs?v=20261224-btc-signed1';
 import {watchOkxExposure,validOkxSnapshot} from './okx-options.mjs?v=20261205-okx1';
 const exposureSlice=(snapshot,mode='all',now=Date.now())=>{if(mode!=='nearest')return snapshot;const part=snapshot?.byExpiry?.filter(p=>p.expiryAt>now).sort((a,b)=>a.expiryAt-b.expiryAt)[0];return part?{...snapshot,...part,expirations:[part.date],sliceLabel:part.date}:null;};
 import {btcExposureView} from './btc-exposure-view.mjs?v=20261204-btc-live2';
 import {writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
-import {drawGex} from './gex-profile.mjs?v=20261204-btc-scale1';
+import {drawGex,gexLayout} from './gex-profile.mjs?v=20261204-btc-scale1';
 import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20261204-btc-scale1';
 import {btcGexDexZones,drawBtcGexDexZones} from './gex-dex-zones.mjs?v=20261212-native-zones1';
 import {btcGexAccelerationZones} from './gex-acceleration-zones.mjs?v=20261212-native-zones1';
@@ -13,7 +14,7 @@ export function mountGex({chart,price,context}){
  const label=document.createElement('label');label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox" checked>Phổ GEX BTC'.replaceAll('BTC',SHORT);
  document.getElementById('cvd-spectrum-toggle').closest('label').after(label);
  const panel=document.createElement('details');panel.id='gex-settings';
- panel.innerHTML='<summary>GEX / DEX · Binance</summary><div class="btc-options-panel"><label>Nguồn GEX / DEX <select id="btc-options-source"><option value="OKX_OPTIONS">OKX Options · BTC/USD</option></select></label><label>Đáo hạn <select id="btc-options-group"><option value="5dte">5DTE · 5 ngày tới</option><option value="eow">EOW · tới đáo hạn thứ Sáu</option></select></label><label>Xem <select id="btc-options-slice"><option value="all">Tổng nhóm đáo hạn</option><option value="nearest">Kỳ đáo hạn gần nhất</option></select></label><label>Vùng GEX / DEX <select id="btc-gex-range"><option value="5">±5%</option><option value="10" selected>±10%</option><option value="18">±18%</option></select></label><label><input id="dex-spectrum-toggle" type="checkbox" checked>Phổ DEX BTC</label><label><input id="btc-gex-zones-toggle" type="checkbox" checked>Vùng HT / KC GEX + DEX</label><label><input id="btc-gex-rth-toggle" type="checkbox" checked>Thoát nén RTH → GEX</label><label><input id="gex-line-toggle" type="checkbox" checked>Line thế năng GEX</label><label><input id="dex-line-toggle" type="checkbox" checked>Line thế năng DEX</label><button id="btc-options-refresh">Kết nối lại GEX + DEX</button><small id="btc-options-status" role="status"></small><small>HT/KC: tối đa 3 cụm strike mỗi phía; độ dài theo GEX, DEX xác nhận. Viền vàng báo giá đang thử xuyên; sau nến đóng phá biên, HT đỏ / KC xanh đến khi giá lấy lại vùng.</small><small>Thoát nén RTH: 8 nến co trong ≤2,5 ATR; nến RTH đóng vượt biên 0,25 ATR để đánh dấu đích strike GEX cùng hướng. BTC giao dịch 24/7; RTH ở đây chỉ là khung giờ New York 09:30–16:00.</small><small id="btc-options-help">Binance Options · BTC · kết nối liên tục khi trang hiển thị. Greeks nguồn 1 giây; tính lại phổ tối đa mỗi 5 giây; OI nguồn 60 giây. Tự nối lại khi mất mạng. Nhãn LIVE chỉ hiện khi Greeks và OI đều còn mới. GEX = gamma × OI × BTC² × 1%; Call dương, Put âm (quy ước mô hình). DEX = delta × OI × BTC, đơn vị USDT. Đây là exposure tính từ tổng OI, không phải vị thế ròng dealer. Strike giữ nguyên giá BTC. Biên độ phổ được chuẩn hóa riêng theo các strike đang thấy; độ dài hai phổ không dùng để so sánh đơn vị GEX với DEX. Phổ và line GEX/DEX cùng dùng vùng đã chọn ±5/10/18% quanh giá index BTC mới nhất. Dữ liệu ngoài vùng vẫn được lưu. Line là tổng hợp tương đối tại strike, không phải dự báo giá hay đường gamma tái định giá. Phân phiên New York của các chỉ báo DVP vẫn được giữ.</small></div>'.replaceAll('BTC',SHORT);
+ panel.innerHTML='<summary>GEX / DEX · Binance</summary><div class="btc-options-panel"><label>Nguồn GEX / DEX <select id="btc-options-source"><option value="OKX_OPTIONS">OKX Options · BTC/USD</option></select></label><label>Đáo hạn <select id="btc-options-group"><option value="5dte">5DTE · 5 ngày tới</option><option value="eow">EOW · tới đáo hạn thứ Sáu</option></select></label><label>Xem <select id="btc-options-slice"><option value="all">Tổng nhóm đáo hạn</option><option value="nearest">Kỳ đáo hạn gần nhất</option></select></label><label>Vùng GEX / DEX <select id="btc-gex-range"><option value="5">±5%</option><option value="10" selected>±10%</option><option value="18">±18%</option></select></label><label><input id="dex-spectrum-toggle" type="checkbox" checked>Phổ DEX BTC</label><label><input id="btc-gex-zones-toggle" type="checkbox" checked>Vùng HT / KC GEX + DEX</label><label><input id="btc-gex-rth-toggle" type="checkbox" checked>Thoát nén RTH → GEX</label><label><input id="gex-line-toggle" type="checkbox" checked>Đường phổ GEX nét liền</label><label><input id="btc-field-line" type="checkbox" checked>Đường thế năng nét đứt</label><label><input id="btc-field-zones" type="checkbox" checked>Vùng hút ước tính</label><small>Nét đứt xanh trái: GEX ròng dương · đỏ cam phải: GEX ròng âm. Thanh dài hơn biểu thị vùng hút ước tính mạnh hơn. Vàng đứt: ranh giới. ATR(14) theo khung đang mở.</small><label><input id="dex-line-toggle" type="checkbox" checked>Line thế năng DEX</label><button id="btc-options-refresh">Kết nối lại GEX + DEX</button><small id="btc-options-status" role="status"></small><small>HT/KC: tối đa 3 cụm strike mỗi phía; độ dài theo GEX, DEX xác nhận. Viền vàng báo giá đang thử xuyên; sau nến đóng phá biên, HT đỏ / KC xanh đến khi giá lấy lại vùng.</small><small>Thoát nén RTH: 8 nến co trong ≤2,5 ATR; nến RTH đóng vượt biên 0,25 ATR để đánh dấu đích strike GEX cùng hướng. BTC giao dịch 24/7; RTH ở đây chỉ là khung giờ New York 09:30–16:00.</small><small id="btc-options-help">Binance Options · BTC · kết nối liên tục khi trang hiển thị. Greeks nguồn 1 giây; tính lại phổ tối đa mỗi 5 giây; OI nguồn 60 giây. Tự nối lại khi mất mạng. Nhãn LIVE chỉ hiện khi Greeks và OI đều còn mới. GEX = gamma × OI × BTC² × 1%; Call dương, Put âm (quy ước mô hình). DEX = delta × OI × BTC, đơn vị USDT. Đây là exposure tính từ tổng OI, không phải vị thế ròng dealer. Strike giữ nguyên giá BTC. Biên độ phổ được chuẩn hóa riêng theo các strike đang thấy; độ dài hai phổ không dùng để so sánh đơn vị GEX với DEX. Phổ và line GEX/DEX cùng dùng vùng đã chọn ±5/10/18% quanh giá index BTC mới nhất. Dữ liệu ngoài vùng vẫn được lưu. Line là tổng hợp tương đối tại strike, không phải dự báo giá hay đường gamma tái định giá. Phân phiên New York của các chỉ báo DVP vẫn được giữ.</small></div>'.replaceAll('BTC',SHORT);
  const style=document.createElement('style');style.textContent='#gex-settings summary{cursor:pointer;font-size:12px}.btc-options-panel{position:fixed;right:8px;top:65px;z-index:210;display:flex;flex-direction:column;gap:10px;width:min(390px,calc(100vw - 40px));max-height:75dvh;overflow:auto;padding:12px;border:1px solid #496178;border-radius:8px;background:#101e30;color:#e2e8f0;white-space:normal}.btc-options-panel label{display:flex;align-items:center;gap:6px}.btc-options-panel small{font-size:11px;line-height:1.5}.btc-options-panel button,.btc-options-panel select{min-height:36px;background:#17283c;color:#e2e8f0;border:1px solid #496178;border-radius:5px}';
  panel.append(style);document.querySelector('.chart-actions').append(panel);
  const $=id=>document.getElementById(id),toggle=label.querySelector('input'),group=$('btc-options-group'),status=$('btc-options-status'),button=$('btc-options-refresh'),srZonesToggle=$('btc-gex-zones-toggle'),rthZonesToggle=$('btc-gex-rth-toggle');
@@ -23,10 +24,11 @@ export function mountGex({chart,price,context}){
  const deribitHelp='Deribit BTC Options · Greeks qua WebSocket agg2 (2 giây); tính lại phổ tối đa mỗi 5 giây. OI công khai do sàn báo trễ 8 giờ: phổ dùng Greeks mới × OI trễ, không phải GEX/DEX hoàn toàn tức thời. GEX = gamma × OI(BTC) × index² × 1%, Call dương / Put âm; DEX = delta Black–Scholes × OI(BTC) × index, đơn vị USD, không dùng Net Transaction Delta. Không nhân OI thêm 100 hay contract size. Đây là mô hình exposure tổng OI, không xác định vị thế dealer. Strike BTC/USD giữ nguyên trên chart BTCUSDT (USD và USDT có thể chênh lệch). GEX và DEX dùng chung vùng ±5/10/18%, chuẩn hóa riêng. Chỉ chạy nguồn đang chọn; tự nối lại, tạm dừng khi ẩn trang. Phổ OI tích lũy vẫn dùng nguồn và cách tính cũ.';
  const dex=$('dex-spectrum-toggle'),gLine=$('gex-line-toggle'),dLine=$('dex-line-toggle'),slice=$('btc-options-slice'),gexRange=$('btc-gex-range'),SR_ZONES_KEY='netflow-ml:'+MARKET+':gex-dex-zones:v1',RTH_ZONES_KEY='netflow-ml:'+MARKET+':gex-rth-zones:v1',ZONE_EVENT='netflow-ml:btc:gex-zone-visibility';
  let snapshot=null,error='',derived=null,derivedFrom=null,derivedKey='',feed=null,streamState='connecting',lastPersist=0;
- function restore(){try{const p=JSON.parse(localStorage.getItem(PREF)||'null');if(p){source.value='OKX_OPTIONS';group.value=p.group==='eow'?'eow':'5dte';slice.value=p.slice==='nearest'?'nearest':'all';gexRange.value=[5,10,18].includes(Number(p.gexRangePct))?String(p.gexRangePct):'10';toggle.checked=p.enabled!==false;dex.checked=p.dexEnabled!==false;gLine.checked=p.lineEnabled!==false;dLine.checked=p.dexLineEnabled!==false;}}catch{}try{srZonesToggle.checked=localStorage.getItem(SR_ZONES_KEY)!=='false';rthZonesToggle.checked=localStorage.getItem(RTH_ZONES_KEY)!=='false';}catch{}}
+ const dashed=$('btc-field-line'),wells=$('btc-field-zones');
+ function restore(){try{const p=JSON.parse(localStorage.getItem(PREF)||'null');if(p){source.value='OKX_OPTIONS';group.value=p.group==='eow'?'eow':'5dte';slice.value=p.slice==='nearest'?'nearest':'all';gexRange.value=[5,10,18].includes(Number(p.gexRangePct))?String(p.gexRangePct):'10';toggle.checked=p.enabled!==false;dex.checked=p.dexEnabled!==false;gLine.checked=p.lineEnabled!==false;dashed.checked=p.dashed!==false;wells.checked=p.wells!==false;dLine.checked=p.dexLineEnabled!==false;}}catch{}try{srZonesToggle.checked=localStorage.getItem(SR_ZONES_KEY)!=='false';rthZonesToggle.checked=localStorage.getItem(RTH_ZONES_KEY)!=='false';}catch{}}
  function read(){snapshot=null;try{const s=JSON.parse(localStorage.getItem(cacheKey())||'null');if(valid(s))snapshot=s;}catch{}}
  restore();source.value='OKX_OPTIONS';source.disabled=true;read();
- function saveSetup(){const p={source:source.value,group:group.value,slice:slice.value,gexRangePct:Number(gexRange.value),enabled:toggle.checked,dexEnabled:dex.checked,lineEnabled:gLine.checked,dexLineEnabled:dLine.checked,srZonesEnabled:srZonesToggle.checked,rthZonesEnabled:rthZonesToggle.checked,dotsEnabled:false};writeSetupJSON(PREF,p);try{localStorage.setItem(SR_ZONES_KEY,String(srZonesToggle.checked));localStorage.setItem(RTH_ZONES_KEY,String(rthZonesToggle.checked));}catch{}return p;}
+ function saveSetup(){const p={source:source.value,group:group.value,slice:slice.value,gexRangePct:Number(gexRange.value),enabled:toggle.checked,dexEnabled:dex.checked,lineEnabled:gLine.checked,dashed:dashed.checked,wells:wells.checked,dexLineEnabled:dLine.checked,srZonesEnabled:srZonesToggle.checked,rthZonesEnabled:rthZonesToggle.checked,dotsEnabled:false};writeSetupJSON(PREF,p);try{localStorage.setItem(SR_ZONES_KEY,String(srZonesToggle.checked));localStorage.setItem(RTH_ZONES_KEY,String(rthZonesToggle.checked));}catch{}return p;}
  function presentation(s){
   const selected=exposureSlice(s,slice.value),key=slice.value+':'+gexRange.value+':'+(selected?.sliceLabel??'all');
   if(!selected)return null;
@@ -57,6 +59,25 @@ export function mountGex({chart,price,context}){
    accelerationLines.push(price.createPriceLine({price:zone.target,color,lineWidth:2,axisLabelVisible:true,title:'RTH → GEX'}));
   }
  }
+ let fieldCache=null;
+ function paintField(scope,state,p,layout,toY){
+   if(!dashed.checked&&!wells.checked)return;
+   const bars=state.bars??[],spot=bars.at(-1)?.c;
+   if(bars.length<15||!Number.isFinite(spot))return;
+   const last=bars.at(-2);
+   if(fieldCache?.profile!==p.profile||fieldCache.spot!==spot||fieldCache.last!==last||fieldCache.step!==state.step){
+     let total=0;
+     for(let i=bars.length-15;i<bars.length-1;i++){
+       const b=bars[i],prev=bars[i-1]?.c??b.o;
+       total+=Math.max(b.h,prev)-Math.min(b.l,prev);
+     }
+     const points=p.profile.bins.map(b=>({price:b.strike*p.mapping.ratio+p.mapping.offset,delta:b.sign*b.force/10}));
+     fieldCache={profile:p.profile,spot,last,step:state.step,field:gammaField(points,spot,total/14)};
+   }
+   if(!fieldCache.field)return;
+   const {x,half,font}=layout;
+   drawField(scope.context,fieldCache.field,x,half,font*(gLine.checked?3:2)+14,scope.mediaSize.height,toY,font,dashed.checked,wells.checked);
+ }
  const primitive=new SpectrumPrimitive(scope=>{
    const state=context();if(state.symbol!==MARKET||!valid(snapshot))return;
    const anchor=chart.timeScale().timeToCoordinate(state.anchor/1000);if(!Number.isFinite(anchor))return;
@@ -64,6 +85,7 @@ export function mountGex({chart,price,context}){
    if(toggle.checked)drawGex({...scope,profile:p.profile,mapping:p.mapping,anchor,priceToY,lineProfile:gLine.checked,layout:layouts?.gex});
    if(dex.checked)drawDex({...scope,snapshot:p.dex,range:0,normalizeVisible:true,priceToY,lineProfile:dLine.checked,layout:layouts?.dex??exposureLayouts(scope.mediaSize.width,anchor,true)?.gex});
    if(srZonesToggle.checked)drawBtcGexDexZones({...scope,zones:btcGexDexZones({profile:p.profile,dex:p.dex,spot:state.bars?.at(-1)?.c??snapshot.spot,referenceSpot:snapshot.spot,bars:state.bars??[],step:state.step,now:state.now??Date.now()}),priceToY});
+   if(toggle.checked)paintField(scope,state,p,layouts?.gex??gexLayout(scope.mediaSize.width,anchor),priceToY);
  });price.attachPrimitive(primitive);
  const clock=t=>new Date(t).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
  function update(){
@@ -82,7 +104,7 @@ export function mountGex({chart,price,context}){
  }
  const publishZoneToggle=(zone,enabled)=>globalThis.dispatchEvent?.(new CustomEvent(ZONE_EVENT,{detail:{zone,enabled}}));
  globalThis.addEventListener?.(ZONE_EVENT,event=>{if(event.detail?.zone==='sr')srZonesToggle.checked=Boolean(event.detail.enabled);if(event.detail?.zone==='rth')rthZonesToggle.checked=Boolean(event.detail.enabled);if(!['sr','rth'].includes(event.detail?.zone))return;try{saveSetup();}catch{}update();});
- for(const el of [toggle,dex,gLine,dLine,slice,gexRange])el.addEventListener('change',()=>{try{saveSetup();}catch{}update();});
+ for(const el of [toggle,dex,gLine,dashed,wells,dLine,slice,gexRange])el.addEventListener('change',()=>{try{saveSetup();}catch{}update();});
  srZonesToggle.addEventListener('change',()=>{publishZoneToggle('sr',srZonesToggle.checked);try{saveSetup();}catch{}update();});
  rthZonesToggle.addEventListener('change',()=>{publishZoneToggle('rth',rthZonesToggle.checked);try{saveSetup();}catch{}update();});
  for(const control of [group,source])control.addEventListener('change',()=>{persist();feed?.close();feed=null;snapshot=null;error='';read();derivedFrom=null;lastPersist=0;try{saveSetup();}catch{}connect();update();});
