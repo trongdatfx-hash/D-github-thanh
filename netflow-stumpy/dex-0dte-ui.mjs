@@ -143,12 +143,12 @@ function drawField(ctx,field,x,half,header,height,toY,font){
   }
   ctx.stroke();
   if(field.peak>0){
-    ctx.strokeStyle='#77ddff';ctx.lineWidth=1.6;ctx.beginPath();
+    ctx.strokeStyle='#77ddff';ctx.lineWidth=1.6;ctx.setLineDash([5,3]);ctx.beginPath();
     for(const p of field.curve){
       const y=toY(p.price);
       if(Number.isFinite(y))ctx.lineTo(left+span*p.depth/field.peak,y);
     }
-    ctx.stroke();
+    ctx.stroke();ctx.setLineDash([]);
   }
   if(field.boundary!==null){
     const y=toY(field.boundary);
@@ -176,6 +176,14 @@ function drawField(ctx,field,x,half,header,height,toY,font){
     lastY=y;
   }
   ctx.restore();
+}
+
+function exposureLayout(width,anchor){
+  const mobile=width<600;
+  const half=Math.min(width*(mobile?.16:.15),mobile?46:92);
+  const gap=Math.max(10,half*.2), total=4*half+gap;
+  const start=Math.max(8,Math.min(width-total-8,anchor+12));
+  return {half,mobile,centers:[start+half,start+3*half+gap]};
 }
 
 function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
@@ -274,7 +282,7 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, mode
   ctx.restore();
 }
 
-export function mountGex({price,context,chartSetup=null}) {
+export function mountGex({chart,price,context,chartSetup=null}) {
   const label=document.createElement('label');
   label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">GEX / DEX';
   const alignment=document.getElementById('alignment')?.closest('label');
@@ -391,22 +399,34 @@ export function mountGex({price,context,chartSetup=null}) {
     if(state.live&&mode==='gex'&&fieldToggle.checked)updateFields(state);
     else for(const model of Object.values(lines))model.field=null;
     const {width,height}=mediaSize;
-    const mobile=width<650, half=Math.min((width-28)/4,mobile?57:86), right=width-half-10;
+    const anchor=mode==='gex'&&Number.isFinite(state.anchor)
+      ?chart.timeScale().timeToCoordinate(state.anchor/1000):null;
+    const layout=mode==='gex'&&Number.isFinite(anchor)?exposureLayout(width,anchor):null;
+    const mobile=layout?.mobile??(width<650);
+    const half=layout?.half??Math.min((width-28)/4,mobile?57:86), right=width-half-10;
     const day=ny(Date.now()).day;
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
-      const x=i===0?right-2*half-9:right;
+      const x=layout?.centers[i]??(i===0?right-2*half-9:right);
       drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
     }
   });
   price.attachPrimitive(primitive);
+
+  function mappedSnapshot(symbol){
+    const snapshot=datasets[mode][symbol], spy=datasets[mode].SPY;
+    if(mode==='gex'&&symbol==='SPX'&&snapshot&&spy&&snapshot.date===spy.date&&!spy.referenceFallback){
+      return {...snapshot,reference:spy.reference};
+    }
+    return snapshot;
+  }
 
   function repaint(){
     fieldSwitch.hidden=legend.hidden=mode!=='gex';
     fieldSwitch.style.display=mode==='gex'?'flex':'none';
     legend.style.display=mode==='gex'&&fieldToggle.checked?'block':'none';
     lines=Object.fromEntries(DEX_SYMBOLS.map(symbol=>{
-      const snapshot=datasets[mode][symbol];
+      const snapshot=mappedSnapshot(symbol);
       const strikes=dexLinePoints(snapshot,range);
       const rows=dexRowsInRange(snapshot,range);
       return [symbol,{strikes,curve:smoothDexLine(strikes),rows,all:dexTotals(snapshot?.rows??[]),local:dexTotals(rows)}];
@@ -442,7 +462,8 @@ export function mountGex({price,context,chartSetup=null}) {
       head.append(th);
     }
     const body=table.createTBody();
-    const ratio=datasets[mode][symbol].reference/datasets[mode][symbol].spot;
+    const snapshot=mappedSnapshot(symbol);
+    const ratio=snapshot.reference/snapshot.spot;
     for(const row of rows){
       const entry=body.insertRow();
       entry.insertCell().textContent=strikeFormat.format(row.strike);
