@@ -128,7 +128,7 @@ function gammaField(points, spot, atr) {
   return {curve,peak,candidates,boundary,negative,width};
 }
 
-function drawField(ctx,field,x,half,header,height,toY,font){
+function drawField(ctx,field,x,half,header,height,toY,font,showCurve){
   const left=x-half+2, span=half*.52;
   ctx.save();
   ctx.beginPath();ctx.rect(x-half,header,half*2,height-header);ctx.clip();
@@ -142,7 +142,7 @@ function drawField(ctx,field,x,half,header,height,toY,font){
     ctx.moveTo(left,y);ctx.lineTo(left+span*Math.abs(p.delta),y);
   }
   ctx.stroke();
-  if(field.peak>0){
+  if(showCurve&&field.peak>0){
     ctx.strokeStyle='#77ddff';ctx.lineWidth=1.6;ctx.setLineDash([5,3]);ctx.beginPath();
     for(const p of field.curve){
       const y=toY(p.price);
@@ -165,8 +165,12 @@ function drawField(ctx,field,x,half,header,height,toY,font){
     ctx.fillStyle=i?'#90caff14':'#55edcd26';
     const band=Math.abs(toY(p.price+.2*field.width)-y);
     const h=Math.min(10,Math.max(2,band||2));
-    ctx.fillRect(left,y-h,half*2-2,2*h);
-    ctx.fillStyle=color;ctx.fillRect(left,y-1,half*2-2,i?1:2);
+    // Compare the two wells within this symbol, keeping a visible minimum.
+    const strength=p.score/field.candidates[0].score;
+    const length=(half*2-4)*(.12+.88*strength);
+    ctx.fillRect(left,y-h,length,2*h);
+    ctx.fillStyle=color;ctx.fillRect(left,y-1,length,i?1:2);
+    ctx.fillRect(left+length-2,y-h,2,2*h);
     if(Math.abs(y-lastY)<font+5||half<40)continue;
     const ty=y<header+font+6?y+font+3:y-4;
     if(ty>height)continue;
@@ -186,7 +190,7 @@ function exposureLayout(width,anchor){
   return {half,mobile,centers:[start+half,start+3*half+gap]};
 }
 
-function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
+function drawDexLine(ctx, {x,half,font,height,showCurve}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
   const barScale = -half;
   const edge = x-half-2, header=4*font+14+(model?.field?font+4:0);
@@ -277,7 +281,7 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, mode
     const hint=best?(Math.abs(best.price-f.spot)<.1*f.width?'≈ ':best.price>f.spot?'↑ ':'↓ ')+best.price.toFixed(2):'Chưa có vùng hút';
     ctx.fillStyle=old?'#ffb45b':best?'#55edcd':'#afc6dc';
     ctx.fillText((old?'Cũ · ':'')+hint,x,5*font+12,half*2);
-    drawField(ctx,f,x,half,header,height,priceToY,font);
+    drawField(ctx,f,x,half,header,height,priceToY,font,showCurve);
   }
   ctx.restore();
 }
@@ -365,9 +369,15 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   fieldSwitch.innerHTML='<input type="checkbox"> Trường thế năng GEX 5DTE';
   const fieldToggle=fieldSwitch.querySelector('input');
   fieldToggle.checked=(usePrefs?preferences.fieldEnabled??savedSetup?.fieldEnabled:savedSetup?.fieldEnabled)??true;
+  const curveSwitch=document.createElement('label');
+  curveSwitch.className='dex-toggle';
+  curveSwitch.innerHTML='<input type="checkbox"> Hiện đường thế năng nét đứt';
+  const curveToggle=curveSwitch.querySelector('input');
+  curveToggle.checked=(usePrefs?preferences.fieldCurve??savedSetup?.fieldCurve:savedSetup?.fieldCurve)??true;
+  curveToggle.addEventListener('change',()=>{setPrefs();primitive.redraw();});
   const legend=document.createElement('small');
-  legend.textContent='Tâm hút ước tính theo GEX dương và ATR(14) của khung đang mở. Xanh ngọc: tâm mạnh hơn · xanh nhạt: tâm thứ hai · vàng đứt: ranh giới · cam: GEX âm. Nhãn Cũ dùng dữ liệu trễ hoặc quy đổi xấp xỉ.';
-  show.closest('label').after(fieldSwitch,legend);
+  legend.textContent='Tâm hút ước tính theo GEX dương và ATR(14) của khung đang mở. Thanh càng dài, lực hút ước tính càng mạnh trong từng phổ. Xanh ngọc: tâm mạnh hơn · xanh nhạt: tâm thứ hai · vàng đứt: ranh giới · cam: GEX âm. Nhãn Cũ dùng dữ liệu trễ hoặc quy đổi xấp xỉ.';
+  show.closest('label').after(fieldSwitch,curveSwitch,legend);
   fieldToggle.addEventListener('change',()=>{setPrefs();repaint();});
 
   function updateFields(state){
@@ -408,7 +418,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
       const x=layout?.centers[i]??(i===0?right-2*half-9:right);
-      drawDexLine(ctx,{x,half,font:mobile?10:12,height},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
+      drawDexLine(ctx,{x,half,font:mobile?10:12,height,showCurve:curveToggle.checked},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
     }
   });
   price.attachPrimitive(primitive);
@@ -424,6 +434,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   function repaint(){
     fieldSwitch.hidden=legend.hidden=mode!=='gex';
     fieldSwitch.style.display=mode==='gex'?'flex':'none';
+    curveSwitch.style.display=mode==='gex'&&fieldToggle.checked?'flex':'none';
     legend.style.display=mode==='gex'&&fieldToggle.checked?'block':'none';
     lines=Object.fromEntries(DEX_SYMBOLS.map(symbol=>{
       const snapshot=mappedSnapshot(symbol);
@@ -479,7 +490,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   });
 
   function setPrefs(){
-    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,updatedAt:Date.now()});
+    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,updatedAt:Date.now()});
   }
   function visible(value){
     show.checked=toggle.checked=value;
@@ -761,7 +772,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   document.addEventListener('visibilitychange',tick);
   return {update:()=>primitive.redraw(),async saveSetup(){
     await ready;
-    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,panelOpen:settings.open};
+    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,panelOpen:settings.open};
   }};
 }
 
