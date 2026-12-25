@@ -99,7 +99,7 @@ function gammaField(points, spot, atr) {
   const positive=nearby.filter(p=>p.delta>0);
   const negative=nearby.filter(p=>p.delta<0);
   const curve=[];
-  let peak=0;
+  let peak=0,negativePeak=0;
   for(let i=-96;i<=96;i++){
     const price=spot+i*width/16;
     let depth=0;
@@ -107,7 +107,13 @@ function gammaField(points, spot, atr) {
       const distance=(price-p.price)/width;
       if(Math.abs(distance)<4)depth+=p.delta*Math.exp(-.5*distance*distance);
     }
-    curve.push({price,depth});
+    let negativeDepth=0;
+    for(const p of negative){
+      const distance=(price-p.price)/width;
+      if(Math.abs(distance)<4)negativeDepth-=p.delta*Math.exp(-.5*distance*distance);
+    }
+    negativePeak=Math.max(negativePeak,negativeDepth);
+    curve.push({price,depth,negativeDepth});
     peak=Math.max(peak,depth);
   }
   const wells=[];
@@ -125,30 +131,33 @@ function gammaField(points, spot, atr) {
     boundary=(between.find(p=>p.depth===low).price+between.findLast(p=>p.depth===low).price)/2;
   }
   const candidates=[below,above].filter(Boolean).sort((a,b)=>b.score-a.score);
-  return {curve,peak,candidates,boundary,negative,width};
+  return {curve,peak,candidates,boundary,negativePeak,width};
 }
 
 function drawField(ctx,field,x,half,header,height,toY,font,showCurve){
-  const left=x-half+2, span=half*.52;
+  const left=x-half+2, span=half-2;
   ctx.save();
   ctx.beginPath();ctx.rect(x-half,header,half*2,height-header);ctx.clip();
-  ctx.fillStyle='rgba(4,14,25,.76)';
-  ctx.fillRect(left,header,span+3,height-header);
-  ctx.strokeStyle='#ff937a';ctx.lineWidth=2;
-  ctx.beginPath();
-  for(const p of field.negative){
-    const y=toY(p.price);
-    if(!Number.isFinite(y))continue;
-    ctx.moveTo(left,y);ctx.lineTo(left+span*Math.abs(p.delta),y);
-  }
-  ctx.stroke();
-  if(showCurve&&field.peak>0){
-    ctx.strokeStyle='#77ddff';ctx.lineWidth=1.6;ctx.setLineDash([5,3]);ctx.beginPath();
-    for(const p of field.curve){
-      const y=toY(p.price);
-      if(Number.isFinite(y))ctx.lineTo(left+span*p.depth/field.peak,y);
+  const scale=Math.max(field.peak,field.negativePeak);
+  if(showCurve&&scale>0){
+    ctx.lineWidth=1.7;
+    ctx.setLineDash([5,3]);
+    for(const [key,direction,color] of [['depth',-1,'#36e3b1'],['negativeDepth',1,'#ff7955']]){
+      ctx.strokeStyle=color;
+      ctx.beginPath();
+      let active=false;
+      for(const p of field.curve){
+        const y=toY(p.price);
+        const magnitude=p[key]/scale;
+        if(!Number.isFinite(y)||magnitude<.005){active=false;continue;}
+        const px=x+direction*span*magnitude;
+        if(active)ctx.lineTo(px,y);
+        else ctx.moveTo(px,y);
+        active=true;
+      }
+      ctx.stroke();
     }
-    ctx.stroke();ctx.setLineDash([]);
+    ctx.setLineDash([]);
   }
   if(field.boundary!==null){
     const y=toY(field.boundary);
@@ -190,7 +199,7 @@ function exposureLayout(width,anchor){
   return {half,mobile,centers:[start+half,start+3*half+gap]};
 }
 
-function drawDexLine(ctx, {x,half,font,height,showCurve}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
+function drawDexLine(ctx, {x,half,font,height,showCurve,showSolid}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
   const barScale = -half;
   const edge = x-half-2, header=4*font+14+(model?.field?font+4:0);
@@ -229,7 +238,7 @@ function drawDexLine(ctx, {x,half,font,height,showCurve}, symbol, snapshot, last
   ctx.globalAlpha=1;
 
   const segments=new Map();
-  const coords=(model?.curve??[]).map(({delta,price})=>({delta,y:priceToY(price)}));
+  const coords=(showSolid?model?.curve??[]:[]).map(({delta,price})=>({delta,y:priceToY(price)}));
   function leg(a,b,sign){
     if(!segments.has(sign))segments.set(sign,[]);
     segments.get(sign).push([a,b]);
@@ -364,6 +373,12 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   const pausedInMemory=new Map();
   let scheduleDay='', scheduleText='';
 
+  const solidSwitch=document.createElement('label');
+  solidSwitch.className='dex-toggle';
+  solidSwitch.innerHTML='<input type="checkbox"> Hiện đường phổ GEX nét liền';
+  const solidToggle=solidSwitch.querySelector('input');
+  solidToggle.checked=(usePrefs?preferences.gexSolid??savedSetup?.gexSolid:savedSetup?.gexSolid)??true;
+  solidToggle.addEventListener('change',()=>{setPrefs();primitive.redraw();});
   const fieldSwitch=document.createElement('label');
   fieldSwitch.className='dex-toggle';
   fieldSwitch.innerHTML='<input type="checkbox"> Trường thế năng GEX 5DTE';
@@ -376,8 +391,8 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   curveToggle.checked=(usePrefs?preferences.fieldCurve??savedSetup?.fieldCurve:savedSetup?.fieldCurve)??true;
   curveToggle.addEventListener('change',()=>{setPrefs();primitive.redraw();});
   const legend=document.createElement('small');
-  legend.textContent='Tâm hút ước tính theo GEX dương và ATR(14) của khung đang mở. Thanh càng dài, lực hút ước tính càng mạnh trong từng phổ. Xanh ngọc: tâm mạnh hơn · xanh nhạt: tâm thứ hai · vàng đứt: ranh giới · cam: GEX âm. Nhãn Cũ dùng dữ liệu trễ hoặc quy đổi xấp xỉ.';
-  show.closest('label').after(fieldSwitch,curveSwitch,legend);
+  legend.textContent='Tâm hút ước tính theo GEX dương và ATR(14) của khung đang mở. Thanh càng dài, lực hút ước tính càng mạnh trong từng phổ. Xanh ngọc: tâm mạnh hơn · xanh nhạt: tâm thứ hai · vàng đứt: ranh giới · nét đứt xanh sang trái: GEX dương · đỏ cam sang phải: GEX âm. Nhãn Cũ dùng dữ liệu trễ hoặc quy đổi xấp xỉ.';
+  show.closest('label').after(solidSwitch,fieldSwitch,curveSwitch,legend);
   fieldToggle.addEventListener('change',()=>{setPrefs();repaint();});
 
   function updateFields(state){
@@ -418,7 +433,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
       const x=layout?.centers[i]??(i===0?right-2*half-9:right);
-      drawDexLine(ctx,{x,half,font:mobile?10:12,height,showCurve:curveToggle.checked},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
+      drawDexLine(ctx,{x,half,font:mobile?10:12,height,showCurve:curveToggle.checked,showSolid:mode!=='gex'||solidToggle.checked},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
     }
   });
   price.attachPrimitive(primitive);
@@ -432,6 +447,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   }
 
   function repaint(){
+    solidSwitch.style.display=mode==='gex'?'flex':'none';
     fieldSwitch.hidden=legend.hidden=mode!=='gex';
     fieldSwitch.style.display=mode==='gex'?'flex':'none';
     curveSwitch.style.display=mode==='gex'&&fieldToggle.checked?'flex':'none';
@@ -490,7 +506,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   });
 
   function setPrefs(){
-    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,updatedAt:Date.now()});
+    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,updatedAt:Date.now()});
   }
   function visible(value){
     show.checked=toggle.checked=value;
@@ -772,7 +788,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   document.addEventListener('visibilitychange',tick);
   return {update:()=>primitive.redraw(),async saveSetup(){
     await ready;
-    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,panelOpen:settings.open};
+    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,panelOpen:settings.open};
   }};
 }
 
