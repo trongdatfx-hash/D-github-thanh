@@ -87,10 +87,101 @@ function restored(record) {
   return Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,safeSnapshot(record?.[symbol],symbol)]));
 }
 
+// Heuristic wells on the mapped SPYUSDT axis. Negative gamma is displayed separately.
+function gammaField(points, spot, atr) {
+  const rows=points.filter(p=>Number.isFinite(p.price)&&Number.isFinite(p.delta)).sort((a,b)=>a.price-b.price);
+  if(rows.length<2||!(spot>0)||!(atr>0))return null;
+  const gaps=rows.slice(1).map((p,i)=>p.price-rows[i].price).filter(v=>v>0).sort((a,b)=>a-b);
+  if(!gaps.length)return null;
+  const width=Math.max(gaps[Math.floor((gaps.length-1)/2)]*.7,atr*.8);
+  const radius=6*width;
+  const nearby=rows.filter(p=>Math.abs(p.price-spot)<=radius+3*width);
+  const positive=nearby.filter(p=>p.delta>0);
+  const negative=nearby.filter(p=>p.delta<0);
+  const curve=[];
+  let peak=0;
+  for(let i=-96;i<=96;i++){
+    const price=spot+i*width/16;
+    let depth=0;
+    for(const p of positive){
+      const distance=(price-p.price)/width;
+      if(Math.abs(distance)<4)depth+=p.delta*Math.exp(-.5*distance*distance);
+    }
+    curve.push({price,depth});
+    peak=Math.max(peak,depth);
+  }
+  const wells=[];
+  for(let i=1;i<curve.length-1;i++){
+    const p=curve[i];
+    if(p.depth<peak*.05||p.depth<=curve[i-1].depth||p.depth<curve[i+1].depth)continue;
+    wells.push({...p,index:i,score:p.depth/(1+((p.price-spot)/width)**2)});
+  }
+  const below=wells.filter(p=>p.price<=spot).at(-1);
+  const above=wells.find(p=>p.price>spot);
+  let boundary=null;
+  if(below&&above){
+    const between=curve.slice(below.index,above.index+1);
+    const low=Math.min(...between.map(p=>p.depth));
+    boundary=(between.find(p=>p.depth===low).price+between.findLast(p=>p.depth===low).price)/2;
+  }
+  const candidates=[below,above].filter(Boolean).sort((a,b)=>b.score-a.score);
+  return {curve,peak,candidates,boundary,negative,width};
+}
+
+function drawField(ctx,field,x,half,header,height,toY,font){
+  const left=x-half+2, span=half*.52;
+  ctx.save();
+  ctx.beginPath();ctx.rect(x-half,header,half*2,height-header);ctx.clip();
+  ctx.fillStyle='rgba(4,14,25,.76)';
+  ctx.fillRect(left,header,span+3,height-header);
+  ctx.strokeStyle='#ff937a';ctx.lineWidth=2;
+  ctx.beginPath();
+  for(const p of field.negative){
+    const y=toY(p.price);
+    if(!Number.isFinite(y))continue;
+    ctx.moveTo(left,y);ctx.lineTo(left+span*Math.abs(p.delta),y);
+  }
+  ctx.stroke();
+  if(field.peak>0){
+    ctx.strokeStyle='#77ddff';ctx.lineWidth=1.6;ctx.beginPath();
+    for(const p of field.curve){
+      const y=toY(p.price);
+      if(Number.isFinite(y))ctx.lineTo(left+span*p.depth/field.peak,y);
+    }
+    ctx.stroke();
+  }
+  if(field.boundary!==null){
+    const y=toY(field.boundary);
+    if(Number.isFinite(y)){
+      ctx.strokeStyle='#ebbc65';ctx.setLineDash([3,3]);ctx.beginPath();
+      ctx.moveTo(left,y);ctx.lineTo(x+half,y);ctx.stroke();ctx.setLineDash([]);
+    }
+  }
+  let lastY=-Infinity;
+  for(const [i,p] of field.candidates.entries()){
+    const y=toY(p.price);
+    if(!Number.isFinite(y)||y<header||y>height)continue;
+    const color=i?'#9bb8d3':'#55edcd';
+    ctx.fillStyle=i?'#90caff14':'#55edcd26';
+    const band=Math.abs(toY(p.price+.2*field.width)-y);
+    const h=Math.min(10,Math.max(2,band||2));
+    ctx.fillRect(left,y-h,half*2-2,2*h);
+    ctx.fillStyle=color;ctx.fillRect(left,y-1,half*2-2,i?1:2);
+    if(Math.abs(y-lastY)<font+5||half<40)continue;
+    const ty=y<header+font+6?y+font+3:y-4;
+    if(ty>height)continue;
+    ctx.font='600 '+font+'px sans-serif';ctx.textAlign='right';
+    ctx.fillStyle='#091526';ctx.fillRect(x+half-5*font,ty-font,5*font,font+3);
+    ctx.fillStyle=color;ctx.fillText(p.price.toFixed(2),x+half-2,ty,5*font-3);
+    lastY=y;
+  }
+  ctx.restore();
+}
+
 function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
   const old = snapshot && (snapshot.delayed || snapshot.date !== day || snapshot.referenceFallback);
   const barScale = -half;
-  const edge = x-half-2, header=4*font+14;
+  const edge = x-half-2, header=4*font+14+(model?.field?font+4:0);
   ctx.save();
   ctx.beginPath();
   ctx.rect(edge,0,half*2+4,height);
@@ -173,6 +264,13 @@ function drawDexLine(ctx, {x,half,font,height}, symbol, snapshot, lastCall, mode
     ctx.fillStyle=colorFor(model.all.net);
     ctx.fillText('Net '+compactNet.format(model.all.net)+ ' '+exposureUnit(mode),x,4*font+9,half*2);
   }
+  if(model?.field){
+    const f=model.field, best=f.candidates[0];
+    const hint=best?(Math.abs(best.price-f.spot)<.1*f.width?'≈ ':best.price>f.spot?'↑ ':'↓ ')+best.price.toFixed(2):'Chưa có vùng hút';
+    ctx.fillStyle=old?'#ffb45b':best?'#55edcd':'#afc6dc';
+    ctx.fillText((old?'Cũ · ':'')+hint,x,5*font+12,half*2);
+    drawField(ctx,f,x,half,header,height,priceToY,font);
+  }
   ctx.restore();
 }
 
@@ -254,8 +352,44 @@ export function mountGex({price,context,chartSetup=null}) {
   const pausedInMemory=new Map();
   let scheduleDay='', scheduleText='';
 
+  const fieldSwitch=document.createElement('label');
+  fieldSwitch.className='dex-toggle';
+  fieldSwitch.innerHTML='<input type="checkbox"> Trường thế năng GEX 5DTE';
+  const fieldToggle=fieldSwitch.querySelector('input');
+  fieldToggle.checked=(usePrefs?preferences.fieldEnabled??savedSetup?.fieldEnabled:savedSetup?.fieldEnabled)??true;
+  const legend=document.createElement('small');
+  legend.textContent='Tâm hút ước tính theo GEX dương và ATR(14) của khung đang mở. Xanh ngọc: tâm mạnh hơn · xanh nhạt: tâm thứ hai · vàng đứt: ranh giới · cam: GEX âm. Nhãn Cũ dùng dữ liệu trễ hoặc quy đổi xấp xỉ.';
+  show.closest('label').after(fieldSwitch,legend);
+  fieldToggle.addEventListener('change',()=>{setPrefs();repaint();});
+
+  function updateFields(state){
+    if(mode!=='gex'||!fieldToggle.checked||!state.live)return;
+    const bars=state.bars??[], spot=bars.at(-1)?.c;
+    if(!Number.isFinite(spot)||bars.length<15){
+      for(const model of Object.values(lines))model.field=null;
+      return;
+    }
+    let sum=0;
+    for(let i=bars.length-15;i<bars.length-1;i++){
+      const b=bars[i],prev=bars[i-1]?.c??b.o;
+      sum+=Math.max(b.h,prev)-Math.min(b.l,prev);
+    }
+    const atr=sum/14;
+    for(const symbol of DEX_SYMBOLS){
+      const model=lines[symbol];
+      if(!model?.strikes.length)continue;
+      if(model.field?.atr===atr&&Math.abs(model.field.spot-spot)<.005)continue;
+      const field=gammaField(model.strikes,spot,atr);
+      model.field=field?{...field,spot,atr}:null;
+    }
+  }
+
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize})=>{
-    if(!toggle.checked||context().symbol!=='SPYUSDT'||mediaSize.width<185)return;
+    if(!toggle.checked||mediaSize.width<185)return;
+    const state=context();
+    if(state.symbol!=='SPYUSDT')return;
+    if(state.live&&mode==='gex'&&fieldToggle.checked)updateFields(state);
+    else for(const model of Object.values(lines))model.field=null;
     const {width,height}=mediaSize;
     const mobile=width<650, half=Math.min((width-28)/4,mobile?57:86), right=width-half-10;
     const day=ny(Date.now()).day;
@@ -268,6 +402,9 @@ export function mountGex({price,context,chartSetup=null}) {
   price.attachPrimitive(primitive);
 
   function repaint(){
+    fieldSwitch.hidden=legend.hidden=mode!=='gex';
+    fieldSwitch.style.display=mode==='gex'?'flex':'none';
+    legend.style.display=mode==='gex'&&fieldToggle.checked?'block':'none';
     lines=Object.fromEntries(DEX_SYMBOLS.map(symbol=>{
       const snapshot=datasets[mode][symbol];
       const strikes=dexLinePoints(snapshot,range);
@@ -321,7 +458,7 @@ export function mountGex({price,context,chartSetup=null}) {
   });
 
   function setPrefs(){
-    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,autoChoice,updatedAt:Date.now()});
+    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,updatedAt:Date.now()});
   }
   function visible(value){
     show.checked=toggle.checked=value;
@@ -603,7 +740,7 @@ export function mountGex({price,context,chartSetup=null}) {
   document.addEventListener('visibilitychange',tick);
   return {update:()=>primitive.redraw(),async saveSetup(){
     await ready;
-    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,panelOpen:settings.open};
+    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,panelOpen:settings.open};
   }};
 }
 
