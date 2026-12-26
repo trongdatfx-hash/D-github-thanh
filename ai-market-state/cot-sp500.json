@@ -1,29 +1,38 @@
 {
-  "reportDate": "2026-12-16",
+  "reportDate": "2026-12-21",
   "contract": "E-MINI S&P 500",
   "code": "13874A",
-  "openInterest": 2648405,
+  "openInterest": 1873642,
   "nonCommercial": {
-    "long": 328480,
-    "short": 374714,
-    "spreads": 182109,
-    "net": -46234,
-    "prevNet": -37585
+    "long": 256862,
+    "short": 369013,
+    "spreads": 31008,
+    "net": -112151,
+    "prevNet": -46234
   },
   "commercial": {
-    "long": 1850673,
-    "short": 1949514,
-    "net": -98841,
-    "prevNet": -115434
+    "long": 1348113,
+    "short": 1346275,
+    "net": 1838,
+    "prevNet": -98841
   },
   "change": {
-    "openInterest": 128056,
-    "nonCommercialLong": 7143,
-    "nonCommercialShort": 15792,
-    "commercialLong": 110672,
-    "commercialShort": 94079
+    "openInterest": -774763,
+    "nonCommercialLong": -71618,
+    "nonCommercialShort": -5701,
+    "commercialLong": -502560,
+    "commercialShort": -603239
   },
   "history": [
+    {
+      "reportDate": "2026-12-21",
+      "oi": 1873642,
+      "ncLong": 256862,
+      "ncShort": 369013,
+      "commLong": 1348113,
+      "commShort": 1346275,
+      "spreads": 31008
+    },
     {
       "reportDate": "2026-12-16",
       "oi": 2648405,
@@ -1418,15 +1427,6 @@
       "commLong": 1602234,
       "commShort": 1586739,
       "spreads": 55951
-    },
-    {
-      "reportDate": "2024-01-02",
-      "oi": 2221215,
-      "ncLong": 257321,
-      "ncShort": 471409,
-      "commLong": 1650902,
-      "commShort": 1523556,
-      "spreads": 42672
     }
   ],
   "source": "CFTC Legacy Futures Only annual archives",
