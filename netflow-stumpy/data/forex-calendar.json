@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-27T07:47:50.599Z",
+  "updatedAt": "2026-12-28T21:00:14.170Z",
   "events": [
     {
       "title": "Bank Holiday",
@@ -92,6 +92,16 @@
       "actual": "",
       "forecast": "0.5%",
       "previous": "0.9%"
+    },
+    {
+      "title": "President Trump Speaks",
+      "country": "USD",
+      "date": "2026-12-28T14:30:00.000Z",
+      "timestamp": 1798468200000,
+      "impact": "Medium",
+      "actual": "",
+      "forecast": "",
+      "previous": ""
     },
     {
       "title": "HPI m/m",
