@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,">
-<title>SPY Positioning &amp; Range Console</title>
+<title>SPY Positioning &amp; COT Console</title>
 <style>
   *{box-sizing:border-box}
   body{margin:0;background:#07101d;color:#e9eef7;font:13px/1.5 -apple-system,Segoe UI,Arial,sans-serif}
@@ -32,10 +32,16 @@
   #chartWrap{height:390px;position:relative;background:#091321;border-radius:8px;overflow:hidden}
   #chart{position:absolute;inset:0}
   #chartLegend{position:absolute;top:8px;left:10px;z-index:4;max-width:calc(100% - 20px);padding:4px 7px;border-radius:5px;background:rgba(7,16,29,.76);color:#cbd5e1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-  #rangeBands{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
-  .rangeBand{position:absolute;border-style:solid;border-width:1px;background:rgba(56,189,248,.04)}
-  .rangeBand span{position:absolute;right:4px;top:2px;font-size:9px;font-weight:700;text-shadow:0 1px 2px #07101d}
-  .weekOpenLine{position:absolute;height:0;border-top:1px dashed #e2e8f0}
+  .cotPane{margin-top:12px;background:#091321;border:1px solid #2d455f;border-radius:10px;padding:14px}
+  .cotPaneHead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .cotRow{display:grid;grid-template-columns:minmax(110px,170px) minmax(120px,1fr) minmax(130px,190px);align-items:center;gap:10px;margin:8px 0}
+  .cotTrack{height:22px;background:#14263b;border-radius:5px;position:relative;overflow:hidden}
+  .cotTrack:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#9aaec8}
+  .cotBar{position:absolute;top:3px;height:16px;border-radius:3px}
+  .cotNumbers{text-align:right;font-variant-numeric:tabular-nums}
+  .cotLevels{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;border-top:1px solid #253b55;padding-top:10px}
+  .cotLevel{padding:5px 9px;border:1px solid #355473;border-radius:6px;font-variant-numeric:tabular-nums}
+  @media(max-width:600px){.cotRow{grid-template-columns:1fr;gap:3px}.cotNumbers{text-align:left}.cotPane{padding:10px}}
   #fcChart{width:100%;height:260px;background:#091321;border-radius:8px;display:block}
   .bar{height:12px;background:#18283c;border-radius:10px;overflow:hidden;margin:8px 0}
   .bar i{display:block;height:100%;background:#347cf6}
@@ -58,7 +64,7 @@
 <body>
 <header>
   <div>
-    <h1><span data-i18n="app.title"></span> <span class="muted">v5</span></h1>
+    <h1><span data-i18n="app.title"></span> <span class="muted">v6</span></h1>
     <div class="muted" data-i18n="app.tagline"></div>
   </div>
   <select id="lang" title="Language / Ngôn ngữ" style="min-width:130px">
@@ -90,9 +96,9 @@
   <div class="card"><h2 data-i18n="card.signal"></h2><div id="signal"></div></div>
 
   <div class="card"><h2 data-i18n="card.spy"></h2><div id="spyStats"></div>
-    <div id="chartWrap"><div id="chart"></div><div id="rangeBands"></div><div id="chartLegend">SPY · —</div></div>
+    <div id="chartWrap"><div id="chart"></div><div id="chartLegend">SPY · —</div></div>
     <div class="small" id="chartNote" style="margin-top:6px"></div>
-    <div id="wrbInfo" style="margin-top:10px"></div>
+    <div id="cotPane" class="cotPane" aria-live="polite"></div>
   </div>
 
   <div class="card">

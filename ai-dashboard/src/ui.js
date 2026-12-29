@@ -132,48 +132,50 @@ export function renderSPYStats(daily, weekly, source, shown, total) {
     esc(t("spy.bars", { n: total ?? daily.length, src: source, shown }));
 }
 
-/** Bang tom tat dai bien do tuan — dat ngay duoi bieu do. */
-export function renderRangeBox(box, model) {
-  const n = $("wrbInfo");
-  if (!box) {
-    const why = model?.reason === "few"
-      ? t("wrb.needMore", { have: model.have, need: model.need })
-      : model?.reason === "fewOos"
-      ? t("wrb.needOos", { have: model.have, need: model.need })
-      : model?.reason === "singular" ? t("wrb.singular")
-      : t("wrb.noData");
-    n.innerHTML = `<div class="warn" style="margin:0">${esc(why)}</div>`;
+/** Pane COT nam rieng duoi chart. Moc gia la OHLC tuan tham chieu. */
+export function renderCotPane(cot, weekly = []) {
+  const n = $("cotPane");
+  const rows = cot?.rows || [];
+  if (!rows.length) {
+    n.innerHTML = `<div class="muted">${esc(t("pane.noCot"))}</div>`;
     return;
   }
-
-  const used = box.usedOfMedian;
-  const zone = used === null ? "" : used >= 1 ? "over" : used >= 0.7 ? "near" : "inside";
-  const zoneTxt = zone ? t("wrb.zone." + zone) : "";
-  const zoneCls = zone === "over" ? "red" : zone === "near" ? "yellow" : "green";
-  const r2 = box.r2oos;
-
-  n.innerHTML =
-    `<table style="margin-top:4px">
-      <tr><th>${t("wrb.tier")}</th><th>${t("wrb.width")}</th><th>${t("wrb.low")}</th><th>${t("wrb.high")}</th></tr>
-      ${[["25", box.r25, box.h25], ["50", box.r50, box.h50], ["90", box.r90, box.h90]]
-        .map(([q, r, half]) =>
-          `<tr><td>${t("wrb.pctile", { q })}</td>
-           <td>${fmtPct(r, 2)}</td>
-           <td class="red">${(box.open - half).toFixed(2)}</td>
-           <td class="green">${(box.open + half).toFixed(2)}</td></tr>`).join("")}
-     </table>
-     <div style="margin-top:10px" class="small">
-       <span class="pill ${zoneCls}">${esc(zoneTxt)}</span>
-       ${used === null ? "" : esc(t("wrb.used", { p: fmtPct(used, 0) }))}
-     </div>
-     <div class="small" style="margin-top:6px">
-       ${esc(t("wrb.quality", {
-          r2: r2 === null || !Number.isFinite(r2) ? "—" : r2.toFixed(3),
-          nres: box.nRes, nfit: box.nFit }))}
-       ${r2 !== null && Number.isFinite(r2) && r2 <= 0
-          ? ` <b class="red">${esc(t("wrb.r2bad"))}</b>` : ""}
-     </div>
-     <div class="small" style="margin-top:6px">${t("wrb.readme")}</div>`;
+  const now = rows.at(-1), previous = rows.at(-2);
+  const groups = [
+    [t("g.am"), "amNet", "#39d18c"],
+    [t("g.lf"), "lfNet", "#f0ad69"],
+    [t("g.dealer"), "dealerNet", "#ff6976"]
+  ];
+  const maxAbs = Math.max(1, ...groups.map(([, key]) => Math.abs(Number(now[key]) || 0)));
+  const bars = groups.map(([name, key, color]) => {
+    const value = Number(now[key]);
+    const delta = previous && Number.isFinite(value) && Number.isFinite(Number(previous[key]))
+      ? value - Number(previous[key]) : null;
+    const extent = Number.isFinite(value) ? Math.min(48, Math.abs(value) / maxAbs * 46) : 0;
+    const left = value >= 0 ? 50 : 50 - extent;
+    const signed = Number.isFinite(value) ? (value >= 0 ? "+" : "") + fmtInt(value) : "—";
+    const change = delta === null ? "—" : (delta >= 0 ? "+" : "") + fmtInt(delta);
+    return `<div class="cotRow">
+      <span>${esc(name)}</span>
+      <div class="cotTrack" role="img" aria-label="${esc(name + ": " + signed)}">
+        <i class="cotBar" style="left:${left}%;width:${extent}%;background:${color}"></i>
+      </div>
+      <span class="cotNumbers">${esc(signed)} <span class="small">${esc(t("pane.delta"))} ${esc(change)}</span></span>
+    </div>`;
+  }).join("");
+  const ref = [...weekly].reverse().find((w) => w.startTs < weekStart(new Date())) || weekly.at(-1);
+  const levels = ref && Number.isFinite(ref.h) && Number.isFinite(ref.l)
+    ? `<div class="cotLevels"><span class="small">${esc(t("pane.priceRef", { d: longDate(ref.start) }))}</span>
+       <span class="cotLevel red">${esc(t("pane.resistance"))}: <b>${ref.h.toFixed(2)}</b></span>
+       <span class="cotLevel green">${esc(t("pane.support"))}: <b>${ref.l.toFixed(2)}</b></span></div>`
+    : `<div class="small">${esc(t("pane.noPrice"))}</div>`;
+  const oiMove = previous?.oi > 0 ? (now.oi - previous.oi) / previous.oi : null;
+  const oiWarning = oiMove !== null && Math.abs(oiMove) >= 0.2
+    ? `<div class="small yellow" style="margin-top:8px">${esc(t("pane.oiWarning", { v: fmtPct(oiMove, 1) }))}</div>` : "";
+  n.innerHTML = `<div class="cotPaneHead"><strong>${esc(t("pane.title"))}</strong>
+       <span class="small">${esc(cot.contractName || cot.contract)} · ${esc(cot.mode)} · ${esc(t("pane.asof", { d: now.iso }))}</span></div>
+       ${bars}${levels}${oiWarning}
+       <div class="small" style="margin-top:8px">${esc(t("pane.note"))}</div>`;
 }
 
 // ------------------------------------------------------------------ bieu do
@@ -193,46 +195,8 @@ function prepCanvas(id, cssHeight) {
 
 let priceChart = null;
 let candleSeries = null;
-let rangePriceLines = [];
 let chartData = [];
-let rangeBox = null;
 let chartDataKey = "";
-
-function renderRangeBands() {
-  const layer = $("rangeBands");
-  if (!layer || !priceChart || !candleSeries) return;
-  layer.innerHTML = "";
-  if (!rangeBox || !chartData.length) return;
-
-  let start = chartData.find((b) => b.week >= rangeBox.weekStartTs);
-  if (!start) start = chartData[0];
-  const xL = priceChart.timeScale().timeToCoordinate(start.time);
-  const xR = Math.max(0, layer.clientWidth - 72);
-  if (xL === null || xR <= xL) return;
-
-  const tiers = [
-    { half: rangeBox.h90, color: "#0ea5e9", label: "90%", fill: "rgba(56,189,248,.04)" },
-    { half: rangeBox.h50, color: "#38bdf8", label: "50%", fill: "rgba(56,189,248,.06)" },
-    { half: rangeBox.h25, color: "#7dd3fc", label: "25%", fill: "rgba(56,189,248,.08)" }
-  ];
-  for (const tier of tiers) {
-    const top = candleSeries.priceToCoordinate(rangeBox.open + tier.half);
-    const bottom = candleSeries.priceToCoordinate(rangeBox.open - tier.half);
-    if (top === null || bottom === null) continue;
-    const band = document.createElement("div");
-    band.className = "rangeBand";
-    band.style.cssText = `left:${xL}px;top:${top}px;width:${xR - xL}px;height:${Math.max(1, bottom - top)}px;border-color:${tier.color};background:${tier.fill}`;
-    band.innerHTML = `<span style="color:${tier.color}">${tier.label}</span>`;
-    layer.appendChild(band);
-  }
-  const yOpen = candleSeries.priceToCoordinate(rangeBox.open);
-  if (yOpen !== null) {
-    const line = document.createElement("div");
-    line.className = "weekOpenLine";
-    line.style.cssText = `left:${xL}px;top:${yOpen}px;width:${xR - xL}px`;
-    layer.appendChild(line);
-  }
-}
 
 function initPriceChart() {
   if (priceChart) return true;
@@ -276,46 +240,24 @@ function initPriceChart() {
     const move = point.close - point.open;
     legend.innerHTML = `SPY&nbsp;&nbsp; O ${point.open.toFixed(2)} &nbsp; H ${point.high.toFixed(2)} &nbsp; L ${point.low.toFixed(2)} &nbsp; C <b style="color:${move >= 0 ? C.green : C.red}">${point.close.toFixed(2)}</b>`;
   });
-  priceChart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(renderRangeBands));
   new ResizeObserver(() => {
     priceChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
-    requestAnimationFrame(renderRangeBands);
   }).observe(container);
   return true;
 }
 
 /** Interactive SPY candles powered by TradingView Lightweight Charts. */
-export function drawChart(bars, { intraday = false, box = null } = {}) {
+export function drawChart(bars, { intraday = false } = {}) {
   if (!initPriceChart()) return;
   const seen = new Set();
   chartData = bars
     .map((b) => ({
       time: Math.floor(b.d.getTime() / 1000),
-      open: b.o, high: b.h, low: b.l, close: b.c,
-      week: weekStart(b.d)
+      open: b.o, high: b.h, low: b.l, close: b.c
     }))
     .filter((b) => Number.isFinite(b.time) && !seen.has(b.time) && seen.add(b.time))
     .sort((a, b) => a.time - b.time);
-  rangeBox = box;
   candleSeries.setData(chartData.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
-
-  for (const line of rangePriceLines) candleSeries.removePriceLine(line);
-  rangePriceLines = [];
-  if (box) {
-    const L = window.LightweightCharts;
-    const defs = [
-      [box.open + box.h90, "90% H", "#0ea5e9", L.LineStyle.Solid],
-      [box.open + box.h50, "50% H", "#38bdf8", L.LineStyle.Dashed],
-      [box.open + box.h25, "25% H", "#7dd3fc", L.LineStyle.Dotted],
-      [box.open, "W Open", "#e2e8f0", L.LineStyle.Dashed],
-      [box.open - box.h25, "25% L", "#7dd3fc", L.LineStyle.Dotted],
-      [box.open - box.h50, "50% L", "#38bdf8", L.LineStyle.Dashed],
-      [box.open - box.h90, "90% L", "#0ea5e9", L.LineStyle.Solid]
-    ];
-    rangePriceLines = defs.map(([price, title, color, lineStyle]) => candleSeries.createPriceLine({
-      price, title, color, lineStyle, lineWidth: 1, axisLabelVisible: true
-    }));
-  }
 
   priceChart.applyOptions({
     localization: { locale: locale() },
@@ -331,7 +273,6 @@ export function drawChart(bars, { intraday = false, box = null } = {}) {
     const move = last.close - last.open;
     $("chartLegend").innerHTML = `SPY&nbsp;&nbsp; O ${last.open.toFixed(2)} &nbsp; H ${last.high.toFixed(2)} &nbsp; L ${last.low.toFixed(2)} &nbsp; C <b style="color:${move >= 0 ? C.green : C.red}">${last.close.toFixed(2)}</b>`;
   }
-  requestAnimationFrame(renderRangeBands);
 }
 
 /**

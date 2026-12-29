@@ -9,7 +9,7 @@ import { DEFAULT_CONTRACT, DEFAULT_SYMBOL, DEFAULT_LOOKBACK, BOOTSTRAP_PATHS,
          CFTC_BASE, DATASETS, TFF_SELECT } from "./config.js";
 import { loadCOT, buildCOT, parseImported, loadBundleFromUrl, listContracts, setAppToken } from "./cftc.js";
 import { loadDaily, loadIntraday } from "./prices.js";
-import { weeklyBars, conditionalWeekly, weeklyRangeModel, rangeBoxFrom } from "./analytics.js";
+import { weeklyBars, conditionalWeekly } from "./analytics.js";
 import { buildSignals } from "./signals.js";
 import { store, CACHE_KEY, PREFS_KEY, IMPORT_KEY } from "./store.js";
 import { t, setLang, getLang, applyStaticI18n } from "./i18n.js";
@@ -83,6 +83,7 @@ function render() {
   ui.renderIndexTable(sig);
   ui.renderNetTable(sig);
   ui.renderSignal(sig);
+  ui.renderCotPane(cot, weekly);
 
   if (daily.length && weekly.length) {
     // Nen M30 neu co va nguoi dung chon; khong thi ve nen ngay.
@@ -91,15 +92,8 @@ function render() {
     const shown = useM30 ? Math.min(240, bars.length) : Math.min(120, bars.length);
     const src = useM30 ? state.intradayInfo.source : priceInfo.source;
 
-    // Dai bien do tuan: mo hinh HAR + phan vi phan du NGOAI MAU (walk-forward).
-    // Luon hoc tren nen NGAY du dang xem M30 — M30 chi co 60 ngay, khong du
-    // lich su de kiem dinh tien dan cho ra phan vi dang tin.
-    const model = weeklyRangeModel(daily, weekly, { minTrain: 60 });
-    const box = rangeBoxFrom(model, weekly[weekly.length - 1]);
-
     ui.renderSPYStats(daily, weekly, src, shown, bars.length);
-    ui.drawChart(bars.slice(-shown), { intraday: useM30, box });
-    ui.renderRangeBox(box, model);
+    ui.drawChart(bars.slice(-shown), { intraday: useM30 });
 
     const res = conditionalWeekly(cot.rows, weekly, "lfNet", {
       window: Math.min(p.lookback, cot.rows.length),

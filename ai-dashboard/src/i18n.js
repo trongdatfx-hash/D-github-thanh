@@ -1,8 +1,8 @@
 // Song ngu Viet / Anh. Moi chuoi hien thi deu di qua t().
 
 const VI = {
-  "app.title": "SPY Positioning & Range Console",
-  "app.tagline": "Vị thế tổ chức (COT) · Dải biên độ tuần · Xác suất nến tuần — tất cả kèm cỡ mẫu và khoảng tin cậy",
+  "app.title": "SPY Positioning & COT Console",
+  "app.tagline": "Vị thế tổ chức (COT) · Pane COT dưới chart · Xác suất nến tuần",
 
   "ctl.reload": "↻ Tải lại dữ liệu",
   "ctl.futonly": "Futures Only",
@@ -25,7 +25,7 @@ const VI = {
   "card.index.note": "COT Index đo vị trí hiện tại của một nhóm trong biên độ của CHÍNH nhóm đó suốt kỳ lookback: 0 = đáy, 100 = đỉnh. Đọc theo tương đối. Dấu cộng/trừ của net tuyệt đối không mang thông tin — Leveraged Funds gần như luôn net short E-mini S&P vì họ là vế đối ứng của giao dịch cơ sở.",
   "card.net": "Vị thế tuyệt đối & thay đổi tuần",
   "card.signal": "Đọc tín hiệu",
-  "card.spy": "Dải biên độ tuần SPY",
+  "card.spy": "Giá SPY và vị thế COT",
   "card.prob": "Xác suất nến tuần tới",
   "card.matrix": "Ghi chú vận hành",
   "card.diag": "Chẩn đoán dữ liệu",
@@ -139,6 +139,17 @@ const VI = {
   "fc.noData": "Chưa đủ dữ liệu để dựng phân bố.",
   "fc.caution": "Đây là phân bố MÔ TẢ dữ liệu quá khứ, không phải dự báo. Đọc kèm khoảng tin cậy và cỡ mẫu ở thẻ bên dưới.",
 
+  "pane.title": "Vị thế COT · phía dưới nến giá",
+  "pane.asof": "COT chốt {d}",
+  "pane.delta": "Δ kỳ",
+  "pane.priceRef": "Mốc giá từ nến tuần {d}:",
+  "pane.resistance": "Đỉnh tham chiếu",
+  "pane.support": "Đáy tham chiếu",
+  "pane.noPrice": "Chưa có giá tuần để hiển thị vùng tham chiếu.",
+  "pane.noCot": "Chưa có dữ liệu COT để vẽ pane.",
+  "pane.oiWarning": "OI thay đổi {v} giữa hai kỳ. Có thể có hiệu ứng chuyển kỳ hạn; đọc Δ vị thế thận trọng.",
+  "pane.note": "Thanh là net Long − Short, không phải tín hiệu mua/bán. Đỉnh/đáy lấy từ giá tuần tham chiếu; COT không chứa mức giá hỗ trợ/kháng cự.",
+  
   "spy.close": "Đóng cửa",
   "spy.day": "Phiên gần nhất",
   "spy.week": "Tuần đang chạy",
@@ -212,8 +223,8 @@ const VI = {
 };
 
 const EN = {
-  "app.title": "SPY Positioning & Range Console",
-  "app.tagline": "Institutional positioning (COT) · Weekly range band · Weekly candle probability — every figure shipped with its sample size and confidence interval",
+  "app.title": "SPY Positioning & COT Console",
+  "app.tagline": "Institutional positioning (COT) · COT pane below the chart · Weekly candle probability",
 
   "ctl.reload": "↻ Reload data",
   "ctl.futonly": "Futures Only",
@@ -236,7 +247,7 @@ const EN = {
   "card.index.note": "COT Index measures where a group sits within its OWN range over the lookback: 0 = low, 100 = high. Read it relatively. The sign of the absolute net carries no information — Leveraged Funds are almost always net short E-mini S&P because they take the other side of the cash-futures basis trade.",
   "card.net": "Absolute positioning & weekly change",
   "card.signal": "Signal reading",
-  "card.spy": "SPY weekly range band",
+  "card.spy": "SPY price and COT positioning",
   "card.prob": "Next week candle probability",
   "card.matrix": "Operating notes",
   "card.diag": "Data diagnostics",
@@ -350,6 +361,17 @@ const EN = {
   "fc.noData": "Not enough data to build the distribution.",
   "fc.caution": "This DESCRIBES past data; it is not a forecast. Read it together with the confidence interval and sample size in the card below.",
 
+  "pane.title": "COT positioning · below price candles",
+  "pane.asof": "COT as of {d}",
+  "pane.delta": "Δ report",
+  "pane.priceRef": "Price levels from week of {d}:",
+  "pane.resistance": "Reference high",
+  "pane.support": "Reference low",
+  "pane.noPrice": "Weekly price data unavailable for reference levels.",
+  "pane.noCot": "No COT data to draw the pane.",
+  "pane.oiWarning": "OI changed {v} between reports. Contract roll may affect changes; interpret positioning deltas cautiously.",
+  "pane.note": "Bars show net Long − Short, not a buy/sell signal. Reference high/low come from price; COT contains no support or resistance prices.",
+  
   "spy.close": "Close",
   "spy.day": "Latest session",
   "spy.week": "Week in progress",
