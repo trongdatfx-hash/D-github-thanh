@@ -467,6 +467,6 @@ export function relabelControls() {
   };
   set("mode", [["futonly", t("ctl.futonly")], ["combined", t("ctl.combined")]]);
   set("lookback", [156, 260, 520].map((n) => [String(n), t("ctl.lookback", { n })]));
-  set("tf", [["m30", t("ctl.tf.m30")], ["d1", t("ctl.tf.d1")]]);
+  set("tf", [["w1", t("ctl.tf.w1")], ["d1", t("ctl.tf.d1")], ["m30", t("ctl.tf.m30")]]);
   $("reload").textContent = t("ctl.reload");
 }

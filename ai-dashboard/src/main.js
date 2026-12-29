@@ -24,7 +24,7 @@ const state = {
 
 const DEFAULT_PREFS = {
   contract: DEFAULT_CONTRACT, mode: "futonly", lookback: DEFAULT_LOOKBACK,
-  token: "", sourceUrl: "", lang: "vi", tf: "m30"
+  token: "", sourceUrl: "", lang: "vi", tf: "w1"
 };
 
 const HOSTED_PAGE = location.protocol === "http:" || location.protocol === "https:";
@@ -86,11 +86,16 @@ function render() {
   ui.renderCotPane(cot, weekly);
 
   if (daily.length && weekly.length) {
-    // Nen M30 neu co va nguoi dung chon; khong thi ve nen ngay.
+    // Khung W1 tu nen ngay; M30 chi duoc tai khi nguoi dung chon.
+    const useWeekly = p.tf === "w1";
     const useM30 = p.tf === "m30" && state.intraday.length > 20;
-    const bars = useM30 ? state.intraday : daily;
-    const shown = useM30 ? Math.min(240, bars.length) : Math.min(120, bars.length);
-    const src = useM30 ? state.intradayInfo.source : priceInfo.source;
+    const bars = useWeekly
+      ? weekly.map((w) => ({ d: w.start, o: w.o, h: w.h, l: w.l, c: w.c }))
+      : useM30 ? state.intraday : daily;
+    const shown = useWeekly ? Math.min(104, bars.length)
+      : useM30 ? Math.min(240, bars.length) : Math.min(120, bars.length);
+    const src = useWeekly ? `${priceInfo.source} · W1`
+      : useM30 ? state.intradayInfo.source : priceInfo.source;
 
     ui.renderSPYStats(daily, weekly, src, shown, bars.length);
     ui.drawChart(bars.slice(-shown), { intraday: useM30 });
