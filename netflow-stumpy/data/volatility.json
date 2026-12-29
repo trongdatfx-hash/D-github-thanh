@@ -1,21 +1,21 @@
 {
   "version": 1,
-  "checkedAt": 1798516789644,
+  "checkedAt": 1798546857489,
   "quotes": {
     "VIX": {
       "symbol": "^VIX",
-      "price": 15.43,
-      "asOf": 1798492501000,
-      "previousClose": 14.82,
-      "change": 0.6099999999999994,
-      "changePct": 4.116059379217263,
-      "sessionOpen": 17.139999389648438,
+      "price": 15.99,
+      "asOf": 1798545946000,
+      "previousClose": 15.43,
+      "change": 0.5600000000000005,
+      "changePct": 3.6292935839274065,
+      "sessionOpen": 15.550000190734863,
       "sessionOpenSource": "firstIntradayCandle",
-      "sessionChange": -1.7099993896484378,
-      "sessionChangePct": -9.976659571418523,
+      "sessionChange": 0.43999980926513693,
+      "sessionChangePct": 2.8295807322709976,
       "source": "Yahoo Finance",
       "nominalDelayMinutes": 15,
-      "lastSuccessAt": 1798516789644,
+      "lastSuccessAt": 1798546857489,
       "fetchStatus": "ok"
     },
     "VIX9D": {
@@ -31,7 +31,7 @@
       "sessionChangePct": -13.238156181777638,
       "source": "Yahoo Finance",
       "nominalDelayMinutes": 15,
-      "lastSuccessAt": 1798516789644,
+      "lastSuccessAt": 1798546857489,
       "fetchStatus": "ok"
     },
     "SP500": {
@@ -47,7 +47,7 @@
       "sessionChangePct": 0.32413793103449606,
       "source": "Yahoo Finance",
       "nominalDelayMinutes": 15,
-      "lastSuccessAt": 1798516789644,
+      "lastSuccessAt": 1798546857489,
       "fetchStatus": "ok"
     }
   }
