@@ -5,19 +5,20 @@ import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberAp
 import {DEX_AUTO_LIMIT, DEX_AUTO_MINUTES, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
   dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from './dex-0dte.mjs?v=20261224-dex-schedule2';
 import {ny} from './rth-structure.mjs';
-import {AUTO_CHOICES, EXPOSURE_MODES, exposureLabel, exposureUnit, selectedAutoSymbols, exposureQuery, readGammaSnapshot} from './exposure-pair.mjs?v=20261224-gex-schedule1';
+import {weeklyExpiry} from './weekly-expiry.mjs?v=20261229-weekly1';
+import {AUTO_CHOICES, EXPOSURE_MODES, exposureLabel, exposureUnit, selectedAutoSymbols, exposureQuery, readGammaSnapshot} from './exposure-pair.mjs?v=20261229-weekly1';
 
 const LIVE_KEY = 'netflow:dex0dte:live:v1';
 const BACKUP_KEY = 'netflow:dex0dte:saved:v1';
-const GEX_LIVE_KEY = 'netflow:gex5dte-pair:live:v1';
-const GEX_BACKUP_KEY = 'netflow:gex5dte-pair:saved:v1';
+const GEX_LIVE_KEY = 'netflow:gex-weekly-pair:live:v1';
+const GEX_BACKUP_KEY = 'netflow:gex-weekly-pair:saved:v1';
 const liveKey = mode => mode==='gex'?GEX_LIVE_KEY:LIVE_KEY;
 const backupKey = mode => mode==='gex'?GEX_BACKUP_KEY:BACKUP_KEY;
 const BUDGET_KEY = 'netflow:dex0dte:auto:v1';
-const LAST_CALL_PREFIX = 'netflow:exposure-pair:last-call:v1:';
+const LAST_CALL_PREFIX = 'netflow:gex-weekly-pair:last-call:v1:';
 const lastCallKey = (mode,symbol) => LAST_CALL_PREFIX+mode+':'+symbol;
-const PREFS_KEY = 'netflow:dex0dte:prefs:v1';
-const PAUSE_KEY = 'netflow:gex5dte-pair:pause:v1:';
+const PREFS_KEY = 'netflow:gex-weekly-pair:prefs:v1';
+const PAUSE_KEY = 'netflow:gex-weekly-pair:pause:v1:';
 const BATCH_LOCK = 'netflow:0dte-right-profile:v1:batch';
 const RANGES = [1,2,5,0];
 const vnTime = {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
@@ -297,7 +298,7 @@ function drawDexLine(ctx, {x,half,font,height,showCurve,showSolid}, symbol, snap
 
 export function mountGex({chart,price,context,chartSetup=null}) {
   const label=document.createElement('label');
-  label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">GEX / DEX';
+  label.innerHTML='<input id="gex-spectrum-toggle" type="checkbox">GEX tuần SPX / SPY';
   const alignment=document.getElementById('alignment')?.closest('label');
   if(alignment)alignment.after(label);else document.querySelector('.toggles').append(label);
   const toggle=label.querySelector('input');
@@ -308,18 +309,18 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   let range=usePrefs ? preferences.range??savedSetup?.range : savedSetup.range;
   if(!RANGES.includes(range)) range=5;
   let mode=usePrefs?preferences.mode??savedSetup?.mode:savedSetup?.mode;
-  if(!EXPOSURE_MODES.includes(mode))mode='dex';
-  let autoChoice=usePrefs?preferences.autoChoice??savedSetup?.autoChoice:savedSetup?.autoChoice;
+  mode='gex';
+  let autoChoice=preferences.autoChoice??'both';
   if(!AUTO_CHOICES.includes(autoChoice))autoChoice='both';
 
   const settings=document.createElement('details');
   settings.id='gex-settings';
   settings.open=Boolean(savedSetup?.panelOpen);
-  settings.innerHTML=`<summary>GEX / DEX</summary><section class="dex-panel">
-    <label>Phổ hiển thị<select data-mode><option value="dex">DEX 0DTE · SPX / SPY</option><option value="gex">GEX 5DTE · SPX / SPY</option></select></label>
+  settings.innerHTML=`<summary>GEX tuần · SPX / SPY</summary><section class="dex-panel">
+    <label style="display:none">Phổ hiển thị<select data-mode><option value="gex">GEX tuần · SPX / SPY</option></select></label>
     <label class="dex-toggle"><input type="checkbox" data-show> Hiện hai phổ line</label>
     <label>Phạm vi quanh giá nguồn<select data-range><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>
-    <small class="dex-help">Trái SPX · phải SPY. Exposure ròng của dealer theo strike. Mỗi phổ có thang độ rộng riêng.</small>
+    <small class="dex-help">Trái SPX · phải SPY, cùng ngày đáo hạn thứ Sáu (ngày nghỉ chuyển về phiên hợp lệ trước đó). Hai phổ có thang độ rộng riêng.</small>
     <div class="dex-times"><small data-symbol="SPX" role="status"></small><small data-snapshot="SPX"></small><small data-last-call="SPX"></small></div><p data-net="SPX"></p>
     <details data-strikes="SPX"><summary>Strike SPX</summary><div class="dex-strikes"></div></details>
     <div class="dex-times"><small data-symbol="SPY" role="status"></small><small data-snapshot="SPY"></small><small data-last-call="SPY"></small></div><p data-net="SPY"></p>
@@ -330,8 +331,8 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     <label>Khóa API Tradytics<input data-key type="password" autocomplete="off" spellcheck="false"></label>
     <label class="dex-toggle"><input type="checkbox" data-remember> Lưu khóa mã hóa trên thiết bị</label>
     <label>Gọi tự động cho phổ đang chọn<select data-auto><option value="both">SPX + SPY (tối đa 40 lượt)</option><option value="SPX">Chỉ SPX (tối đa 20 lượt)</option><option value="SPY">Chỉ SPY (tối đa 20 lượt)</option><option value="off">Tắt tự động</option></select></label>
-    <button data-fetch type="button">Gọi DEX 0DTE ngay · SPX + SPY</button>
-    <button data-fetch-gex type="button">Gọi GEX 5DTE ngay · SPX + SPY</button>
+    <button data-fetch type="button" style="display:none" disabled>DEX đã tắt</button>
+    <button data-fetch-gex type="button">Gọi GEX tuần ngay · SPX + SPY</button>
     <small data-usage role="status"></small><small data-schedule></small>
   </section>`;
   const style=document.createElement('style');
@@ -440,7 +441,8 @@ export function mountGex({chart,price,context,chartSetup=null}) {
 
   function mappedSnapshot(symbol){
     const snapshot=datasets[mode][symbol], spy=datasets[mode].SPY;
-    if(mode==='gex'&&symbol==='SPX'&&snapshot&&spy&&snapshot.date===spy.date&&!spy.referenceFallback){
+    if(mode==='gex'&&snapshot?.expiry!==weeklyExpiry(dexRequestSession(Date.now()).day))return null;
+    if(mode==='gex'&&symbol==='SPX'&&snapshot&&spy&&snapshot.date===spy.date&&snapshot.expiry===spy.expiry&&!spy.referenceFallback){
       return {...snapshot,reference:spy.reference};
     }
     return snapshot;
@@ -572,11 +574,12 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     for(const symbol of DEX_SYMBOLS){
       const snapshot=datasets[mode][symbol], pause=paused(savedId,symbol,mode);
       if(snapshot)available++;
-      const prior=Boolean(snapshot && (snapshot.date!==day||snapshot.delayed||snapshot.referenceFallback));
+      const expectedExpiry=weeklyExpiry(dexRequestSession(Date.now()).day);
+      const prior=Boolean(snapshot && (snapshot.date!==day||snapshot.expiry!==expectedExpiry||snapshot.delayed||snapshot.referenceFallback));
       const waiting=prior||Boolean(pause)||!snapshot||Boolean(messages[mode][symbol]?.error);
       stale ||= waiting;
       status[symbol].toggleAttribute('data-stale',waiting);
-      const info=snapshot?' · phiên '+snapshot.date+(snapshot.spotFallback?' · trục strike SPY 1:1':'')+(snapshot.referenceFallback?' · quy đổi xấp xỉ (thiếu giá SPYUSDT lịch sử)':''):
+      const info=snapshot?' · đáo hạn '+snapshot.expiry+' · phiên '+snapshot.date+(snapshot.spotFallback?' · trục strike SPY 1:1':'')+(snapshot.referenceFallback?' · quy đổi xấp xỉ (thiếu giá SPYUSDT lịch sử)':''):
         '';
       const called=lastCalls[mode][symbol];
       setText(snapshotTimes[symbol],'Giờ snapshot · '+(snapshot?dateTimeFormat.format(snapshot.timestamp)+' giờ VN':'chưa có dữ liệu'));
@@ -585,7 +588,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
         (pause?' · '+pause.reason+' · tự động dừng':messages[mode][symbol]?.text?' · '+messages[mode][symbol].text:''));
     }
     settings.toggleAttribute('data-stale',toggle.checked&&stale);
-    setText(summary,exposureLabel(mode)+' · '+(!toggle.checked?'TẮT':available===0?'CHỜ DATA':stale?'KIỂM TRA PHIÊN':'BẬT'));
+    setText(summary,exposureLabel(mode)+' · '+weeklyExpiry(dexRequestSession(Date.now()).day)+' · '+(!toggle.checked?'TẮT':available===0?'CHỜ DATA':stale?'KIỂM TRA PHIÊN':'BẬT'));
     if(scheduleDay!==day){scheduleDay=day;scheduleText=localAutoSchedule(day);}
     const autoSymbols=selectedAutoSymbols(autoChoice);
     const allPaused=autoSymbols.length>0&&Boolean(savedId)&&autoSymbols.every(symbol=>paused(savedId,symbol,mode));
@@ -714,19 +717,19 @@ export function mountGex({chart,price,context,chartSetup=null}) {
               setSetting(lastCallKey(kind,symbol),called);
               if(kind===mode){present();primitive.redraw();}
             });
-            responses.push({symbol,body});
+            responses.push({symbol,body,expiry:params.expiry});
           }catch(error){
             showFailure(symbol,error);
           }
         }
-        for(const {symbol,body} of responses){
+        for(const {symbol,body,expiry} of responses){
           try{
             const source=dexSourceInfo(body);
             if(source.delayed&&(source.freePrevious||(source.date&&source.date<today.day))){
               setPause(id,symbol,kind,{reason:source.date?'Nguồn trễ · phiên '+source.date:'Nguồn chỉ có phiên trước'});
             }
 
-            const latest=kind==='gex'?readGammaSnapshot(body,symbol):readDexSnapshot(body,symbol,today);
+            const latest=kind==='gex'?readGammaSnapshot(body,symbol,expiry):readDexSnapshot(body,symbol,today);
             if(today.live&&!latest.delayed&&latest.date===today.day)setPause(id,symbol,kind,null);
             const prior=datasets[kind][symbol];
             if(prior&&(latest.date<prior.date||(latest.date===prior.date&&keepDexSnapshot(prior,latest)===prior&&!prior.referenceFallback))){
@@ -767,7 +770,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
       present();
     }
   }
-  fetchButton.addEventListener('click',()=>{setMode('dex');void run('dex').catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu DEX.'));});
+  // DEX is disabled; all automatic and manual calls use gamma for the selected expiry.
   gexButton.addEventListener('click',()=>{setMode('gex');void run('gex').catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu GEX.'));});
   let displayedDay=ny(Date.now()).day;
   function tick(){
