@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pamPlan,pamQueries,pamAllowed,parseDark,parseGamma,parseFlow,assemblePam,pamScore,pamState,paneData,validPam} from './pam-core.mjs';
+import {pamPlan,pamRth,pamLiveSlot,pamLiveQuery,PAM_AUTO_LIMIT,pamQueries,pamAllowed,parseDark,parseGamma,parseFlow,assemblePam,assembleLivePam,pamScore,pamState,paneData,validPam} from './pam-core.mjs';
 const source='2026-12-29',target='2026-12-30',plan={source,target};
 const T=Date.parse('2026-12-30T13:00:00Z');
 const close=Date.parse('2026-12-29T21:00:00Z');
@@ -35,10 +35,10 @@ test('only three REST calls, correct distinct scope and explicit historical date
   assert.equal(q.gamma.params.dte,5);assert.equal(q.gamma.params.symbol,'SPY');assert.ok(!('expiry' in q.gamma.params));
   assert.equal(q.flow.params.interval,'15m');assert.equal(q.flow.params.dte,5);
 });
-test('19 automatic / 50 manual cap, provider header and cooldown',()=>{
-  assert.equal(pamAllowed({attempts:18,accountUsed:18,accountLimit:50},true,T),true);
-  assert.equal(pamAllowed({attempts:19},true,T),false);
-  assert.equal(pamAllowed({attempts:10,accountUsed:19,accountLimit:50},true,T),false);
+test('23 automatic / 50 manual cap, provider header and cooldown',()=>{
+  assert.equal(pamAllowed({attempts:22,accountUsed:22,accountLimit:50},true,T),true);
+  assert.equal(pamAllowed({attempts:23},true,T),false);
+  assert.equal(pamAllowed({attempts:10,accountUsed:23,accountLimit:50},true,T),false);
   assert.equal(pamAllowed({attempts:49,accountUsed:49,accountLimit:50},false,T),true);
   assert.equal(pamAllowed({attempts:50},false,T),false);
   assert.equal(pamAllowed({attempts:0},true,T,T+1),false);
@@ -89,4 +89,43 @@ test('pane does not repaint old bars; previous-session NDF stays at original tim
   assert.ok(Number.isFinite(r.pam[2].value));
   assert.equal(r.flow[0].value,flowValues[0]/1e9);
   assert.equal(r.flow[2].value,undefined);
+});
+
+test('four non-overlapping GEX intraday slots, DST and exact daily ceiling',()=>{
+  const at=t=>Date.parse(t);
+  assert.equal(PAM_AUTO_LIMIT,23);
+  assert.equal(pamLiveSlot(at('2026-12-30T14:36:00Z')),576);
+  assert.equal(pamLiveSlot(at('2026-12-30T15:06:00Z')),606);
+  assert.equal(pamLiveSlot(at('2026-12-30T15:36:00Z')),636);
+  assert.equal(pamLiveSlot(at('2026-12-30T16:06:00Z')),666);
+  assert.equal(pamLiveSlot(at('2026-12-30T15:10:00Z')),null);
+  assert.equal(pamLiveSlot(at('2026-12-30T14:31:00Z')),null);
+  assert.equal(pamLiveSlot(at('2026-06-15T13:36:00Z')),576);
+  assert.equal(pamLiveSlot(at('2026-12-25T14:36:00Z')),null);
+  assert.equal(pamRth(at('2026-12-30T21:00:00Z')),false);
+  assert.deepEqual(pamLiveQuery(),{path:'options/exposure',params:{symbol:'SPY',greek:'gamma',by:'strike',dte:5,limit:1000}});
+});
+test('intraday GEX changes attraction with the same fixed DP and prior NDF, rejects stale or partial source, preserves old bars',()=>{
+  const time=Date.parse(target+'T15:00:00Z'),now=time+6*60000;
+  const body={data:{...gammaBody.data,date:target,time:new Date(time).toISOString(),rows:{columns:['strike','net'],rows:[[734,900000000],[739,1000000]]},total:901000000}};
+  assert.throws(()=>parseGamma(body,target,now));
+  const gamma=parseGamma(body,target,now,960,{intraday:true});
+  assert.throws(()=>parseGamma(body,target,time+46*60000,960,{intraday:true}));
+  assert.throws(()=>parseGamma(gammaBody,target,now,960,{intraday:true}));
+  assert.throws(()=>parseGamma({data:{...body.data,next_cursor:'more'}},target,now,960,{intraday:true}));
+  const base=fixture({price:738.27}),live=assembleLivePam(base,gamma,null,now);
+  assert.ok(validPam(live));assert.equal(live.gammaDate,target);
+  assert.equal(live.source,source);assert.equal(live.flow.date,source);assert.deepEqual(live.flow,base.flow);
+  assert.equal(live.offset,base.offset);assert.equal(live.referenceFallback,true);
+  assert.equal(live.sourceParts.gamma.date,target);
+  assert.equal(live.zones.length,base.zones.length);
+  assert.ok(pamScore(live,738.27).value<pamScore(base,738.27).value);
+  const bars=[{t:time-900000,c:738.27},{t:time,c:738.27},{t:time+900000,c:738.27}];
+  const r=paneData([base,live],bars,900000,time+900000);
+  assert.equal(r.pam[0].value,pamScore(base,738.27).value);
+  assert.equal(r.pam[1].value,pamScore(live,738.27).value);
+  assert.equal(r.flow[1].value,undefined);
+  assert.throws(()=>assembleLivePam(live,gamma,null,now));
+  const mapped=assembleLivePam(base,{...gamma,spot:740},{price:741},now);
+  assert.equal(mapped.offset,1);assert.equal(mapped.referenceFallback,false);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assemblePam,pamScore} from './pam-core.mjs';
+import {assemblePam,assembleLivePam,pamScore} from './pam-core.mjs';
 import {makePamBackup,normalizePamBackups,mergePamBackup} from './pam-backup.mjs';
 const source='2026-12-29',target='2026-12-30',gammaAt=Date.parse(source+'T21:00:00Z'),availableAt=Date.parse(target+'T13:00:00Z'),savedAt=availableAt+10000;
 const parts={
@@ -30,4 +30,17 @@ test('legacy assembled snapshot can be saved explicitly without pretending missi
  const corrupted={...parts,gamma:{...parts.gamma,rows:[{strike:734,net:123},{strike:739,net:400}]}};
  assert.equal(makePamBackup(snapshot,corrupted,savedAt).parts,null);
  assert.equal(normalizePamBackups({entries:[{...entry,source:'2026-01-01'}]}).entries.length,0);
+});
+
+test('mixed-date dynamic snapshot backup retains exact GEX run and last-session DP/NDF',()=>{
+  const time=Date.parse(target+'T15:00:00Z'),now=time+60000;
+  const gamma={date:target,time,spot:null,total:50,rows:[{strike:734,net:40},{strike:739,net:10}]};
+  const live=assembleLivePam({...snapshot,sourceParts:parts},gamma,null,now);
+  const entry=makePamBackup(live,null,now+1000);
+  assert.equal(entry.snapshot.gammaDate,target);
+  assert.equal(entry.parts.gamma.date,target);
+  assert.deepEqual(entry.parts.gamma.rows,gamma.rows);
+  assert.equal(entry.parts.dark.date,source);assert.equal(entry.parts.flow.date,source);
+  assert.deepEqual(pamScore(entry.snapshot,737),pamScore(live,737));
+  assert.equal(normalizePamBackups({entries:[entry]}).entries[0].snapshot.gammaAt,time);
 });

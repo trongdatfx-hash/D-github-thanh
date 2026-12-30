@@ -2,7 +2,9 @@ import {isUsMarketTradingDay} from './market-calendar.mjs';
 import {DEX_AUTO_LIMIT} from './dex-0dte.mjs?v=20261230-pam3';
 export const PAM_DAILY_LIMIT=50;
 export const PAM_PARTS=Object.freeze(['dark','gamma','flow']);
-export const PAM_AUTO_LIMIT=DEX_AUTO_LIMIT+PAM_PARTS.length;
+export const PAM_LIVE_SLOTS=Object.freeze([576,606,636,666]); // 09:36,10:06,10:36,11:06 ET
+export const PAM_AUTO_LIMIT=DEX_AUTO_LIMIT+PAM_PARTS.length+PAM_LIVE_SLOTS.length;
+export const PAM_LIVE_MAX_AGE=45*60000;
 export const PAM_VERSION=1;
 const finite=Number.isFinite;
 const dayRE=/^\d{4}-\d{2}-\d{2}$/;
@@ -22,6 +24,18 @@ export function pamPlan(now=Date.now(),closeMinute=()=>960){
   const {day,minute}=pamNY(now),market=isUsMarketTradingDay(day),close=closeMinute(day);
   const target=market&&minute<close?day:moveDay(day,1);
   return {target,source:moveDay(target,-1),auto:market&&minute>=480&&minute<close,localDay:day};
+}
+export function pamRth(now=Date.now(),closeMinute=()=>960){
+  const {day,minute}=pamNY(now);
+  return isUsMarketTradingDay(day)&&minute>=570&&minute<closeMinute(day);
+}
+export function pamLiveSlot(now=Date.now(),closeMinute=()=>960){
+  if(!pamRth(now,closeMinute))return null;
+  const {minute}=pamNY(now);
+  return PAM_LIVE_SLOTS.find(slot=>minute>=slot&&minute<slot+4)??null;
+}
+export function pamLiveQuery(){
+  return {path:'options/exposure',params:{symbol:'SPY',greek:'gamma',by:'strike',dte:5,limit:1000}};
 }
 export function pamQueries(source){
   if(!dayRE.test(source)||!isUsMarketTradingDay(source))throw Error('Ngày nguồn PAM không hợp lệ.');
@@ -59,12 +73,16 @@ export function parseDark(body,source){
   const spot=spots.length?spots[Math.floor(spots.length/2)]:null;
   return {date:source,from:meta.from??null,spot,bins:bins.map(({distance,...b})=>b)};
 }
-export function parseGamma(body,source,now=Date.now(),close=960){
+export function parseGamma(body,source,now=Date.now(),close=960,{intraday=false}={}){
   const d=body?.data??{};
   full(body,d);
   if(d.symbol!=='SPY'||d.greek!=='gamma'||d.unit!=='usd_per_1pct_move'||d.date!==source||(d.dte!=null&&d.dte!==5))throw Error('GEX không phải SPY 5DTE đúng phiên.');
   const time=Date.parse(d.time),lastExpiry=new Date(Date.parse(source+'T12:00:00Z')+5*86400000).toISOString().slice(0,10);
-  if(!finite(time)||time>now+60000||pamNY(time).day!==source||pamNY(time).minute<close-15)throw Error('Giờ nguồn GEX chưa phải snapshot cuối phiên.');
+  if(!finite(time)||time>now+60000||pamNY(time).day!==source)throw Error('Giờ nguồn GEX không đúng phiên.');
+  const minute=pamNY(time).minute;
+  if(intraday){
+    if(time>now||minute<570||minute>=close||now-time>PAM_LIVE_MAX_AGE)throw Error('GEX 5DTE chưa đủ mới (cần snapshot RTH trong 45 phút).');
+  }else if(minute<close-15)throw Error('Giờ nguồn GEX chưa phải snapshot cuối phiên.');
   const rows=list(d.rows).map(r=>({strike:num(r.strike),net:num(r.net),expiry:r.expiry})).sort((a,b)=>a.strike-b.strike);
   if(!rows.length||rows.length>1000||rows.some((r,i)=>!positive(r.strike)||!finite(r.net)||(i>0&&r.strike===rows[i-1].strike)||(r.expiry!=null&&(r.expiry<source||r.expiry>lastExpiry))))throw Error('Strike GEX thiếu, trùng hoặc sai phạm vi 5DTE.');
   const sum=rows.reduce((v,r)=>v+r.net,0),gross=rows.reduce((v,r)=>v+Math.abs(r.net),0);
@@ -104,8 +122,20 @@ export function assemblePam(plan,parts,reference,now=Date.now()){
     spot,reference:target,offset:target-spot,referenceFallback:!positive(reference?.price)||!positive(parts.gamma.spot),
     zones:pamZones(parts.dark,parts.gamma),flow:parts.flow,gammaTotal:parts.gamma.total};
 }
+// Recompute strike overlap from the fixed Dark Pool bins and the fresh GEX.
+export function assembleLivePam(base,gamma,reference,now=Date.now()){
+  if(!validPam(base)||gamma?.date!==base.target||!finite(gamma.time)||gamma.time<=base.gammaAt||gamma.time>now||pamNY(gamma.time).day!==base.target||!Array.isArray(gamma.rows)||!gamma.rows.length)throw Error('GEX intraday không mới hơn PAM hiện tại.');
+  const orig=base.sourceParts?.dark;
+  const dark=orig?.date===base.source?orig:{date:base.source,from:null,spot:null,bins:base.zones.map(({price,low,high,volume})=>({price,low,high,volume}))};
+  // Free does not return ETF spot: maintain the previous coordinate mapping,
+  // rather than subtracting yesterday's ETF price from today's perpetual price.
+  const mapped=positive(gamma.spot)&&positive(reference?.price);
+  const spot=mapped?gamma.spot:base.spot,targetPrice=mapped?reference.price:base.reference;
+  return {...base,availableAt:now,gammaDate:gamma.date,gammaAt:gamma.time,spot,reference:targetPrice,offset:targetPrice-spot,
+    referenceFallback:!mapped,zones:pamZones(dark,gamma),gammaTotal:gamma.total,sourceParts:{dark,gamma,flow:base.flow}};
+}
 export function validPam(snapshot){
-  return snapshot?.version===PAM_VERSION&&dayRE.test(snapshot.target??'')&&dayRE.test(snapshot.source??'')&&snapshot.source<snapshot.target&&finite(snapshot.availableAt)&&finite(snapshot.gammaAt)&&positive(snapshot.spot)&&positive(snapshot.reference)&&finite(snapshot.offset)&&Array.isArray(snapshot.zones)&&snapshot.zones.length>0&&snapshot.zones.every(z=>positive(z.low)&&z.high>z.low&&z.price>=z.low&&z.price<=z.high&&positive(z.volume)&&finite(z.gamma)&&finite(z.mass)&&z.mass>=0)&&snapshot.flow?.date===snapshot.source&&Array.isArray(snapshot.flow.rows)&&snapshot.flow.rows.length>0&&snapshot.flow.rows.every(r=>finite(r.t)&&finite(r.value)&&finite(r.cumulative))&&finite(snapshot.flow.total)&&finite(snapshot.flow.last4);
+  return snapshot?.version===PAM_VERSION&&dayRE.test(snapshot.target??'')&&dayRE.test(snapshot.source??'')&&snapshot.source<snapshot.target&&(snapshot.gammaDate==null||snapshot.gammaDate===snapshot.source||snapshot.gammaDate===snapshot.target&&finite(snapshot.gammaAt)&&pamNY(snapshot.gammaAt).day===snapshot.target)&&finite(snapshot.availableAt)&&finite(snapshot.gammaAt)&&positive(snapshot.spot)&&positive(snapshot.reference)&&finite(snapshot.offset)&&Array.isArray(snapshot.zones)&&snapshot.zones.length>0&&snapshot.zones.every(z=>positive(z.low)&&z.high>z.low&&z.price>=z.low&&z.price<=z.high&&positive(z.volume)&&finite(z.gamma)&&finite(z.mass)&&z.mass>=0)&&snapshot.flow?.date===snapshot.source&&Array.isArray(snapshot.flow.rows)&&snapshot.flow.rows.length>0&&snapshot.flow.rows.every(r=>finite(r.t)&&finite(r.value)&&finite(r.cumulative))&&finite(snapshot.flow.total)&&finite(snapshot.flow.last4);
 }
 export function pamScore(snapshot,targetPrice,bandwidth=.005){
   if(!validPam(snapshot)||!positive(targetPrice)||!positive(bandwidth))return null;
@@ -139,7 +169,8 @@ export function pamState(score,flow){
 export function paneData(archive,bars,step,now){
   if(!(step>0))return {pam:[],flow:[],cumulative:[]};
   const records=(archive??[]).filter(validPam).sort((a,b)=>a.availableAt-b.availableAt);
-  const byTarget=new Map(records.map(s=>[s.target,s])),bySource=new Map(records.map(s=>[s.source,s]));
+  const byTarget=new Map(),bySource=new Map(records.map(s=>[s.source,s]));
+  for(const s of records){if(!byTarget.has(s.target))byTarget.set(s.target,[]);byTarget.get(s.target).push(s);}
   const f=new Map();
   for(const s of bySource.values())for(const r of s.flow.rows){
     const t=Math.floor(r.t/step)*step;
@@ -149,8 +180,8 @@ export function paneData(archive,bars,step,now){
   const pam=[],flow=[],cumulative=[];
   for(const b of (bars??[]).slice(-10000)){
     if(!finite(b.t)||!positive(b.c))continue;
-    const time=b.t/1000,s=byTarget.get(pamNY(b.t).day),asOf=Math.min(b.t+step,now);
-    const result=s&&asOf>=s.availableAt&&b.t<=now?pamScore(s,b.c):null;
+    const time=b.t/1000,asOf=Math.min(b.t+step,now),s=byTarget.get(pamNY(b.t).day)?.findLast(s=>s.availableAt<=asOf);
+    const result=s&&b.t<=now?pamScore(s,b.c):null;
     pam.push(result?.usable?{time,value:result.value}:{time});
     const p=f.get(b.t);
     flow.push(p?{time,value:p.value/1e9,color:p.value>=0?'#36e3b1':'#ff6870'}:{time});

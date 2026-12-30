@@ -42,8 +42,9 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
   const chart={panes:()=>panes,addSeries(_kind,_opts,i){if(!panes[i])panes[i]=makePane();const p=panes[i],s={data:[],setData(d){this.data=d;},createPriceLine(){},priceScale(){return {applyOptions(){}};}};p.series.push(s);series.push(s);return s;},
     removeSeries(s){const p=panes.find(p=>p.series.includes(s));p.series=p.series.filter(x=>x!==s);if(panes.length>3&&p.series.length===0)panes.splice(panes.indexOf(p),1);},
     timeScale:()=>({getVisibleRange:()=>null,timeToCoordinate:()=>850})};
+  const realNow=Date.now;let clock=Date.parse('2026-12-30T15:06:00Z');Date.now=()=>clock;
   const start=Date.now()-900000,plan=pamPlan(Date.now(),closeMinute);
-  const s={version:1,target:plan.target,source:plan.source,availableAt:start,gammaAt:start,spot:736,reference:736,offset:0,referenceFallback:false,
+  const s={version:1,target:plan.target,source:plan.source,availableAt:start,gammaAt:Date.parse(plan.source+'T21:00:00Z'),spot:736,reference:736,offset:0,referenceFallback:false,
     zones:[{low:733,high:735,price:734,volume:1e9,gamma:1e8,mass:.4},{low:737,high:741,price:739,volume:5e9,gamma:4e8,mass:1}],
     flow:{date:plan.source,rows:[{t:start-86400000,value:1e7,cumulative:1e7}],total:1e7,last4:1e7}};
   const oldPlan=pamPlan(Date.now()-7*86400000,closeMinute);
@@ -51,7 +52,7 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
     flow:{...s.flow,date:oldPlan.source,rows:s.flow.rows.map(r=>({...r,t:r.t-7*86400000}))}};
   const oldEntry=makePamBackup(staleSnapshot,null,start);
   const db=new Map([['netflow:pam:records:v1',{archive:[s]}],[PAM_BACKUP_KEY,{version:1,entries:[oldEntry]}]]);
-  let calls=0,primitive,scale=20;
+  let calls=0,primitive,scale=20,allowGamma=false,gammaTime=Date.parse('2026-12-30T15:00:00Z');
   try{
     globalThis.document={createElement:tag=>new Element(tag),getElementById:()=>weekly,querySelector:()=>toggles,hidden:false};
     globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
@@ -59,7 +60,7 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
     globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
     globalThis.addEventListener=()=>{};
     const layer=mountPam({chart,price:{attachPrimitive(x){primitive=x;},priceToCoordinate(p){return 200-(p-736)*scale;}},layoutFor:(w,state,pam)=>spectrumLayout(w,500,{weekly:true,pam}),context:()=>({symbol:'SPYUSDT',live:true,bars:[{t:start,c:736}],step:900000}),
-      settings,profileStore:async key=>structuredClone(db.get(key)),openProfileDb:async()=>fakeDb(db),request:async()=>{calls++;throw Error('unexpected API');},
+      settings,profileStore:async key=>structuredClone(db.get(key)),openProfileDb:async()=>fakeDb(db),request:async(path,params)=>{calls++;if(!allowGamma)throw Error('unexpected API');assert.equal(path,'options/exposure');assert.equal(params.dte,5);assert.equal(params.date,undefined);return {data:{symbol:'SPY',date:plan.target,time:new Date(gammaTime).toISOString(),greek:'gamma',unit:'usd_per_1pct_move',total:500,rows:[{strike:734,net:400},{strike:739,net:100}]}};},
       readUsage:()=>({attempts:0}),cooldown:()=>0,fetchTargetReference:async()=>({price:736}),getKey:async()=>({key:'mock'}),afterAccepted:async()=>{},onUsage:()=>{},canRun:()=>true,batchLock:'mock'});
     await until(()=>panes.length===4&&settings.added?.textContent?.match(/^PAM [+-]?\d+ · /),'initial PAM render');
     assert.equal(panes.length,4);
@@ -124,5 +125,24 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
     toggle.checked=true;toggle.fire('change');await until(()=>panes.length===4&&!badge.hidden,'PAM on');
     assert.equal(panes.length,4);assert.equal(calls,0);assert.equal(badge.hidden,false);
     assert.equal(layer.autoEnabled(),false);
-  }finally{for(const [key,value] of Object.entries(prior)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+    // At 10:06 ET the automatic intraday slot claims exactly one GEX, never live NDF.
+    allowGamma=true;const auto=panel.querySelector('[data-pam-auto]');auto.checked=true;auto.fire('change');
+    await until(()=>db.get('netflow:pam:records:v1').liveArchive?.length===1&&badge.added.nodes[2].textContent.includes('22:00'),'live GEX auto');
+    assert.equal(calls,1);assert.match(badge.added.nodes[2].textContent,/NDF T-1/);
+    assert.equal(db.get('netflow:pam:records:v1').archive[0].gammaAt,s.gammaAt);
+    assert.equal(db.get('netflow:pam:records:v1').liveArchive[0].gammaDate,plan.target);
+    clock+=16000;layer.tick();await pause();assert.equal(calls,1);
+    // Explicit manual update uses only GEX; saving retains live GEX date and prior flow.
+    clock=Date.parse('2026-12-30T15:30:00Z');gammaTime=clock-60000;
+    const liveButton=panel.querySelector('[data-pam-live-gamma]');assert.equal(liveButton.disabled,false);
+    liveButton.fire('click');await until(()=>db.get('netflow:pam:records:v1').liveArchive?.length===2&&!liveButton.disabled,'manual GEX');
+    assert.equal(calls,2);
+    save.fire('click');await until(()=>db.get(PAM_BACKUP_KEY).entries.find(e=>e.target===plan.target)?.snapshot.gammaAt===gammaTime,'saved live GEX');
+    const saved=db.get(PAM_BACKUP_KEY).entries.find(e=>e.target===plan.target);
+    assert.equal(saved.parts.gamma.date,plan.target);assert.equal(saved.parts.flow.date,plan.source);
+    // A stale intraday response never overwrites the accepted snapshot.
+    clock+=60000;gammaTime=Date.parse(plan.source+'T21:00:00Z');
+    liveButton.fire('click');await until(()=>/giữ snapshot/.test(panel.querySelector('[data-pam-status]').textContent),'stale response');
+    assert.equal(calls,3);assert.equal(db.get('netflow:pam:records:v1').liveArchive.length,2);
+  }finally{Date.now=realNow;for(const [key,value] of Object.entries(prior)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
 });

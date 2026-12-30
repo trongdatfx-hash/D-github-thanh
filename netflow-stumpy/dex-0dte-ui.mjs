@@ -1,6 +1,6 @@
-import {mountPam} from './pam-ui.mjs?v=20261230-pam4';
+import {mountPam} from './pam-ui.mjs?v=20261230-pam5';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
-import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam3';
+import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam5';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
