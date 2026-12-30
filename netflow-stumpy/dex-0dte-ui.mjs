@@ -1,4 +1,5 @@
-import {mountPam} from './pam-ui.mjs?v=20261230-pam1';
+import {mountPam} from './pam-ui.mjs?v=20261230-pam2';
+import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam2';
 import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
@@ -192,14 +193,6 @@ function drawField(ctx,field,x,half,header,height,toY,font,showCurve){
     lastY=y;
   }
   ctx.restore();
-}
-
-function exposureLayout(width,anchor){
-  const mobile=width<600;
-  const half=Math.min(width*(mobile?.16:.15),mobile?46:92);
-  const gap=Math.max(10,half*.2), total=4*half+gap;
-  const start=Math.max(8,Math.min(width-total-8,anchor+12));
-  return {half,mobile,centers:[start+half,start+3*half+gap]};
 }
 
 function drawDexLine(ctx, {x,half,font,height,showCurve,showSolid}, symbol, snapshot, lastCall, model, priceToY, day, mode) {
@@ -420,6 +413,10 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     }
   }
 
+  function layoutFor(width,state,pamEnabled=pamLayer?.profileEnabled()??true){
+    const anchor=mode==='gex'&&Number.isFinite(state.anchor)?chart.timeScale().timeToCoordinate(state.anchor/1000):null;
+    return spectrumLayout(width,anchor,{weekly:toggle.checked,pam:pamEnabled});
+  }
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize})=>{
     if(!toggle.checked||mediaSize.width<185)return;
     const state=context();
@@ -427,15 +424,12 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     if(state.live&&mode==='gex'&&fieldToggle.checked)updateFields(state);
     else for(const model of Object.values(lines))model.field=null;
     const {width,height}=mediaSize;
-    const anchor=mode==='gex'&&Number.isFinite(state.anchor)
-      ?chart.timeScale().timeToCoordinate(state.anchor/1000):null;
-    const layout=mode==='gex'&&Number.isFinite(anchor)?exposureLayout(width,anchor):null;
-    const mobile=layout?.mobile??(width<650);
-    const half=layout?.half??Math.min((width-28)/4,mobile?57:86), right=width-half-10;
+    const layout=layoutFor(width,state);
+    const {mobile,half,centers}=layout;
     const day=ny(Date.now()).day;
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
-      const x=layout?.centers[i]??(i===0?right-2*half-9:right);
+      const x=centers[i];
       drawDexLine(ctx,{x,half,font:mobile?10:12,height,showCurve:curveToggle.checked,showSolid:mode!=='gex'||solidToggle.checked},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
     }
   });
@@ -516,7 +510,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     show.checked=toggle.checked=value;
     setPrefs();
     present();
-    repaint();
+    repaint();pamLayer?.update();
   }
   show.checked=toggle.checked;
   select.value=String(range);
@@ -775,7 +769,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   }
   // DEX is disabled; all automatic and manual calls use gamma for the selected expiry.
   gexButton.addEventListener('click',()=>{setMode('gex');void run('gex').catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu GEX.'));});
-  pamLayer=mountPam({chart,price,context,chartSetup,settings,openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,batchLock:BATCH_LOCK,
+  pamLayer=mountPam({chart,price,context,chartSetup,settings,layoutFor,onLayoutChange:()=>primitive.redraw(),openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,batchLock:BATCH_LOCK,
     getKey:async manual=>{
       await ready;
       const typed=manual?keyInput.value.trim():'';

@@ -16,7 +16,7 @@ Nên chỉ bật tự động trên **một thiết bị** dùng cùng tài kho�
 
 ## Biểu đồ
 
-- Bật/tắt **DVP PAM** trên hàng nút hoặc trong bảng GEX. Bốn pane khi PAM được bật trên SPYUSDT, ba pane khi tắt. Pane cuối gồm PAM (−100…+100, thang phải), histogram NDF M15 và line tích lũy (tỷ USD, thang trái).
+- Bật/tắt **DVP PAM** trên hàng nút hoặc trong bảng GEX. Phổ PAM nằm ngay bên trái của cặp GEX tuần SPX/SPY ở phía phải chart; cả cụm tự co theo chiều rộng. Điểm PAM có dấu và hướng sức hút hiển thị ngay trên đầu phổ và cạnh menu GEX, màu xác nhận theo Net Delta Flow phiên trước. Chờ dữ liệu/giá live thì không hiển thị điểm giả. Bốn pane khi PAM được bật trên SPYUSDT, ba pane khi tắt. Pane cuối gồm PAM (−100…+100, thang phải), histogram NDF M15 và line tích lũy (tỷ USD, thang trái).
 - Phổ tím = giá trị Dark Pool 5 phiên; bên cạnh là GEX 5DTE đã gom theo đúng biên giá của mỗi vùng. GEX âm đỏ không đóng góp điểm hút, vẫn được hiển thị.
 - Điểm vùng là trung bình nhân của DP chuẩn hóa và GEX dương chuẩn hóa, nhân Gaussian theo khoảng cách từ giá đến biên vùng, bán kính 0,5% giá. Vùng đang chứa giá không tham gia hướng. PAM = 100×(tổng trên−tổng dưới)/(tổng trên+tổng dưới). Không có hướng khi quá xa phổ hoặc tổng ảnh hưởng rất thấp. Ngưỡng thử ±20.
 - Vùng hút trên/dưới là hai ứng viên điểm cao nhất của từng phía. NDF RTH phiên trước chỉ là xác nhận lịch sử; nhãn xung đột/đồng thuận không phải xác suất hay tín hiệu mua bán. Không tô vùng mục tiêu trên đoạn giá trước khi snapshot sẵn có. Các cây PAM lịch sử được tính từ snapshot đã thực sự lưu tại thời điểm đó, không dùng dữ liệu cuối phiên tương lai.

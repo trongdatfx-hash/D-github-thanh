@@ -48,8 +48,12 @@ export function computeStudies({rows,volumeRows,symbol,interval,options,now,tren
   if(typeof onH1Ready==='function')onH1Ready(h1CandleColors,h1H4CandleColors);
   const geometry=options?.geometry===false?{pivots:[],events:[],lines:[],summary:{}}:analyzePivotDivergences({...input,h1CandleColors},options),channels=options?.channels===false?{trends:[],total:0}:causalTrendChannels(closedPrice,{volumeRows:input.volume,maxHistory:12});
   const breakout=null,points=[],backtest=null;
-  const model=interval==='15m'&&trend?trend:{rows,volume:volumeRows},modelPrice=(model.rows[symbol]??p).filter(r=>(r.end??r.t)<now),modelTimes=new Set(modelPrice.map(r=>r.t));
-  const pivot=stopLossZones({price:modelPrice,oiSamples:geometryOiSamples,h1CandleColors,volume:model.volume.filter(r=>modelTimes.has(r.t))},STEPS[interval]);
+  let pivot=null;
+  // Legacy callers can still request this study; the main DVP chart no longer computes it.
+  if(options?.stopLossZones!==false){
+    const model=interval==='15m'&&trend?trend:{rows,volume:volumeRows},modelPrice=(model.rows[symbol]??p).filter(r=>(r.end??r.t)<now),modelTimes=new Set(modelPrice.map(r=>r.t));
+    pivot=stopLossZones({price:modelPrice,oiSamples:geometryOiSamples,h1CandleColors,volume:model.volume.filter(r=>modelTimes.has(r.t))},STEPS[interval]);
+  }
   const packets=interval==='15m'&&symbol==='SPYUSDT'?buildWeeklyDailyPackets({priceRows:[...tRows,...p.filter(r=>r.t<=now&&(r.end??r.t+899999)>=now&&r.t>(tRows.at(-1)?.t??-Infinity))],strengthRows:trend?.rows.COMPOSITE??[],volumeRows:trendVolume,boxSnapshots:weeklyBoxes.snapshots,trendStates:channelStates,now}):[];
   const latestDay=packets.at(-1)?.week,weekly={label:'WAIT',cells:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(name=>({name,packet:packets.filter(p=>p.week===latestDay).find(p=>p.weekday===name)??null}))};
   weekly.h4Age=continuousH4Age(h1H4CandleColors,now);

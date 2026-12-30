@@ -3,11 +3,9 @@ import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-wlr-lock1';
 import {WLR_ANGLE_MODE,renkoHistoryStart,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-wlr-lock1';
 let wlrBandShapeControl,wlrAngleLayer,chartSource,renkoInputs;
 let candleRenderInputs;
-import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20261129-body-div-independent1';
-let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './dex-0dte-ui.mjs?v=20261230-pam1';
+import {mountGex} from './dex-0dte-ui.mjs?v=20261230-pam2';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf} from './cluster-taker-nf.mjs?v=20261218-candle-body-live2';
 import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live2';
@@ -18,11 +16,7 @@ import {CHART_SETUP_KEY,readChartSetup,restoreSetupControls,capturePaneHeightRat
 import {mountOrderBook} from './orderbook-ui.mjs?v=20261212-ob-gex-toggle3';
 import {mountTpo} from './tpo-ui.mjs?v=20261123-tpo-trades4';
 import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261123-tpo-trades4';
-import {mountStopBreaks} from './sl-breaks-ui.mjs?v=20261130-sl-gex1';
-let stopBreakLayer;
 let tpoLayer;
-import {h1AccumulatedStops} from './stop-loss-h1.mjs?v=20261114-slh1b';
-import {StopLossBands} from './stop-loss-band.mjs?v=20261114-slh1';
 
 import {buildH1ScoreLine,h1ScoreLineReading} from './h1-score-line.mjs?v=20261107-h1-score-line1';
 import {h1OiLabel,OiPercentColor} from './h1-oi-label.mjs?v=20261107-h1-label-arrows1';
@@ -67,7 +61,7 @@ import {oiWidthByBar} from './oi-width.mjs?v=20261029-oi-width1';
 import {loadForexCalendar,selectCalendarEvents,calendarEventState,actualVsForecast,CALENDAR_TIME_ZONE} from './forex-calendar.mjs?v=20261126-calendar-path1';
 const $=id=>document.getElementById(id),fmt=x=>Number.isFinite(x)?x.toLocaleString('en-US',{maximumFractionDigits:2}):'—',fmtK=x=>Number.isFinite(x)?`${(x/1000).toLocaleString('en-US',{maximumFractionDigits:2})}K`:'—';
 const L=window.LightweightCharts;
-let chart,price,series={},marks,cache=null,chartLiveResponse=false,rows={},volumeStrengthRows=[],spyVolumeDeltaRows=[],maps={},priceBandMap=new Map(),wlrInverseCorrelationMap=new Map(),exposureAnchorTime=null,dayBoundaries=[],dayFrame=0,controller,generation=0,loading=false,lastSuccess=null,serverOffsetMs=0;
+let chart,price,series={},marks,cache=null,chartLiveResponse=false,rows={},volumeStrengthRows=[],spyVolumeDeltaRows=[],maps={},priceBandMap=new Map(),exposureAnchorTime=null,dayBoundaries=[],dayFrame=0,controller,generation=0,loading=false,lastSuccess=null,serverOffsetMs=0;
 const colors={SPYUSDT:'#5ba8ff',QQQUSDT:'#c194ff',COMPOSITE:'#38dfba'};
 let displayVolumeStrengthRows=[];
 let h1ScoreLineState={points:[],preview:[],timeline:[],previewMeta:null};
@@ -91,8 +85,6 @@ const oiPercentColor=new OiPercentColor();
 const currentOiLoader=new CurrentOiLoader({get:getJSON,now:()=>Date.now()+serverOffsetMs,onData:(sample,error)=>{updateH1OiReadout();oiBottomLayer?.updateLiveSample(error?null:sample,Date.now()+serverOffsetMs);}});
 const oiFastLoader=new OiFastLoader({history:oiHistory,get:getJSON,onData:applyOiHistoryData,onState:handleOiLoadState});
 const oiBoldCandles=new OiBoldCandles();
-const stopLossBands=new StopLossBands();
-const lockedStops=new Map();
 let oiBarState={points:new Map()};
 let oiWidths=new Map(),oiStamp='',oiAppliedSamples=[],oiWidthClock=-1;
 const flowColors={
@@ -114,8 +106,8 @@ let nfSmoothRows=[],nfSmoothMap=new Map();
 const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 
-const SETUP_CONTROL_IDS=['spy-body-divergence-toggle','price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','wlr-band-inverse-correlation-colors','wlr-band-inverse-correlation-threshold','pivot-zones','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror'];
-let statsMap=new Map(),pivotZoneState={ready:false,reason:'history',support:null,resistance:null},pivotZoneKey='',inspectedTime=null;
+const SETUP_CONTROL_IDS=['price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror'];
+let statsMap=new Map(),inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
 let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null;
 const sourceName=key=>({SPYUSDT:'SPY',QQQUSDT:'QQQ',COMPOSITE:'Composite'}[key]);
@@ -237,8 +229,6 @@ function setupChartActions(){
   if(!$('candle-h1-box-color')){const input=document.createElement('input');input.id='candle-h1-box-color';input.type='checkbox';input.checked=true;input.hidden=true;const button=document.createElement('button');button.id='h1-box-candle-mode';button.type='button';button.className='display-mode-button';button.append(input,'Nến theo Hộp H1: TẮT');$('wlr-soft-color-mode').insertAdjacentElement('afterend',button);}
   if(!$('wlr-band-colors')){const input=document.createElement('input');input.id='wlr-band-colors';input.type='checkbox';input.checked=true;input.hidden=true;const button=document.createElement('button');button.id='wlr-band-color-mode';button.type='button';button.className='display-mode-button';button.append(input,document.createElement('span'));$('h1-box-candle-mode').insertAdjacentElement('afterend',button);}
   if(!$('wlr-band-spy-v-colors')){const input=document.createElement('input');input.id='wlr-band-spy-v-colors';input.type='checkbox';input.checked=false;input.hidden=true;const button=document.createElement('button');button.id='wlr-band-spy-v-color-mode';button.type='button';button.className='display-mode-button';button.append(input,document.createElement('span'));$('wlr-band-color-mode').insertAdjacentElement('afterend',button);}
-  if(!$('wlr-band-inverse-correlation-colors')){const input=document.createElement('input');input.id='wlr-band-inverse-correlation-colors';input.type='checkbox';input.checked=false;input.hidden=true;const button=document.createElement('button');button.id='wlr-band-inverse-correlation-color-mode';button.type='button';button.className='display-mode-button';button.append(input,document.createElement('span'));$('wlr-band-spy-v-color-mode').insertAdjacentElement('afterend',button);}
-  if(!$('wlr-band-inverse-correlation-threshold')){const label=document.createElement('label'),select=document.createElement('select');label.id='wlr-band-inverse-correlation-threshold-label';label.textContent='Ngưỡng SPY–QQQ ';select.id='wlr-band-inverse-correlation-threshold';for(const [value,text] of [['-0.70','−0,70'],['-0.50','−0,50'],['-0.25','−0,25']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}select.value='-0.70';select.title='Ngưỡng tương quan Pearson rolling của % thay đổi giá đóng cửa SPY và QQQ.';label.append(select);$('wlr-band-inverse-correlation-color-mode').insertAdjacentElement('afterend',label);}
 
   const spySessionChange=$('spyusdt-session-change');if(spySessionChange)live.insertAdjacentElement('afterend',spySessionChange);
   const hint=document.querySelector('.hint');if(hint)hint.textContent='Tuổi H1 và trạng thái ΔOI hiển thị trên chart. Màu nến theo SPY V thân nến; nến đồng thuận OI dùng màu riêng.';
@@ -247,7 +237,6 @@ function syncDisplayModeButtons(){
   const soft=$('wlr-soft-color-mode');if(soft){const on=$('wlr-soft-colors').checked,h1=usesH1WlrStyle();soft.querySelector('span').textContent=`Màu WLR ${h1?'theo H1':'dốc + SPY V'}: ${on?'BẬT':'TẮT'}`;soft.setAttribute('aria-pressed',String(on));soft.title=h1?'SPY M15: hướng theo màu H1 đã khóa. Màu theo hộp điểm: điểm dương xanh, âm đỏ, 0 hoặc thiếu điểm xám. Lịch sử tô đúng hộp sau khi H1 đóng, không phải tín hiệu đã biết ở đầu hộp. Tạm 3/4 chỉ đổi phần đang chạy và theo màu hộp xem trước. Tắt để về màu C×V.':'Dốc WLR/σ và SPY V, Composite làm khóa mềm; tắt để về màu C×V. Chế độ điểm H1 áp dụng trên SPY M15.';}
   const wlrBandButton=$('wlr-band-color-mode');if(wlrBandButton){const on=Boolean($('wlr-band-colors')?.checked);wlrBandButton.querySelector('span').textContent=`Màu biên WLR: ${on?'BẬT':'TẮT'}`;wlrBandButton.setAttribute('aria-pressed',String(on));wlrBandButton.title='Bật để tô hai biên WLR; tắt để dùng màu trung tính.';}
   const wlrBandSpyVButton=$('wlr-band-spy-v-color-mode');if(wlrBandSpyVButton){const on=Boolean($('wlr-band-spy-v-colors')?.checked);wlrBandSpyVButton.querySelector('span').textContent=`Biên WLR theo SPY V: ${on?'BẬT':'TẮT'}`;wlrBandSpyVButton.setAttribute('aria-pressed',String(on));wlrBandSpyVButton.title='Bật để màu hai biên WLR khớp màu thân nến theo SPY V: dương xanh, âm đỏ, bằng 0 hoặc thiếu dữ liệu xám. Tắt để tô theo hướng dốc WLR.';}
-  const inverseButton=$('wlr-band-inverse-correlation-color-mode');if(inverseButton){const on=Boolean($('wlr-band-inverse-correlation-colors')?.checked),threshold=Number($('wlr-band-inverse-correlation-threshold')?.value??WLR_INVERSE_CORR_DEFAULT),thresholdText=threshold.toLocaleString('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2});inverseButton.querySelector('span').textContent=`Biên WLR SPY–QQQ ≤ ${thresholdText}: ${on?'BẬT':'TẮT'}`;inverseButton.setAttribute('aria-pressed',String(on));inverseButton.title=`Tô hai biên WLR màu vàng khi tương quan Pearson rolling 24 nến của % thay đổi giá SPY và QQQ ≤ ${thresholdText}. Nếu không đủ dữ liệu hoặc tương quan chưa đạt ngưỡng, giữ màu theo chế độ WLR đang chọn.`;}
   const width=$('wlr-width-mode'),h1Candle=$('h1-box-candle-mode'),trendWidth=$('phase-width').checked,h1BoxColor=$('candle-h1-box-color')?.checked;
   if(width){const h1=usesH1WlrStyle(),soft=$('wlr-soft-colors').checked&&$('symbol').value==='SPYUSDT';width.textContent=`Độ dày WLR: ${h1?(trendWidth?'Điểm H1':'Cố định 3'):soft?(trendWidth?'Dốc/σ + khóa mềm':'Cố định 3'):(trendWidth?'Dốc·R² + V×C':'C×V')}`;width.title=h1?'SPY M15: 2 + |điểm H1| = 2–7 px. Màu lấy dấu điểm; thiếu dữ liệu giữ 2 px. Không thêm EWMA. Đoạn lịch sử căn đúng hộp tạo điểm sau khi H1 đóng. Điểm tạm 3/4 chỉ cho nến đang chạy, nhạt và tối đa 3 px. Tắt: cố định 3 px. Điểm mô tả đồng thuận, không phải xác suất.':soft?'Độ dày theo dốc/σ + khóa mềm, tối đa 8; tắt dùng nét cố định 3.':trendWidth?'Độ dày 2–10 theo dốc/R² và V×C.':'Độ dày theo đồng thuận Composite × SPY V';width.setAttribute('aria-pressed',String(trendWidth));}
   if(h1Candle){h1Candle.lastChild.textContent=`Dải H1/H4 và nến H1: ${h1BoxColor?'BẬT':'TẮT'}`;h1Candle.title='Hiện dải hộp và điểm H1 trên SPY M15, dải hộp và màu nến trên SPY H1. Bao gồm cuối tuần khi có dữ liệu. Xanh = UP, đỏ = DOWN, xám = WAIT. Lớp hộp được ưu tiên hơn màu tuổi trend và cụm Giá×SPY V.';h1Candle.setAttribute('aria-pressed',String(Boolean(h1BoxColor)));}
@@ -334,7 +323,7 @@ function resetStudies(){
   daoV2Cache.clear();daoV2Layer?.setData({points:[],last:null},false);daoV2Stats?.setContext(null);
   studyKey='';studyResultKey='';statsMap=new Map();++statsRequest;h1CacheAttempt='';h1CacheArchive=null;studyColorInput=null;$('chart').dataset.h1ColorCache='empty';
 
-  pivotZoneState={ready:false,reason:'history',support:null,resistance:null};h1CandleMap=new Map();h1H4CandleMap=new Map();
+  h1CandleMap=new Map();h1H4CandleMap=new Map();
 }
 function colorStorage(){try{return globalThis.localStorage;}catch{return null;}}
 function recordH1ColorPaint(){if(h1CandleMap.size||h1H4CandleMap.size)requestAnimationFrame(()=>{$('chart').dataset.firstH1ColorPaintMs??=String(Math.round(performance.now()));});}
@@ -352,7 +341,7 @@ function restoreH1Colors(data){
 }
 function ensureStudiesWorker(){
   if(!studiesWorker){
-    studiesWorker=new Worker(new URL('./studies-worker.mjs?v=20261205-trim1',import.meta.url),{type:'module'});
+    studiesWorker=new Worker(new URL('./studies-worker.mjs?v=20261230-pam2',import.meta.url),{type:'module'});
     studiesWorker.onmessage=({data})=>{
       if(data.type==='history-ready'){
         h1HistoryKnown=true;h1HistoryRevision=archiveColorRevision(data.archive);
@@ -366,10 +355,10 @@ function ensureStudiesWorker(){
         updateH1TrendAgeReadout();scheduleH1H4Strip();if($('candle-h1-box-color')?.checked||usesH1WlrStyle()||$('h1-score-line-toggle')?.checked)render(false);recordH1ColorPaint();return;
       }
       if(data.error){$('chart').dataset.studyStatus='error';$('chart').dataset.studyError=data.error;studyKey='';return;}
-      h1CacheArchive=null;const r=data.result;pivotZoneState=r.pivot;h1CandleMap=new Map((r.h1CandleColors??[]).map(state=>[state.t,state]));h1H4CandleMap=new Map((r.h1H4CandleColors??[]).map(state=>[state.t,state]));
+      h1CacheArchive=null;const r=data.result;h1CandleMap=new Map((r.h1CandleColors??[]).map(state=>[state.t,state]));h1H4CandleMap=new Map((r.h1H4CandleColors??[]).map(state=>[state.t,state]));
       $('chart').dataset.h1ColorCache='fresh';studyResultKey=data.key;
       $('chart').dataset.studyStatus='ready';$('chart').dataset.studyComputeMs=String(Math.round(data.computeMs));
-      updateH1TrendAgeReadout();updatePivotZones();scheduleAbaBandColors();if($('candle-h1-box-color')?.checked||usesH1WlrStyle()||$('h1-score-line-toggle')?.checked)render(false);
+      updateH1TrendAgeReadout();scheduleAbaBandColors();if($('candle-h1-box-color')?.checked||usesH1WlrStyle()||$('h1-score-line-toggle')?.checked)render(false);
     };
     studiesWorker.onerror=()=>{$('chart').dataset.studyStatus='error';studyKey='';studiesWorker?.terminate();studiesWorker=null;h1HistoryKnown=false;h1HistoryRevision=null;};
   }
@@ -378,7 +367,7 @@ function requestStudies(){
   if(!cache)return;
   const symbol=$('symbol').value,interval=$('interval').value,p=rows[symbol]??[],closed=p.filter(r=>r.end<cache.serverTime);
   if(!closed.length)return;
-  const options={geometry:false,channels:false};
+  const options={geometry:false,channels:false,stopLossZones:false};
   const sourceKey=h1BodyColorSourceKey(cache);
   const useH1Smooth=Boolean(usesH1WlrStyle());
   const key=`${symbol}|${interval}|${$('days').value}|${closed[0]?.t}|${closed.at(-1)?.t}|${closed.length}|trimmed|${sourceKey??''}|ageH1:${Number(useH1Smooth)}:${geometryOiRevision}`;
@@ -430,11 +419,9 @@ function init(){
   wlrAngleLayer=mountWlrAngleBands({chart,price});
   priceWedgeLayer=mountPriceWedges({chart,price,actions:document.querySelector('.chart-actions'),host:$('chart')});
   $('chart').dataset.priceChartStyle='CANDLES';
-  stopBreakLayer=mountStopBreaks({chart,price,host:$('chart')});
   oiBottomLayer=mountOiBottomBars({chart,actions:document.querySelector('.chart-actions'),host:$('chart'),L,writeSeries});
   oiBottomLayer.button.addEventListener('click',scheduleH1Status);
   price.attachPrimitive(oiBoldCandles);
-  price.attachPrimitive(stopLossBands);
   daoV2Layer=bodyReversalPrimitive(chart,price);
   daoV2Trades=reversalTradePrimitive(chart,price);
   daoV2Stats=mountReversalStats({host:card,actions:document.querySelector('.chart-actions'),requestContext:()=>render(false),onReport:(report,visible)=>daoV2Trades.setData(report,visible)});
@@ -447,10 +434,6 @@ function init(){
   series.priceMid=chart.addCustomSeries(new VariableWidthLineSeries,{color:'#8794a5',baseLineVisible:false,priceLineVisible:false,lastValueVisible:false,title:''},0);
   for(const key of ['priceUpper','priceLower'])series[key]=chart.addSeries(L.LineSeries,{color:'#4aa3ff',lineWidth:2,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,title:''},0);
   for(const key of ['priceUpperPreview','priceLowerPreview'])series[key]=chart.addSeries(L.LineSeries,{color:'#4aa3ff',lineWidth:2,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,title:''},0);
-  for(const [key,color,width,style,last,title] of [
-    ['pivotResistanceMid','#ffb454',1,L.LineStyle.Solid,true,'KC'],
-    ['pivotSupportMid','#5bc8ff',1,L.LineStyle.Solid,true,'HT']
-  ])series[key]=chart.addSeries(L.LineSeries,{color,lineWidth:width,lineStyle:style,priceLineVisible:false,lastValueVisible:last,crosshairMarkerVisible:false,title},0);
   const strengthUnitFormat=x=>`${x>0?'+':''}${x.toFixed(2)}`;
   series.alignment=chart.addSeries(L.HistogramSeries,{priceScaleId:'spy-volume-delta-overlay',base:0,color:'#68778a',title:'',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'custom',minMove:.01,formatter:strengthUnitFormat},autoscaleInfoProvider:symmetricAutoscale},1);
   series.alignment.priceScale().applyOptions({scaleMargins:{top:.08,bottom:.08}});
@@ -465,7 +448,6 @@ function init(){
   const h1LineReadout=document.createElement('div');h1LineReadout.id='h1-score-line-readout';h1LineReadout.className='pane-fixed-readout';h1LineReadout.hidden=true;h1LineReadout.style.display='none';$('chart').append(h1LineReadout);
   series.spyBodyVolume.createPriceLine({price:0,color:'#6f8299',lineWidth:1,lineStyle:L.LineStyle.Solid,axisLabelVisible:true,title:'0'});
   series.spyBodyVolume.priceScale().applyOptions({scaleMargins:{top:.08,bottom:.08}});
-  spyBodyDivergenceLayer=mountSpyBodyDivergence({chart,L,price,writeSeries,controls:document.querySelector('.toggles'),actions:document.querySelector('.chart-actions'),host:$('chart'),requestRender:()=>render(false)});
   // Create the flow pane only after the body/OI pane exists.
   series.COMPOSITE=chart.addSeries(L.HistogramSeries,{priceScaleId:'taker-flow-strength-overlay',base:0,color:flowColors.COMPOSITE.up,title:'',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'custom',formatter:fmtK},autoscaleInfoProvider:symmetricAutoscale},2);
   series.COMPOSITE.priceScale().applyOptions({autoScale:true,scaleMargins:LOWER_PANE_SCALE_MARGINS});
@@ -570,30 +552,11 @@ function scheduleAbaBandColors(){
   if(abaBandFrame)return;
   abaBandFrame=requestAnimationFrame(()=>{abaBandFrame=0;updateAbaBandColors();});
 }
-const WLR_INVERSE_CORR_WINDOW=24,WLR_INVERSE_CORR_DEFAULT=-.70;
 function wlrBandColor(field,slope,muted,enabled=true){
   if(!enabled)return 'rgba(145,165,189,.35)';
   if(field==='lower'&&slope>0)return muted?'rgba(8,232,169,.55)':'#08e8a9';
   if(field==='upper'&&slope<0)return muted?'rgba(255,65,99,.55)':'#ff4163';
   return 'rgba(145,165,189,.35)';
-}
-function rollingInverseReturnCorrelation(spyBars,qqqBars,step,window=WLR_INVERSE_CORR_WINDOW){
-  const qqqByTime=new Map(qqqBars.map(bar=>[bar.t,bar])),out=new Map(),history=[];
-  let previousTime=null,previousSpy=null,previousQqq=null;
-  for(const spy of spyBars){
-    const qqq=qqqByTime.get(spy.t);
-    if(!qqq||!Number.isFinite(spy.c)||!Number.isFinite(qqq.c)||spy.c<=0||qqq.c<=0){history.length=0;previousTime=null;previousSpy=null;previousQqq=null;continue;}
-    if(previousTime!==null&&spy.t-previousTime!==step){history.length=0;previousTime=null;previousSpy=null;previousQqq=null;}
-    if(previousTime!==null){history.push({t:spy.t,spy:spy.c/previousSpy-1,qqq:qqq.c/previousQqq-1});if(history.length>window)history.shift();}
-    if(history.length===window){
-      const meanSpy=history.reduce((sum,row)=>sum+row.spy,0)/window,meanQqq=history.reduce((sum,row)=>sum+row.qqq,0)/window;
-      let covariance=0,varianceSpy=0,varianceQqq=0;
-      for(const row of history){const ds=row.spy-meanSpy,dq=row.qqq-meanQqq;covariance+=ds*dq;varianceSpy+=ds*ds;varianceQqq+=dq*dq;}
-      const denominator=Math.sqrt(varianceSpy*varianceQqq);if(denominator>0)out.set(spy.t,covariance/denominator);
-    }
-    previousTime=spy.t;previousSpy=spy.c;previousQqq=qqq.c;
-  }
-  return out;
 }
 function renkoGroups(symbol,step,now,settings,stableSpy,visibleFrom){
   const source=chartSource?.[symbol];
@@ -625,14 +588,14 @@ function updateAbaBandColors(){
   const stableSpy=$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
   const angle=angleMode&&visible?renkoGroups($('symbol').value,step,now,brickSettings,stableSpy,candles[0]?.t):[];
   wlrBandShapeControl?.updateBrickReadout(angle.at(-1)?.brickAtr);
-  const wlrBandColors=$('wlr-band-colors')?.checked??true,followSpyV=$('wlr-band-spy-v-colors')?.checked??false,inverseMode=$('wlr-band-inverse-correlation-colors')?.checked??false,inverseThreshold=Number($('wlr-band-inverse-correlation-threshold')?.value??WLR_INVERSE_CORR_DEFAULT);
-  const bandColor=(field,r)=>!wlrBandColors?'rgba(145,165,189,.35)':inverseMode&&wlrInverseCorrelationMap.get(r.t)<=inverseThreshold?'#f6c85f':followSpyV?(spyBodyColorMap.get(r.t)??'#68778a'):wlrBandColor(field,r.slope,false,true);
+  const wlrBandColors=$('wlr-band-colors')?.checked??true,followSpyV=$('wlr-band-spy-v-colors')?.checked??false;
+  const bandColor=(field,r)=>!wlrBandColors?'rgba(145,165,189,.35)':followSpyV?(spyBodyColorMap.get(r.t)??'#68778a'):wlrBandColor(field,r.slope,false,true);
   const angleColor=(field,row)=>{
     const color=bandColor(field,row);
     return color==='rgba(145,165,189,.35)'?'rgba(145,165,189,.82)':color;
   };
   wlrAngleLayer?.update(angle,angleColor);
-  const context=[$('symbol').value,$('interval').value,$('wlr-soft-colors').checked,mode,wlrBandColors,followSpyV,inverseMode,inverseThreshold].join('|');
+  const context=[$('symbol').value,$('interval').value,$('wlr-soft-colors').checked,mode,wlrBandColors,followSpyV].join('|');
   for(const [name,field] of [['priceUpper','upper'],['priceLower','lower']]){
     const color=angleMode?()=> 'rgba(145,165,189,.42)':r=>bandColor(field,r);
     setOptions(series[name],{visible:visible&&(!angleMode||showReference),lineWidth:angleMode?1:2,lineStyle:angleMode||mode==='original'?L.LineStyle.Dashed:L.LineStyle.Solid});
@@ -645,9 +608,6 @@ function updateAbaBandColors(){
   dataset.wlrBandShape=mode;
   dataset.wlrBandLockedSegments=String(angleMode?angle.reduce((count,group)=>count+group.segments.filter(segment=>segment.confirmedAt!==null).length,0):shaped.segments.length);
   dataset.wlrBandAngleSegments=String(angle.reduce((count,group)=>count+group.segments.length,0));
-  dataset.wlrBandInverseCorrModel='pearson-close-return-window24';
-  dataset.wlrBandInverseCorrThreshold=String(inverseThreshold);
-  dataset.wlrBandInverseCorrSamples=String([...wlrInverseCorrelationMap.values()].filter(value=>value<=inverseThreshold).length);
 }
 
 
@@ -820,14 +780,13 @@ function render(fit=false){
     // Fixed SPY-body EWMA half-life used by candle colors, OI, and TK V2.
     const bodyVolumeRows=bodyBars.length?analyze(bodyBars,step,{strength:calculateVolumeStrength(bodyBars,step,{halfLife:2})}):[];
     candleRenderInputs={rows,symbol,step,priceBands,priceBandMap:new Map(priceBands.map(x=>[x.t,x])),
-      correlation:rollingInverseReturnCorrelation(rows.SPYUSDT??[],rows.QQQUSDT??[],step),bodyVolumeRows,
+      bodyVolumeRows,
       bodyVolumeByTime:new Map(bodyVolumeRows.map(row=>[row.t,row])),
       bodyColors:new Map(bodyVolumeRows.map(row=>[row.t,spyVSignColor(row.adjusted)]))};
   }
   const {priceBands,bodyVolumeRows,bodyVolumeByTime}=candleRenderInputs;
   const trendThickness=h1Wlr?new Map():new Map(wlrSlopeThickness(p,maps.COMPOSITE??new Map(),wlrVolumeStrengthMap,{step:STEPS[$('interval').value],closedBefore}).map(x=>[x.t,x]));
   priceBandMap=candleRenderInputs.priceBandMap;
-  wlrInverseCorrelationMap=candleRenderInputs.correlation;
   spyBodyColorMap=candleRenderInputs.bodyColors;
   const h1ScoreRecords=h1Wlr?(h1ScoreLayer?.getLineScores()??[]):[];
   $('chart').dataset.candleH1BoxColor=h1BoxColor?'active':'off';$('chart').dataset.candleH1BoxPreviewBars=String([...h1CandleMap.values()].filter(x=>x.preview).length);$('chart').dataset.candleH1BoxStates=String(h1CandleMap.size);
@@ -882,7 +841,6 @@ function render(fit=false){
   $('chart').dataset.nfSmoothSource='SPY_TAKER_QUOTE';$('chart').dataset.nfSmoothWindow=String(nfWindow);$('chart').dataset.nfSmoothMode=nfOn?'closed-bars-self-adaptive':'off';
   writeSeries('spyBodyVolume',series.spyBodyVolume,lineData(bodyVolumeRows,'adjusted'),seriesContext);
   setOptions(series.spyBodyVolume,{visible:!!spyBodyVolumeEnabled()});
-  spyBodyDivergenceLayer?.update({bars:cache?.SPYUSDT??[],bodyRows:bodyVolumeRows,symbol:$('symbol').value,interval:$('interval').value,now:cache?.serverTime??Date.now()});
   const scoreLineEnabled=$('h1-score-line-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
   h1ScoreLineState=scoreLineEnabled?buildH1ScoreLine(h1ScoreRecords,{now:cache?.serverTime??Date.now()}):{points:[],preview:[],timeline:[],previewMeta:null};
   writeSeries('h1ScoreLine',series.h1ScoreLine,h1ScoreLineState.points,seriesContext+'|h1-score-direct');
@@ -956,42 +914,6 @@ function updateFixedPaneReadouts(){
   ].join('\n');
   requestAnimationFrame(positionFixedPaneReadouts);
 }
-function updatePivotZones(){
-  const enabled=$('pivot-zones').checked,node=$('pivot-zone-readout');
-  const symbol=$('symbol').value,interval=$('interval').value,key=symbol+'|'+interval;
-  const stopRecords=symbol==='SPYUSDT'&&interval==='15m'?(h1ScoreLayer?.getLineScores()??[]):[];
-  const accumulation=symbol==='SPYUSDT'&&interval==='15m'?h1AccumulatedStops({price:cache?.SPYUSDT??[],records:stopRecords,now:cache?.serverTime??Date.now()}):{zones:[]};
-  const selected={};
-  const zones=enabled?[...accumulation.zones]:[];
-  const actions=document.querySelector('.chart-actions');
-  if(actions&&node.parentElement!==actions)actions.append(node);
-  node.hidden=!enabled;
-  node.setAttribute('aria-hidden',String(!enabled));node.replaceChildren();
-  for(const [kind,prefix,label] of [['resistance','pivotResistance','SL SELL'],['support','pivotSupport','SL BUY']]){
-    const lockKey=key+'|'+kind,locked=lockedStops.get(lockKey);
-    const zone=enabled?(locked??accumulation[kind]??pivotZoneState[kind]):null;
-    const line=series[prefix+'Mid'];if(!line)continue;
-    selected[kind]=zone;
-    const current=cache?.[symbol]?.at(-1)?.c;
-    const distance=zone&&current>0?100*Math.abs(current-zone.level)/current:null;
-    setOptions(line,{lineWidth:2,lineStyle:L.LineStyle.Solid,title:label+(locked?' · KHÓA':'')});
-    writeSeries(prefix+'Mid',line,zone?[
-      {time:zone.start/1000,value:zone.level},
-      {time:Math.max(zone.start+STEPS[interval],cache?.[symbol]?.at(-1)?.t??zone.end)/1000,value:zone.level}
-    ]:[],String(enabled)+'|'+lockKey+'|'+Boolean(locked));
-    if(zone&&!zones.includes(zone))zones.push(zone);
-    const button=document.createElement('button');button.type='button';button.disabled=!zone;
-    button.dataset.side=kind;
-    button.dataset.locked=String(Boolean(locked));
-    button.textContent=zone?label+' '+zone.level.toFixed(2):label+' —';
-    button.title=zone?(zone.source==='H1'?zone.boxes+' hộp H1 cùng dấu · Tổng |điểm| '+zone.points+' · '+(zone.missing?'Thiếu OI: hộp này tính 75% điểm':'Đủ thành phần'):'Vùng pivot gốc · Điểm '+zone.score+'/100 · '+(zone.oiReady?'Đủ OI':'Thiếu OI'))+' · Cách giá '+distance?.toFixed(2)+'% · SL tham khảo, không phải lượng stop trên sàn. Khóa trong phiên mở trang.':'Chờ vùng H1 tích lũy hoặc pivot đủ mạnh';
-    if(zone){button.setAttribute('aria-label',button.textContent+(locked?' · Mở khóa':' · Khóa'));button.setAttribute('aria-pressed',String(Boolean(locked)));}
-    button.onclick=()=>{if(locked)lockedStops.delete(lockKey);else lockedStops.set(lockKey,{...zone});updatePivotZones();};node.append(button);
-  }
-  $('chart').dataset.slH1Zones=String(accumulation.zones.length);
-  stopLossBands.setData(zones);
-  stopBreakLayer?.update({enabled,symbol,interval,price:cache?.[symbol]??[],selected,records:stopRecords,oiSamples:oiAppliedSamples,h1Colors:[...h1CandleMap.values()],volume:volumeStrengthRows,now:cache?.serverTime??Date.now()});
-}
 
 function h1ScoreLineText(asOf){
   const r=h1ScoreLineReading(h1ScoreLineState,asOf);if(!r)return '';
@@ -1051,7 +973,6 @@ function toggle(){
   $('day-separators').style.display=$('markers').checked?'block':'none';scheduleDaySeparators();
   setOptions(series.alignment,{visible:$('alignment').checked});
   setOptions(series.priceMid,{visible:$('price-bands').checked});
-  updatePivotZones();
   updateFixedPaneReadouts();
   setOptions(marks,{visible:$('markers').checked});
 }
@@ -1099,7 +1020,7 @@ async function refresh(clear=false){
   controller?.abort();controller=new AbortController();const gen=++generation;
   loading=true;$('refresh').disabled=true;
   void refreshOiWidths($('interval').value);
- if(clear){resetStudies();cache=null;renkoInputs=null;chartLiveResponse=false;rows={};volumeStrengthRows=[];spyVolumeDeltaRows=[];volumeStrengthMap=new Map();maps={};lastSuccess=null;inspectedTime=null;pivotZoneKey='';pivotZoneState={ready:false,reason:'history',support:null,resistance:null};render(true);}
+ if(clear){resetStudies();cache=null;renkoInputs=null;chartLiveResponse=false;rows={};volumeStrengthRows=[];spyVolumeDeltaRows=[];volumeStrengthMap=new Map();maps={};lastSuccess=null;inspectedTime=null;render(true);}
   const interval=$('interval').value,days=Number($('days').value);
   if(!cache){$('chart').dataset.startupPhase='loading';$('chart').setAttribute('aria-busy','true');}
   status(`Đang xác minh SPYUSDT/QQQUSDT và tải ${interval} · ${days} ngày…`);
@@ -1215,14 +1136,12 @@ if(init()){
   syncDisplayModeButtons();
   $('refresh').onclick=()=>refresh();$('interval').onchange=()=>{syncChartFrameButtons();syncDisplayModeButtons();updateH1TrendAgeReadout();refresh(true);};$('days').onchange=()=>refresh(true);
   for(const id of ['symbol','signal'])$(id).onchange=()=>{syncDisplayModeButtons();resetStudies();render(false);setLive();};
-  for(const id of ['composite','alignment','price-bands','pivot-zones'])$(id).onchange=toggle;
+  for(const id of ['composite','alignment','price-bands'])$(id).onchange=toggle;
   $('markers').addEventListener('change',()=>{const enabled=$('markers').checked;$('day-separators').style.display=enabled?'block':'none';setOptions(marks,{visible:enabled});const fullButton=$('day-rth-fullscreen');if(fullButton){fullButton.textContent=`Ngày / RTH: ${enabled?'BẬT':'TẮT'}`;fullButton.setAttribute('aria-pressed',String(enabled));}scheduleDaySeparators();});$('day-rth-fullscreen').onclick=()=>{$('markers').checked=!$('markers').checked;$('markers').dispatchEvent(new Event('change',{bubbles:true}));};
   $('composite-nf-mirror').onchange=()=>render(false);
   $('wlr-soft-color-mode').onclick=()=>{const input=$('wlr-soft-colors');input.checked=!input.checked;syncDisplayModeButtons();render(false);};
   $('wlr-band-color-mode').onclick=()=>{$('wlr-band-colors').checked=!$('wlr-band-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
   $('wlr-band-spy-v-color-mode').onclick=()=>{$('wlr-band-spy-v-colors').checked=!$('wlr-band-spy-v-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
-  $('wlr-band-inverse-correlation-color-mode').onclick=()=>{$('wlr-band-inverse-correlation-colors').checked=!$('wlr-band-inverse-correlation-colors').checked;syncDisplayModeButtons();updateAbaBandColors();};
-  $('wlr-band-inverse-correlation-threshold').onchange=()=>{syncDisplayModeButtons();updateAbaBandColors();};
   $('wlr-width-mode').onclick=()=>{$('phase-width').checked=!$('phase-width').checked;syncDisplayModeButtons();render(false);};
   $('h1-box-candle-mode').onclick=()=>{$('candle-h1-box-color').checked=!$('candle-h1-box-color').checked;syncDisplayModeButtons();render(false);};
   $('fit').onclick=()=>fitChart();$('chart-fit').onclick=()=>fitChart();$('chart-fit-half').onclick=()=>fitChart(FIT_HALF_WINDOW_MS);$('chart-save').onclick=saveChartSetup;$('fullscreen').onclick=toggleFullChart;
