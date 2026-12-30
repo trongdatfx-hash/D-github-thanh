@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-29T19:07:59.209Z",
+  "updatedAt": "2026-12-30T00:31:50.251Z",
   "events": [
     {
       "title": "Bank Holiday",
@@ -200,7 +200,7 @@
       "timestamp": 1798644600000,
       "impact": "Low",
       "actual": "",
-      "forecast": "-0.5M",
+      "forecast": "0.5M",
       "previous": "0.8M"
     },
     {
@@ -270,7 +270,7 @@
       "timestamp": 1798731000000,
       "impact": "Low",
       "actual": "",
-      "forecast": "",
+      "forecast": "-92B",
       "previous": "-101B"
     },
     {
