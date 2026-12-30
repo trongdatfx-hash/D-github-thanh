@@ -1,0 +1,288 @@
+import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
+import {closeMinute} from './rth-structure.mjs';
+import {PAM_PARTS,PAM_AUTO_LIMIT,PAM_DAILY_LIMIT,pamPlan,pamQueries,pamAllowed,parsePamPart,assemblePam,validPam,pamScore,pamState,paneData} from './pam-core.mjs?v=20261230-pam1';
+const DB_KEY='netflow:pam:records:v1', PREF_KEY='netflow:pam:prefs:v1', REV_KEY='netflow:pam:revision:v1';
+const PART_LABEL={dark:'Dark Pool 5 phiên',gamma:'GEX SPY 5DTE',flow:'Net Delta M15'};
+const fmt=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
+const stamp=ms=>new Date(ms).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hourCycle:'h23'});
+const getPrefs=()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')??{};}catch{return {};}};
+function normalize(raw){
+  return {version:1,archive:Array.isArray(raw?.archive)?raw.archive.filter(validPam).slice(-35):[],
+    draft:raw?.draft&&typeof raw.draft==='object'?raw.draft:null};
+}
+function notifyOtherTabs(){try{localStorage.setItem(REV_KEY,String(Date.now()));}catch{}}
+function currentDraft(record,plan){
+  if(record.draft?.target!==plan.target||record.draft?.source!==plan.source){
+    record.draft={target:plan.target,source:plan.source,parts:{},claims:{},errors:{}};
+  }
+  const d=record.draft;d.parts??={};d.claims??={};d.errors??={};return d;
+}
+function setText(node,value){if(node.textContent!==value)node.textContent=value;}
+function displaySigned(value){return (value>0?'+':'')+fmt.format(value);}
+function onDay(snapshot,plan){return snapshot?.target===plan.target&&snapshot.source===plan.source;}
+function rangeIntersects(y0,y1,height){return Number.isFinite(y0)&&Number.isFinite(y1)&&Math.max(y0,y1)>=0&&Math.min(y0,y1)<=height;}
+
+export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,getKey,afterAccepted,onUsage,canRun,batchLock}){
+  const preferences=getPrefs();
+  const ext=chartSetup?.gex?.pam;
+  let enabled=typeof preferences.enabled==='boolean'?preferences.enabled:ext?.enabled??true;
+  let automatic=typeof preferences.auto==='boolean'?preferences.auto:ext?.auto??true;
+  const label=document.createElement('label');label.innerHTML='<input id="pam-toggle" type="checkbox">DVP PAM';
+  const weekly=document.getElementById('gex-spectrum-toggle')?.closest('label');
+  if(weekly)weekly.after(label);else document.querySelector('.toggles')?.append(label);
+  const toggle=label.querySelector('input');toggle.checked=enabled;
+  const panel=document.createElement('fieldset');panel.className='pam-panel';
+  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE và pane PAM</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp 1 lần/phiên từ 08:00 ET</label><button type="button" data-pam-fetch>Nạp PAM / thử lại nguồn thiếu</button><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím · GEX 5DTE xanh/đỏ · PAM ±100. Net Delta là phiên RTH đã hoàn thành, không phải dòng tiền live. Dải ±20 chỉ là ngưỡng thử nghiệm.</small>';
+  panel.style.cssText='display:grid;gap:6px;padding:8px;border:1px solid #6b5e8d;border-radius:6px;min-width:0';
+  settings.querySelector('.dex-panel').append(panel);
+  const find=s=>panel.querySelector(s),show=find('[data-pam-show]'),auto=find('[data-pam-auto]'),button=find('[data-pam-fetch]'),status=find('[data-pam-status]'),biasNode=find('[data-pam-bias]'),flowNode=find('[data-pam-flow]'),quotaNode=find('[data-pam-quota]');
+  show.checked=enabled;auto.checked=automatic;
+  const L=globalThis.LightweightCharts;
+  let record=normalize(null),busy=false,initialized=false,message='',series=null,lastSignature='',lastAutoCheck=0;
+  let paintPending=false,archiveRevision=0;
+  const latest=()=>record.archive.at(-1)??null;
+  const active=()=>{const plan=pamPlan(Date.now(),closeMinute);const s=latest();return onDay(s,plan)?s:null;};
+  function persistPrefs(){try{localStorage.setItem(PREF_KEY,JSON.stringify({enabled,auto:automatic}));}catch{}}
+  function syncToggles(){toggle.checked=show.checked=enabled;auto.checked=automatic;persistPrefs();}
+  function updateLocal(next){record=normalize(next);archiveRevision++;lastSignature='';update();}
+  async function readRecord(){return normalize(await profileStore(DB_KEY));}
+  // The claim and each partial response are atomic across tabs on this device.
+  async function mutate(fn){
+    const db=await openProfileDb();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('profiles','readwrite'),store=tx.objectStore('profiles'),get=store.get(DB_KEY);
+      let next,result;
+      get.onsuccess=()=>{try{next=normalize(get.result);result=fn(next);store.put(next,DB_KEY);}catch(error){tx.abort();reject(error);}};
+      tx.oncomplete=()=>resolve({record:next,result});
+      tx.onabort=()=>reject(tx.error??Error('Không ghi được bộ nhớ PAM.'));
+      tx.onerror=()=>reject(tx.error??Error('Lỗi bộ nhớ PAM.'));
+    });
+  }
+  async function claim(plan,kind,manual){
+    const answer=await mutate(next=>{
+      const d=currentDraft(next,plan),old=d.claims[kind];
+      if(next.archive.some(s=>onDay(s,plan))||d.parts[kind]||old?.pendingUntil>Date.now()||(!manual&&old?.attempts))return false;
+      d.claims[kind]={attempts:(old?.attempts??0)+1,pendingUntil:Date.now()+120000,at:Date.now()};
+      delete d.errors[kind];return true;
+    });
+    updateLocal(answer.record);
+    return answer.result;
+  }
+  async function finishPart(plan,kind,part,error){
+    const answer=await mutate(next=>{
+      if(next.draft?.target!==plan.target||next.draft?.source!==plan.source)return;
+      const d=currentDraft(next,plan);
+      if(d.claims[kind])d.claims[kind].pendingUntil=0;
+      if(part){d.parts[kind]=part;delete d.errors[kind];}
+      else d.errors[kind]=String(error?.message??'Lỗi dữ liệu').slice(0,180);
+    });
+    updateLocal(answer.record);notifyOtherTabs();
+  }
+  async function publish(plan){
+    const d=record.draft;
+    if(!d||d.target!==plan.target||!PAM_PARTS.every(k=>d.parts?.[k]?.date===plan.source))return false;
+    let reference=null;
+    try{reference=await fetchTargetReference(new Date(d.parts.gamma.time).toISOString());}catch{}
+    let snapshot;
+    try{snapshot=assemblePam(plan,d.parts,reference,Date.now());}catch(error){
+      const failed=await mutate(next=>{if(next.draft?.target===plan.target)next.draft.assemblyError=String(error.message).slice(0,160);});
+      updateLocal(failed.record);throw error;
+    }
+    const answer=await mutate(next=>{
+      if(next.archive.some(s=>onDay(s,plan)))return false;
+      next.archive=[...next.archive.filter(s=>s.target!==plan.target),snapshot].sort((a,b)=>a.target.localeCompare(b.target)).slice(-35);
+      return true;
+    });
+    updateLocal(answer.record);notifyOtherTabs();
+    return true;
+  }
+  function mayRequest(autoCall){return pamAllowed(readUsage(),autoCall,Date.now(),cooldown());}
+  async function collect(manual=false){
+    if(busy||!enabled||!initialized||(!manual&&!automatic))return;
+    if(!canRun()){if(manual){message='GEX đang gọi API; thử lại khi hoàn tất.';present();}return;}
+    const plan=pamPlan(Date.now(),closeMinute);
+    if(!manual&&!plan.auto)return;
+    busy=true;message='';present();
+    let accepted=false,credential=null,attempted=0;
+    const run=async()=>{
+      updateLocal(await readRecord());
+      if(record.archive.some(s=>onDay(s,plan))){message='Đã nạp đủ ba nguồn của phiên; không gọi API lại.';return;}
+      const d=record.draft?.target===plan.target?record.draft:null;
+      if(d&&PAM_PARTS.every(k=>d.parts?.[k]?.date===plan.source)){
+        await publish(plan);message='Đã ghép dữ liệu lưu cục bộ · 0 API mới.';return;
+      }
+      credential=await getKey(manual);
+      if(!credential?.key){message='Dùng khóa Tradytics đã lưu hoặc dán khóa tại mục GEX.';return;}
+      const queries=pamQueries(plan.source);
+      for(const kind of PAM_PARTS){
+        if(pamPlan(Date.now(),closeMinute).target!==plan.target)break;
+        if(!mayRequest(!manual)){message='Dừng tại giới hạn API / thời gian chờ Tradytics.';break;}
+        if(!await claim(plan,kind,manual))continue;
+        attempted++;
+        try{
+          const q=queries[kind];
+          const raw=await request(q.path,q.params,credential.key,'PAM '+PART_LABEL[kind],response=>{
+            accepted ||= Boolean(response?.ok);onUsage();
+          });
+          const part=parsePamPart(kind,raw,plan.source,Date.now(),closeMinute(plan.source));
+          await finishPart(plan,kind,part,null);
+        }catch(error){
+          await finishPart(plan,kind,null,error);
+          if(error?.status===401||error?.status===403||Date.now()<cooldown())break;
+        }
+      }
+      if(await publish(plan))message='Đã nạp PAM · '+attempted+' lượt API mới.';
+      else if(!message)message='Chưa đủ ba nguồn · chỉ nhấn nạp lại để yêu cầu nguồn thiếu.';
+    };
+    try{
+      const locks=globalThis.navigator?.locks;
+      if(locks)await locks.request(batchLock,{ifAvailable:true},lock=>lock?run():undefined);
+      else await run();
+    }catch(error){message=String(error?.message??'Không hoàn tất PAM.').slice(0,200);}
+    finally{
+      if(accepted&&credential)try{await afterAccepted(credential);}catch{}
+      busy=false;onUsage();update();
+    }
+  }
+  function addPane(){
+    if(series||!L?.BaselineSeries||!L?.HistogramSeries||!L?.LineSeries)return;
+    const before=chart.panes(),factors=before.map(p=>p.getStretchFactor?.()??1);
+    const count=before.length;
+    const pam=chart.addSeries(L.BaselineSeries,{baseValue:{type:'price',price:0},priceScaleId:'right',
+      topLineColor:'#36e3b1',bottomLineColor:'#ff6870',topFillColor1:'rgba(54,227,177,.14)',topFillColor2:'rgba(54,227,177,0)',
+      bottomFillColor1:'rgba(255,104,112,0)',bottomFillColor2:'rgba(255,104,112,.14)',lineWidth:2,priceLineVisible:false,lastValueVisible:true,title:'PAM',
+      autoscaleInfoProvider:()=>({priceRange:{minValue:-100,maxValue:100}}),priceFormat:{type:'custom',minMove:1,formatter:x=>x.toFixed(0)}},count);
+    const flow=chart.addSeries(L.HistogramSeries,{priceScaleId:'left',title:'NDF M15',base:0,priceLineVisible:false,lastValueVisible:false,
+      priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'B'}},count);
+    const cumulative=chart.addSeries(L.LineSeries,{priceScaleId:'left',color:'#d6a44e',lineWidth:2,title:'NDF Σ',priceLineVisible:false,lastValueVisible:false,
+      priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'B'}},count);
+    pam.priceScale().applyOptions({autoScale:true,scaleMargins:{top:.1,bottom:.1}});
+    flow.priceScale().applyOptions({autoScale:true,visible:true,scaleMargins:{top:.12,bottom:.12}});
+    for(const threshold of [-20,20])pam.createPriceLine?.({price:threshold,color:'#9ca9bd',lineWidth:1,lineStyle:L.LineStyle?.Dashed??2,axisLabelVisible:false,title:''});
+    series={pam,flow,cumulative,index:count};
+    try{
+      const panes=chart.panes(),saved=chartSetup?.paneHeightRatios;
+      if(Array.isArray(saved)&&saved.length===panes.length&&saved.every(n=>Number.isFinite(n)&&n>0))
+        panes.forEach((p,i)=>p.setStretchFactor(saved[i]));
+      else{
+        const total=factors.reduce((s,n)=>s+n,0)||1;
+        panes.forEach((p,i)=>p.setStretchFactor(i<count?factors[i]/total*.83:.17));
+      }
+    }catch{}
+    lastSignature='';
+  }
+  function removePane(){
+    if(!series)return;
+    const {pam,flow,cumulative,index}=series;series=null;
+    for(const s of [pam,flow,cumulative])try{chart.removeSeries(s);}catch{}
+    try{if(chart.panes().length>index&&chart.panes()[index]?.getSeries?.().length===0)chart.removePane(index);}catch{}
+    lastSignature='';
+  }
+  function refreshPane(state){
+    const visible=enabled&&state.symbol==='SPYUSDT';
+    if(!visible){removePane();return;}
+    addPane();if(!series)return;
+    const bars=state.bars??[],step=state.step,last=bars.at(-1),first=bars[0];
+    const signature=[archiveRevision,bars.length,first?.t,last?.t,last?.c,step].join('|');
+    if(signature===lastSignature)return;
+    lastSignature=signature;
+    const data=paneData(record.archive,bars,step,Date.now());
+    // Whitespace points keep Net Delta session gaps and avoid invented values.
+    series.pam.setData(data.pam);series.flow.setData(data.flow);series.cumulative.setData(data.cumulative);
+  }
+  const primitive=new SpectrumPrimitive(({context:ctx,mediaSize})=>{
+    const state=context();
+    if(!enabled||state.symbol!=='SPYUSDT'||mediaSize.width<180)return;
+    const s=active(),last=state.bars?.at(-1);
+    if(!s||!last||!Number.isFinite(last.c))return;
+    const {width,height}=mediaSize;
+    const visible=chart.timeScale().getVisibleRange?.();
+    if(visible&&Number(visible.to)*1000+(state.step??900000)<s.availableAt)return;
+    const score=pamScore(s,last.c);
+    const color=pamState(score,s.flow).color;
+    const small=width<650,dpStart=small?7:12,dpWidth=small?32:65,axis=dpStart+dpWidth+18,gWidth=small?23:42;
+    const maxD=Math.max(1,...s.zones.map(z=>z.volume)),maxG=Math.max(1,...s.zones.map(z=>Math.abs(z.gamma)));
+    const priceY=p=>price.priceToCoordinate(p+s.offset);
+    const first=(state.bars??[]).find(b=>b.t+(state.step??900000)>=s.availableAt);
+    const start=first?chart.timeScale().timeToCoordinate(first.t/1000):null;
+    const left=Number.isFinite(start)?Math.max(0,Math.min(width,start)):width;
+    ctx.font=(small?'10':'11')+'px system-ui,sans-serif';
+    ctx.textBaseline='top';
+    ctx.fillStyle='rgba(14,23,38,.66)';ctx.fillRect(dpStart-4,5,axis+gWidth-dpStart+9,19);
+    ctx.fillStyle='#bba4ef';ctx.fillText('DP',dpStart,8);
+    ctx.fillStyle='#99d7b9';ctx.fillText('5DTE',axis-12,8);
+    for(const z of s.zones){
+      const lo=priceY(z.low),hi=priceY(z.high);
+      if(!rangeIntersects(lo,hi,height))continue;
+      const top=Math.max(0,Math.min(lo,hi)),bottom=Math.min(height,Math.max(lo,hi)),bh=Math.max(1,bottom-top);
+      const cy=(top+bottom)/2,barH=Math.max(2,Math.min(9,bh-1));
+      ctx.fillStyle='rgba(155,131,213,.75)';ctx.fillRect(dpStart,cy-barH/2,dpWidth*z.volume/maxD,barH);
+      const gw=gWidth*Math.abs(z.gamma)/maxG;
+      ctx.fillStyle=z.gamma>=0?'rgba(54,227,177,.78)':'rgba(255,104,112,.78)';
+      ctx.fillRect(z.gamma>=0?axis:axis-gw,cy-barH/2,gw,barH);
+    }
+    ctx.strokeStyle='rgba(188,199,214,.28)';ctx.beginPath();ctx.moveTo(axis,24);ctx.lineTo(axis,height);ctx.stroke();
+    if(score?.usable&&left<width&&state.live){
+      for(const [z,c,name] of [[score.top,'#36e3b1','↑ PAM'],[score.bottom,'#ff6870','↓ PAM']]){
+        if(!z)continue;
+        const lo=priceY(z.low),hi=priceY(z.high),middle=priceY(z.price);
+        if(!rangeIntersects(lo,hi,height)||!Number.isFinite(middle))continue;
+        const top=Math.max(0,Math.min(lo,hi)),bottom=Math.min(height,Math.max(lo,hi));
+        ctx.globalAlpha=.12;ctx.fillStyle=c;ctx.fillRect(left,top,width-left,Math.max(1,bottom-top));ctx.globalAlpha=1;
+        ctx.strokeStyle=c;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(left,middle);ctx.lineTo(width,middle);ctx.stroke();ctx.setLineDash([]);
+        const text=name+' '+fmt.format(z.price+s.offset);
+        ctx.fillStyle='rgba(14,23,38,.88)';const tx=Math.max(left,Math.min(width-ctx.measureText(text).width-8,axis+gWidth+7));
+        ctx.fillRect(tx-3,Math.max(24,middle-13),ctx.measureText(text).width+6,15);ctx.fillStyle=c;ctx.fillText(text,tx,Math.max(24,middle-13));
+      }
+    }
+    const label=score?.usable?'PAM '+Math.round(score.value)+' · '+(s.referenceFallback?'quy đổi xấp xỉ':'quy đổi theo snapshot'):'PAM · ngoài vùng / thiếu lực';
+    ctx.fillStyle='rgba(14,23,38,.90)';ctx.fillRect(4,Math.max(0,height-20),Math.min(width-8,ctx.measureText(label).width+10),18);
+    ctx.fillStyle=color;ctx.fillText(label,8,Math.max(0,height-17));
+  });
+  price.attachPrimitive(primitive);
+  function present(){
+    const plan=pamPlan(Date.now(),closeMinute),s=latest(),fresh=onDay(s,plan),draft=record.draft?.target===plan.target?record.draft:null;
+    const missing=PAM_PARTS.filter(k=>!draft?.parts?.[k]);
+    const problems=missing.map(k=>PART_LABEL[k]+(draft?.errors?.[k]?' · '+draft.errors[k]:' · chờ')).join(' | ');
+    const text=fresh?'Nguồn '+s.source+' · nạp '+stamp(s.availableAt)+' VN · mục tiêu phiên '+s.target:
+      (s?'Snapshot cũ '+s.source+' · ':'')+'Cần phiên '+plan.source+(problems?' · '+problems:'');
+    setText(status,(busy?'Đang nạp · ':'')+text+(message?' · '+message:''));
+    status.style.color=fresh?'#acd8c4':'#e7b35a';
+    const state=context(),last=state.bars?.at(-1),score=fresh&&state.symbol==='SPYUSDT'&&state.live?pamScore(s,last?.c):null;
+    const direction=pamState(score,s?.flow);
+    setText(biasNode,score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+direction.label:'PAM · '+(fresh?'chờ giá live / ngoài vùng':'chờ snapshot đúng phiên'));
+    biasNode.style.color=direction.color;
+    const targetText=score?.usable?' · Trên '+(score.top?fmt.format(score.top.price+s.offset):'—')+' / Dưới '+(score.bottom?fmt.format(score.bottom.price+s.offset):'—'):'';
+    setText(flowNode,s?'NDF RTH '+s.source+': '+displaySigned(s.flow.total/1e9)+' tỷ USD · 4 M15 cuối '+displaySigned(s.flow.last4/1e9)+' tỷ'+targetText+(s.referenceFallback?' · quy đổi SPYUSDT xấp xỉ':''):'Net Delta · chưa có dữ liệu');
+    const u=readUsage(),attempts=Object.values(draft?.claims??{}).reduce((n,c)=>n+(c.attempts??0),0);
+    setText(quotaNode,'PAM phiên này: '+attempts+' lượt đã nhận quyền gọi · tự động tối đa 3 · toàn hệ thống tự động ≤43/50 lượt/ngày UTC'+(u.accountUsed==null?'':' · Tài khoản '+u.accountUsed+'/'+u.accountLimit));
+    button.disabled=busy||!initialized||!enabled;
+  }
+  function update(){
+    if(paintPending)return;paintPending=true;
+    requestAnimationFrame(()=>{
+      paintPending=false;
+      try{refreshPane(context());present();primitive.redraw();}catch(error){message='PAM chưa vẽ được: '+String(error?.message??'lỗi chart').slice(0,120);setText(status,message);}
+    });
+  }
+  function setVisible(value){enabled=value;syncToggles();update();if(enabled)tick();}
+  toggle.addEventListener('change',()=>setVisible(toggle.checked));show.addEventListener('change',()=>setVisible(show.checked));
+  auto.addEventListener('change',()=>{automatic=auto.checked;syncToggles();tick();});
+  button.addEventListener('click',()=>void collect(true));
+  globalThis.addEventListener('storage',e=>{
+    if(e.key===REV_KEY)void readRecord().then(updateLocal).catch(()=>{});
+    if(e.key===PREF_KEY){const p=getPrefs();enabled=p.enabled??enabled;automatic=p.auto??automatic;toggle.checked=show.checked=enabled;auto.checked=automatic;update();}
+  });
+  function tick(){
+    if(!initialized||busy||!enabled||!automatic||document.hidden||!canRun()||Date.now()-lastAutoCheck<15000)return;
+    const plan=pamPlan(Date.now(),closeMinute);
+    const minute=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+    if(!plan.auto||(minute>='09:30'&&minute<'11:15')||!mayRequest(true)||record.archive.some(s=>onDay(s,plan)))return;
+    const d=record.draft?.target===plan.target?record.draft:null;
+    if(d?.assemblyError||d&&PAM_PARTS.every(k=>d.parts?.[k]||d.claims?.[k]?.attempts)&&!PAM_PARTS.every(k=>d.parts?.[k]))return;
+    lastAutoCheck=Date.now();void collect(false);
+  }
+  void readRecord().then(updateLocal).catch(()=>{message='Không đọc được bộ nhớ PAM.';}).finally(()=>{initialized=true;update();tick();});
+  update();
+  return {tick,update,isBusy:()=>busy,autoEnabled:()=>enabled&&automatic,saveSetup:()=>({enabled,auto:automatic})};
+}

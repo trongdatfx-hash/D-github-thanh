@@ -1,3 +1,7 @@
+# Lưu ý phiên bản hiện tại (30/12/2026)
+
+Workflow `Update SPX GEX` cũ nay chỉ chạy thủ công (`workflow_dispatch`), không còn cron/push tự gọi Tradytics. Trang chính weekly1/PAM lấy dữ liệu bằng khóa trên thiết bị; 40 lượt GEX tuần + 3 lượt PAM/phiên tối đa. Xem [DVP PAM](docs/dvp-pam.md). Phần dưới là hướng dẫn lịch cũ để tham khảo; cron đó không còn hoạt động.
+
 # Cập nhật GEX SPX
 
 Trang hiển thị GEX SPX 5DTE bên trái và GEX SPX 0DTE bên phải. Khi mở trang,

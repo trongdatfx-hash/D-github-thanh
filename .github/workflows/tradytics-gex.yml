@@ -1,15 +1,7 @@
 name: Update SPX GEX
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/tradytics-gex.yml'
-      - 'scripts/collect-spx-gex.mjs'
-      - 'netflow-stumpy/gex-pair-data.mjs'
-  schedule:
-    - cron: '2-57/5 13-16 * * 1-5'
-    - cron: '7,27,47 17-18 * * 1-5'
+  # Legacy snapshot collector: manual only to avoid consuming the weekly GEX/PAM budget.
 permissions:
   contents: write
 concurrency:
@@ -32,7 +24,7 @@ jobs:
         id: collect
         env:
           TRADYTICS_API_KEY: ${{ secrets.TRADYTICS_API_KEY }}
-          GEX_MANUAL: ${{ github.event_name != 'schedule' }}
+          GEX_MANUAL: 'true'
         run: node scripts/collect-spx-gex.mjs
       - name: Publish snapshots
         if: always() && steps.collect.outcome != 'skipped'

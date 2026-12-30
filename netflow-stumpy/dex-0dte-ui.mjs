@@ -1,3 +1,5 @@
+import {mountPam} from './pam-ui.mjs?v=20261230-pam1';
+import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
@@ -372,7 +374,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   const datasets={dex:{},gex:{}};
   let lines={}, savedKey='', savedId='', busy=false, lastSlot='', budget=null, restoring=false, initialized=false;
   const pausedInMemory=new Map();
-  let scheduleDay='', scheduleText='';
+  let scheduleDay='', scheduleText='', pamLayer=null;
 
   const solidSwitch=document.createElement('label');
   solidSwitch.className='dex-toggle';
@@ -382,7 +384,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   solidToggle.addEventListener('change',()=>{setPrefs();primitive.redraw();});
   const fieldSwitch=document.createElement('label');
   fieldSwitch.className='dex-toggle';
-  fieldSwitch.innerHTML='<input type="checkbox"> Trường thế năng GEX 5DTE';
+  fieldSwitch.innerHTML='<input type="checkbox"> Trường thế năng GEX tuần';
   const fieldToggle=fieldSwitch.querySelector('input');
   fieldToggle.checked=(usePrefs?preferences.fieldEnabled??savedSetup?.fieldEnabled:savedSetup?.fieldEnabled)??true;
   const curveSwitch=document.createElement('label');
@@ -566,7 +568,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const u=readUsage();
     const attempts=budget?.day===ny(Date.now()).day ? budget.claims.length : 0;
     const account=u.accountUsed==null?'':' · Tài khoản '+u.accountUsed+'/'+u.accountLimit;
-    setText(usage,'Tự động chung '+attempts+'/'+DEX_AUTO_LIMIT+' · Thiết bị '+u.attempts+'/50'+account);
+    setText(usage,'GEX tự động '+attempts+'/'+DEX_AUTO_LIMIT+' · Toàn hệ thống tự động tối đa '+(pamLayer?.autoEnabled()?PAM_AUTO_LIMIT:DEX_AUTO_LIMIT)+' · Thiết bị '+u.attempts+'/50'+account);
   }
   function present(){
     const day=ny(Date.now()).day;
@@ -595,7 +597,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     setText(schedule,!autoSymbols.length?'Tự động đang tắt.':!savedKey?'Lưu khóa API trên thiết bị để gọi theo lịch.':allPaused?
       'Tự động đã dừng hôm nay do nguồn trễ hoặc lỗi quyền.':
       exposureLabel(mode)+' · '+autoSymbols.join(' + ')+' · '+scheduleText);
-    gexButton.disabled=!initialized||busy||restoring;
+    gexButton.disabled=!initialized||busy||restoring||Boolean(pamLayer?.isBusy());
     saveButton.textContent='Lưu hai phổ '+exposureLabel(mode);
     restoreButton.textContent='Khôi phục phổ '+exposureLabel(mode)+' đã lưu';
     fetchButton.disabled=!initialized||busy||restoring;
@@ -667,13 +669,14 @@ export function mountGex({chart,price,context,chartSetup=null}) {
 
   function mayRequest(automatic){
     const {accountLimit,accountUsed,attempts}=readUsage();
-    if(Date.now()<cooldown()||attempts>=(automatic?DEX_AUTO_LIMIT:50))return false;
-    if(accountLimit>0 && accountUsed >= (automatic ? Math.min(DEX_AUTO_LIMIT,accountLimit) : accountLimit))return false;
+    const cap=automatic?(pamLayer?.autoEnabled()?PAM_AUTO_LIMIT:DEX_AUTO_LIMIT):50;
+    if(Date.now()<cooldown()||attempts>=cap)return false;
+    if(accountLimit>0 && accountUsed >= Math.min(cap,accountLimit))return false;
     return true;
   }
 
   async function run(kind,session=null){
-    if(busy||restoring||!EXPOSURE_MODES.includes(kind)||(session&&kind!==mode))return;
+    if(busy||restoring||pamLayer?.isBusy()||!EXPOSURE_MODES.includes(kind)||(session&&kind!==mode))return;
     busy=true;
     present();
     const typed=session?'':keyInput.value.trim();
@@ -772,12 +775,28 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   }
   // DEX is disabled; all automatic and manual calls use gamma for the selected expiry.
   gexButton.addEventListener('click',()=>{setMode('gex');void run('gex').catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu GEX.'));});
+  pamLayer=mountPam({chart,price,context,chartSetup,settings,openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,batchLock:BATCH_LOCK,
+    getKey:async manual=>{
+      await ready;
+      const typed=manual?keyInput.value.trim():'';
+      return {key:typed||savedKey,typed};
+    },
+    afterAccepted:async ({typed})=>{
+      if(typed&&remember.checked&&typed!==savedKey){
+        await rememberApiKey(typed);await loadKey();
+        if(keyInput.value.trim()===typed)keyInput.value='';
+      }
+    },
+    onUsage:()=>{accountInfo();present();},
+    canRun:()=>initialized&&!busy&&!restoring
+  });
   let displayedDay=ny(Date.now()).day;
   function tick(){
     const day=ny(Date.now()).day;
     if(day!==displayedDay){displayedDay=day;primitive.redraw();}
     present();
-    if(document.hidden||busy||restoring||!savedKey||!mayRequest(true)||
+    pamLayer?.tick();
+    if(document.hidden||busy||restoring||pamLayer?.isBusy()||!savedKey||!mayRequest(true)||
         !selectedAutoSymbols(autoChoice).some(symbol=>!paused(savedId,symbol,mode)))return;
     const session=dexAutoSession(Date.now());
     if(!session)return;
@@ -789,9 +808,9 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   void ready.then(tick);
   setInterval(tick,5000);
   document.addEventListener('visibilitychange',tick);
-  return {update:()=>primitive.redraw(),async saveSetup(){
+  return {update:()=>{primitive.redraw();pamLayer?.update();},async saveSetup(){
     await ready;
-    return {version:13,source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,panelOpen:settings.open};
+    return {version:14,pam:pamLayer?.saveSetup(),source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,panelOpen:settings.open};
   }};
 }
 
