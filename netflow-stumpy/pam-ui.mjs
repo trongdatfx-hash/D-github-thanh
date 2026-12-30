@@ -1,5 +1,5 @@
 import {PAM_BACKUP_KEY,makePamBackup,normalizePamBackups,mergePamBackup} from './pam-backup.mjs?v=20261230-pam3';
-import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam2';
+import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {closeMinute} from './rth-structure.mjs';
 import {PAM_PARTS,PAM_AUTO_LIMIT,PAM_DAILY_LIMIT,pamPlan,pamQueries,pamAllowed,parsePamPart,assemblePam,validPam,pamScore,pamState,paneData} from './pam-core.mjs?v=20261230-pam3';
@@ -36,6 +36,12 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   chartBias.textContent='PAM · CHỜ DATA';
   chartBias.style.cssText='display:inline-flex;align-items:center;padding:4px 7px;white-space:nowrap;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid currentColor;border-radius:5px;background:#101e30;color:#a7b5c6';
   settings.after(chartBias);
+  const targetStrip=document.createElement('span');targetStrip.id='pam-chart-targets';
+  targetStrip.style.cssText='display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums';
+  const topChip=document.createElement('span'),bottomChip=document.createElement('span');
+  topChip.style.cssText='color:#36e3b1;background:#102923;border:1px solid #287c65;border-radius:5px;padding:4px 7px;white-space:nowrap';
+  bottomChip.style.cssText='color:#ff858b;background:#311e27;border:1px solid #914852;border-radius:5px;padding:4px 7px;white-space:nowrap';
+  targetStrip.append(topChip);targetStrip.append(bottomChip);chartBias.after(targetStrip);
   const label=document.createElement('label');label.innerHTML='<input id="pam-toggle" type="checkbox">DVP PAM';
   const weekly=document.getElementById('gex-spectrum-toggle')?.closest('label');
   if(weekly)weekly.after(label);else document.querySelector('.toggles')?.append(label);
@@ -278,27 +284,45 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const small=profileWidth<120,header=42;
     const maxD=Math.max(1,...s.zones.map(z=>z.volume)),maxG=Math.max(1,...s.zones.map(z=>Math.abs(z.gamma)));
     const priceY=p=>price.priceToCoordinate(p+s.offset);
-    const first=(state.bars??[]).find(b=>b.t+(state.step??900000)>=s.availableAt);
-    const start=first?chart.timeScale().timeToCoordinate(first.t/1000):null;
-    const left=Number.isFinite(start)?Math.max(0,Math.min(width,start)):width;
     ctx.font=(small?'10':'11')+'px system-ui,sans-serif';
     ctx.textBaseline='top';ctx.textAlign='left';
 
-    // Target bands remain on the price area, never obscuring adjacent weekly spectra.
+    // A right-aligned CURRENT snapshot overlay, not a historical signal.
+    // Do not anchor to first post-snapshot candle: it can be behind the spectra.
     const bandRight=profileLeft-4;
-    if(score?.usable&&left<bandRight&&state.live){
+    const bandLeft=Math.max(2,bandRight-Math.max(120,Math.min(320,width*.35)));
+    if(score?.usable&&bandRight>bandLeft+10&&state.live){
+      const labels=[];
       for(const [z,c,name] of [[score.top,'#36e3b1','↑ PAM'],[score.bottom,'#ff6870','↓ PAM']]){
         if(!z)continue;
         const lo=priceY(z.low),hi=priceY(z.high),middle=priceY(z.price);
-        if(!rangeIntersects(lo,hi,height)||!Number.isFinite(middle))continue;
-        const top=Math.max(0,Math.min(lo,hi)),bottom=Math.min(height,Math.max(lo,hi));
-        ctx.globalAlpha=.12;ctx.fillStyle=c;ctx.fillRect(left,top,bandRight-left,Math.max(1,bottom-top));ctx.globalAlpha=1;
-        ctx.strokeStyle=c;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(left,middle);ctx.lineTo(bandRight,middle);ctx.stroke();ctx.setLineDash([]);
-        const text=name+' '+fmt.format(z.price+s.offset),available=bandRight-left-6;
-        if(available>28){
-          const tw=Math.min(available,ctx.measureText(text).width),tx=Math.max(left+3,bandRight-tw-3),ty=Math.max(0,middle-13);
-          ctx.fillStyle='rgba(14,23,38,.88)';ctx.fillRect(tx-3,ty,tw+6,15);ctx.fillStyle=c;ctx.fillText(text,tx,ty,tw);
+        if(!Number.isFinite(middle))continue;
+        const intersects=rangeIntersects(lo,hi,height);
+        if(intersects){
+          const top=Math.max(0,Math.min(lo,hi)),bottom=Math.min(height,Math.max(lo,hi));
+          ctx.globalAlpha=.19;ctx.fillStyle=c;ctx.fillRect(bandLeft,top,bandRight-bandLeft,Math.max(1,bottom-top));ctx.globalAlpha=1;
+          ctx.strokeStyle=c;ctx.lineWidth=1;ctx.setLineDash([5,4]);
+          for(const y of [lo,hi,middle]){
+            if(y<0||y>height)continue;
+            ctx.beginPath();ctx.moveTo(bandLeft,y);ctx.lineTo(bandRight,y);ctx.stroke();
+          }
+          ctx.setLineDash([]);
         }
+        // If offscreen, label the actual target price at the edge, never an invented band.
+        const edge=middle<0?' ↑':middle>height?' ↓':'';
+        const text=name+' '+fmt.format(z.price+s.offset)+edge;
+        const available=bandRight-bandLeft-8;
+        const tw=Math.min(available,ctx.measureText(text).width);
+        labels.push({text,c,tw,x:bandRight-tw-4,y:Math.max(2,Math.min(height-17,middle-14))});
+      }
+      labels.sort((a,b)=>a.y-b.y);
+      if(labels.length===2&&labels[1].y-labels[0].y<17){
+        labels[1].y=Math.min(height-17,labels[0].y+17);
+        labels[0].y=Math.max(2,labels[1].y-17);
+      }
+      for(const l of labels){
+        ctx.fillStyle='rgba(14,23,38,.95)';ctx.fillRect(l.x-3,l.y,l.tw+6,15);
+        ctx.fillStyle=l.c;ctx.fillText(l.text,l.x,l.y,l.tw);
       }
     }
 
@@ -347,6 +371,13 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     setText(chartBias,stale?'PAM CŨ · '+s.source:scoreReadout(score,!fresh?'CHỜ DATA':!state.live?'CHỜ GIÁ LIVE':'NGOÀI VÙNG'));
     chartBias.style.color=stale?'#e7b35a':direction.color;
     chartBias.title=stale?'Bản lưu phiên '+s.source+'; không tính điểm PAM cho phiên hiện tại.':score?.usable?direction.label+' · NDF phiên RTH trước':fresh?'Chờ giá live hoặc giá ngoài vùng ảnh hưởng PAM.':'Chờ Dark Pool, GEX 5DTE và Net Delta phiên phù hợp.';
+    targetStrip.hidden=chartBias.hidden;
+    targetStrip.style.display=targetStrip.hidden?'none':'inline-flex';
+    for(const [chip,z,name] of [[topChip,score?.top,'↑ PAM trên'],[bottomChip,score?.bottom,'↓ PAM dưới']]){
+      setText(chip,name+' '+(z?fmt.format(z.price+s.offset):'—'));
+      chip.title=z?'Vùng hút hiện tại: '+fmt.format(z.low+s.offset)+' – '+fmt.format(z.high+s.offset)+'; tâm '+fmt.format(z.price+s.offset):score?.usable?'Không có vùng hút dương đủ điều kiện ở phía này.':stale?'Bản PAM cũ; không hiển thị mục tiêu live.':'Chờ đủ nguồn PAM và giá live.';
+      chip.style.opacity=z?'1':'.65';
+    }
     const targetText=score?.usable?' · Trên '+(score.top?fmt.format(score.top.price+s.offset):'—')+' / Dưới '+(score.bottom?fmt.format(score.bottom.price+s.offset):'—'):'';
     setText(flowNode,s?'NDF RTH '+s.source+': '+displaySigned(s.flow.total/1e9)+' tỷ USD · 4 M15 cuối '+displaySigned(s.flow.last4/1e9)+' tỷ'+targetText+(s.referenceFallback?' · quy đổi SPYUSDT xấp xỉ':''):'Net Delta · chưa có dữ liệu');
     const u=readUsage(),attempts=Object.values(draft?.claims??{}).reduce((n,c)=>n+(c.attempts??0),0);

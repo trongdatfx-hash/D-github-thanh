@@ -7,7 +7,7 @@ test('PAM group stays immediately left of SPX/SPY weekly profiles on all screen 
     for(const anchor of [-100,0,width/3,width-100,width+300,null]){
       const g=spectrumLayout(width,anchor,{weekly:true,pam:true});
       const {pam,centers,half}=g;
-      assert.ok(pam.left>=8&&pam.right<=width-8);
+      assert.ok(pam.left>=Math.floor(width*.34)&&pam.right<=width-8);
       assert.ok(pam.dpStart+pam.dpWidth<=pam.axis-pam.gWidth);
       assert.ok(pam.axis+pam.gWidth<=pam.right);
       assert.ok(pam.right<centers[0]-half-2);

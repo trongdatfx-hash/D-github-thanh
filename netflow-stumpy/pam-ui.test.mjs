@@ -11,7 +11,7 @@ class Element {
   querySelector(q){if(!this.children.has(q))this.children.set(q,new Element(q));return this.children.get(q);}
   closest(){return this;}
   after(node){this.added=node;}
-  append(node){this.appended=node;}
+  append(node){this.appended=node;(this.nodes??=[]).push(node);}
   replaceChildren(...nodes){this.options=nodes;this.value=nodes[0]?.value??'';}
   addEventListener(name,cb){this.events[name]=cb;}
   fire(name){this.events[name]?.({target:this});}
@@ -41,7 +41,7 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
   const series=[];
   const chart={panes:()=>panes,addSeries(_kind,_opts,i){if(!panes[i])panes[i]=makePane();const p=panes[i],s={data:[],setData(d){this.data=d;},createPriceLine(){},priceScale(){return {applyOptions(){}};}};p.series.push(s);series.push(s);return s;},
     removeSeries(s){const p=panes.find(p=>p.series.includes(s));p.series=p.series.filter(x=>x!==s);if(panes.length>3&&p.series.length===0)panes.splice(panes.indexOf(p),1);},
-    timeScale:()=>({getVisibleRange:()=>null,timeToCoordinate:()=>10})};
+    timeScale:()=>({getVisibleRange:()=>null,timeToCoordinate:()=>850})};
   const start=Date.now()-900000,plan=pamPlan(Date.now(),closeMinute);
   const s={version:1,target:plan.target,source:plan.source,availableAt:start,gammaAt:start,spot:736,reference:736,offset:0,referenceFallback:false,
     zones:[{low:733,high:735,price:734,volume:1e9,gamma:1e8,mass:.4},{low:737,high:741,price:739,volume:5e9,gamma:4e8,mass:1}],
@@ -51,14 +51,14 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
     flow:{...s.flow,date:oldPlan.source,rows:s.flow.rows.map(r=>({...r,t:r.t-7*86400000}))}};
   const oldEntry=makePamBackup(staleSnapshot,null,start);
   const db=new Map([['netflow:pam:records:v1',{archive:[s]}],[PAM_BACKUP_KEY,{version:1,entries:[oldEntry]}]]);
-  let calls=0,primitive;
+  let calls=0,primitive,scale=20;
   try{
     globalThis.document={createElement:tag=>new Element(tag),getElementById:()=>weekly,querySelector:()=>toggles,hidden:false};
     globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
     globalThis.LightweightCharts={BaselineSeries:'baseline',LineSeries:'line',HistogramSeries:'hist',LineStyle:{Dashed:2}};
     globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
     globalThis.addEventListener=()=>{};
-    const layer=mountPam({chart,price:{attachPrimitive(x){primitive=x;},priceToCoordinate(p){return 200-(p-736)*20;}},layoutFor:(w,state,pam)=>spectrumLayout(w,500,{weekly:true,pam}),context:()=>({symbol:'SPYUSDT',live:true,bars:[{t:start,c:736}],step:900000}),
+    const layer=mountPam({chart,price:{attachPrimitive(x){primitive=x;},priceToCoordinate(p){return 200-(p-736)*scale;}},layoutFor:(w,state,pam)=>spectrumLayout(w,500,{weekly:true,pam}),context:()=>({symbol:'SPYUSDT',live:true,bars:[{t:start,c:736}],step:900000}),
       settings,profileStore:async key=>structuredClone(db.get(key)),openProfileDb:async()=>fakeDb(db),request:async()=>{calls++;throw Error('unexpected API');},
       readUsage:()=>({attempts:0}),cooldown:()=>0,fetchTargetReference:async()=>({price:736}),getKey:async()=>({key:'mock'}),afterAccepted:async()=>{},onUsage:()=>{},canRun:()=>true,batchLock:'mock'});
     await until(()=>panes.length===4&&settings.added?.textContent?.match(/^PAM [+-]?\d+ · /),'initial PAM render');
@@ -67,6 +67,8 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
     assert.equal(expected.usable,true);
     assert.match(badge.textContent,/^PAM [+-]?\d+ · /);
     assert.equal(badge.hidden,false);
+    assert.match(badge.added.nodes[0].textContent,/↑ PAM trên 739/);
+    assert.match(badge.added.nodes[1].textContent,/↓ PAM dưới 734/);
     const fills=[],labels=[],ctx={fillStyle:'',fillRect(x,y,w,h){fills.push({x,y,w,h,color:this.fillStyle});},fillText(label,x,y,w){labels.push({label,x,y,w});},measureText(s){return {width:s.length*6};},beginPath(){},rect(){},clip(){},moveTo(){},lineTo(){},stroke(){},setLineDash(){},save(){},restore(){}};
     for(const width of [260,900]){
       fills.length=labels.length=0;
@@ -77,7 +79,18 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
       assert.ok(purple.every(x=>x.x>=layout.pam.left&&x.x+x.w<=layout.pam.right));
       assert.ok(labels.some(x=>x.label===badge.textContent&&x.x>=layout.pam.left&&x.x+x.w<=layout.pam.right));
       assert.ok(layout.pam.right<layout.centers[0]-layout.half-2);
+      for(const [color,label] of [['#36e3b1','↑ PAM 739'],['#ff6870','↓ PAM 734']]){
+        assert.ok(fills.some(x=>x.color===color&&x.w>10&&x.x+x.w<=layout.pam.left-4));
+        assert.ok(labels.some(x=>x.label===label&&x.x+x.w<=layout.pam.left-4));
+      }
     }
+    // Target center beyond zoom range: no fake price band; label at actual edge.
+    scale=220;fills.length=labels.length=0;
+    primitive.paint({context:ctx,mediaSize:{width:900,height:400}});
+    assert.ok(labels.some(x=>x.label==='↑ PAM 739 ↑'&&x.y===2));
+    assert.ok(labels.some(x=>x.label==='↓ PAM 734 ↓'&&x.y===383));
+    assert.equal(fills.some(x=>x.color==='#36e3b1'||x.color==='#ff6870'),false);
+    scale=20;
     const panel=settings.querySelector('.dex-panel').appended;
     assert.match(panel.querySelector('[data-pam-status]').textContent,/Nguồn/);
     panel.querySelector('[data-pam-fetch]').fire('click');await until(()=>/không gọi API lại/.test(panel.querySelector('[data-pam-status]').textContent),'cached load');
@@ -97,6 +110,7 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
     assert.equal(panel.querySelector('[data-pam-fetch]').disabled,true);
     select.value=staleSnapshot.target;restore.fire('click');await until(()=>badge.textContent==='PAM CŨ · '+staleSnapshot.source,'stale backup label');
     assert.equal(badge.textContent,'PAM CŨ · '+staleSnapshot.source);
+    assert.match(badge.added.nodes[0].textContent,/—/);assert.match(badge.added.nodes[1].textContent,/—/);
     fills.length=labels.length=0;
     primitive.paint({context:ctx,mediaSize:{width:900,height:400}});
     assert.ok(labels.some(x=>x.label===badge.textContent));
@@ -106,7 +120,7 @@ test('PAM restores cached/current/stale saved data without Tradytics, and leaves
     assert.match(badge.textContent,/^PAM [+-]?\d+ · /);
     assert.equal(panel.querySelector('[data-pam-fetch]').disabled,false);
     const toggle=weekly.added.querySelector('input');toggle.checked=false;toggle.fire('change');await until(()=>panes.length===3&&badge.hidden,'PAM off');
-    assert.equal(panes.length,3);assert.equal(badge.hidden,true);
+    assert.equal(panes.length,3);assert.equal(badge.hidden,true);assert.equal(badge.added.hidden,true);
     toggle.checked=true;toggle.fire('change');await until(()=>panes.length===4&&!badge.hidden,'PAM on');
     assert.equal(panes.length,4);assert.equal(calls,0);assert.equal(badge.hidden,false);
     assert.equal(layer.autoEnabled(),false);
