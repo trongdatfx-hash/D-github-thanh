@@ -67,7 +67,7 @@ export async function profileStore(key, value) {
     const tx = db.transaction('profiles', writing ? 'readwrite' : 'readonly');
     const store = tx.objectStore('profiles');
     const req = writing ? store.put(value, key) : store.get(key);
-    const timer = setTimeout(() => tx.abort(), 3000);
+    const timer = setTimeout(() => { try { tx.abort(); } catch(error) { if(error?.name !== 'InvalidStateError') reject(error); } }, 3000);
     tx.oncomplete = () => { clearTimeout(timer); resolve(writing ? value : req.result); };
     tx.onabort = () => { clearTimeout(timer); reject(tx.error || Error('Storage aborted')); };
   });

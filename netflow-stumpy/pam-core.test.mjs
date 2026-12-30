@@ -35,10 +35,10 @@ test('only three REST calls, correct distinct scope and explicit historical date
   assert.equal(q.gamma.params.dte,5);assert.equal(q.gamma.params.symbol,'SPY');assert.ok(!('expiry' in q.gamma.params));
   assert.equal(q.flow.params.interval,'15m');assert.equal(q.flow.params.dte,5);
 });
-test('43 automatic / 50 manual cap, provider header and cooldown',()=>{
-  assert.equal(pamAllowed({attempts:42,accountUsed:42,accountLimit:50},true,T),true);
-  assert.equal(pamAllowed({attempts:43},true,T),false);
-  assert.equal(pamAllowed({attempts:10,accountUsed:43,accountLimit:50},true,T),false);
+test('19 automatic / 50 manual cap, provider header and cooldown',()=>{
+  assert.equal(pamAllowed({attempts:18,accountUsed:18,accountLimit:50},true,T),true);
+  assert.equal(pamAllowed({attempts:19},true,T),false);
+  assert.equal(pamAllowed({attempts:10,accountUsed:19,accountLimit:50},true,T),false);
   assert.equal(pamAllowed({attempts:49,accountUsed:49,accountLimit:50},false,T),true);
   assert.equal(pamAllowed({attempts:50},false,T),false);
   assert.equal(pamAllowed({attempts:0},true,T,T+1),false);

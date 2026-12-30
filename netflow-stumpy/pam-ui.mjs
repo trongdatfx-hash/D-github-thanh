@@ -1,8 +1,9 @@
+import {PAM_BACKUP_KEY,makePamBackup,normalizePamBackups,mergePamBackup} from './pam-backup.mjs?v=20261230-pam3';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam2';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {closeMinute} from './rth-structure.mjs';
-import {PAM_PARTS,PAM_AUTO_LIMIT,PAM_DAILY_LIMIT,pamPlan,pamQueries,pamAllowed,parsePamPart,assemblePam,validPam,pamScore,pamState,paneData} from './pam-core.mjs?v=20261230-pam1';
-const DB_KEY='netflow:pam:records:v1', PREF_KEY='netflow:pam:prefs:v1', REV_KEY='netflow:pam:revision:v1';
+import {PAM_PARTS,PAM_AUTO_LIMIT,PAM_DAILY_LIMIT,pamPlan,pamQueries,pamAllowed,parsePamPart,assemblePam,validPam,pamScore,pamState,paneData} from './pam-core.mjs?v=20261230-pam3';
+const DB_KEY='netflow:pam:records:v1', PREF_KEY='netflow:pam:prefs:v1', REV_KEY='netflow:pam:revision:v1', BACKUP_REV_KEY='netflow:pam:backup-revision:v1';
 const PART_LABEL={dark:'Dark Pool 5 phiên',gamma:'GEX SPY 5DTE',flow:'Net Delta M15'};
 const fmt=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
 const stamp=ms=>new Date(ms).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hourCycle:'h23'});
@@ -40,20 +41,84 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   if(weekly)weekly.after(label);else document.querySelector('.toggles')?.append(label);
   const toggle=label.querySelector('input');toggle.checked=enabled;
   const panel=document.createElement('fieldset');panel.className='pam-panel';
-  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE và pane PAM</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp 1 lần/phiên từ 08:00 ET</label><button type="button" data-pam-fetch>Nạp PAM / thử lại nguồn thiếu</button><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím · GEX 5DTE xanh/đỏ · PAM ±100. Net Delta là phiên RTH đã hoàn thành, không phải dòng tiền live. Dải ±20 chỉ là ngưỡng thử nghiệm.</small>';
+  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE và pane PAM</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp 1 lần/phiên từ 08:00 ET</label><button type="button" data-pam-fetch>Nạp PAM hiện tại / thử lại nguồn thiếu</button><button type="button" data-pam-save-source>Lưu data nguồn PAM</button><label>Bản PAM đã lưu<select data-pam-saved></select></label><button type="button" data-pam-restore-source>Nạp data PAM đã lưu</button><button type="button" data-pam-return-live>Quay về PAM hiện tại</button><small data-pam-backup-status role="status"></small><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím · GEX 5DTE xanh/đỏ · PAM ±100. Net Delta là phiên RTH đã hoàn thành, không phải dòng tiền live. Dải ±20 chỉ là ngưỡng thử nghiệm.</small>';
   panel.style.cssText='display:grid;gap:6px;padding:8px;border:1px solid #6b5e8d;border-radius:6px;min-width:0';
   settings.querySelector('.dex-panel').append(panel);
   const find=s=>panel.querySelector(s),show=find('[data-pam-show]'),auto=find('[data-pam-auto]'),button=find('[data-pam-fetch]'),status=find('[data-pam-status]'),biasNode=find('[data-pam-bias]'),flowNode=find('[data-pam-flow]'),quotaNode=find('[data-pam-quota]');
+  const saveSource=find('[data-pam-save-source]'),savedSelect=find('[data-pam-saved]'),restoreSource=find('[data-pam-restore-source]'),returnLive=find('[data-pam-return-live]'),backupStatus=find('[data-pam-backup-status]');
   show.checked=enabled;auto.checked=automatic;
   const L=globalThis.LightweightCharts;
   let record=normalize(null),busy=false,initialized=false,message='',series=null,lastSignature='',lastAutoCheck=0;
   let paintPending=false,archiveRevision=0;
+  let backups=normalizePamBackups(null),viewBackup=null,backupReady=false,backupBusy=false,backupMessage='',menuSignature='';
   const latest=()=>record.archive.at(-1)??null;
-  const active=()=>{const plan=pamPlan(Date.now(),closeMinute);const s=latest();return onDay(s,plan)?s:null;};
+  const active=()=>{if(viewBackup)return viewBackup.snapshot;const plan=pamPlan(Date.now(),closeMinute);const s=latest();return onDay(s,plan)?s:null;};
+  const saveCandidate=()=>viewBackup?.snapshot??latest();
+  const backupViewStale=(s,plan=pamPlan(Date.now(),closeMinute))=>Boolean(viewBackup&&s&&!onDay(s,plan));
   function persistPrefs(){try{localStorage.setItem(PREF_KEY,JSON.stringify({enabled,auto:automatic}));}catch{}}
   function syncToggles(){toggle.checked=show.checked=enabled;auto.checked=automatic;persistPrefs();}
   function updateLocal(next){record=normalize(next);archiveRevision++;lastSignature='';update();}
   async function readRecord(){return normalize(await profileStore(DB_KEY));}
+  async function readBackups(){return normalizePamBackups(await profileStore(PAM_BACKUP_KEY));}
+  function refreshSavedMenu(prefer=null){
+    const entries=backups.entries,signature=entries.map(e=>e.target+'|'+e.savedAt+'|'+Boolean(e.parts)).join(';');
+    if(signature!==menuSignature||!savedSelect.options?.length){
+      const previous=prefer??savedSelect.value;
+      const options=entries.map(e=>{
+        const option=document.createElement('option');option.value=e.target;option.textContent='Nguồn '+e.source+' · mục tiêu '+e.target+(e.parts?' · đủ 3 nguồn':' · phổ đã ghép');return option;
+      });
+      if(!options.length){const option=document.createElement('option');option.value='';option.textContent='Chưa có bản lưu';options.push(option);}
+      savedSelect.replaceChildren(...options);
+      if(entries.some(e=>e.target===previous))savedSelect.value=previous;
+      else savedSelect.value=entries[0]?.target??'';
+      menuSignature=signature;
+    }else if(prefer&&entries.some(e=>e.target===prefer))savedSelect.value=prefer;
+  }
+  // Separate key: automatic archive retention and older tabs cannot overwrite manual data.
+  async function storeBackup(entry){
+    const db=await openProfileDb();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('profiles','readwrite'),store=tx.objectStore('profiles'),req=store.get(PAM_BACKUP_KEY);
+      let next;
+      req.onsuccess=()=>{
+        try{next=mergePamBackup(req.result,entry);store.put(next,PAM_BACKUP_KEY);}
+        catch(error){try{tx.abort();}catch{}reject(error);}
+      };
+      tx.oncomplete=()=>resolve(next);
+      tx.onabort=()=>reject(tx.error??Error('Không lưu được bản nguồn PAM.'));
+      tx.onerror=()=>reject(tx.error??Error('Lỗi bộ nhớ PAM.'));
+    });
+  }
+  async function saveSourceData(){
+    if(backupBusy||busy||!backupReady||!saveCandidate())return;
+    const s=saveCandidate();
+    const draft=record.draft?.target===s.target&&record.draft?.source===s.source?record.draft.parts:null;
+    backupBusy=true;backupMessage='Đang lưu nguồn…';present();
+    try{
+      const entry=makePamBackup(s,viewBackup?.parts??s.sourceParts??draft);
+      backups=await storeBackup(entry);
+      refreshSavedMenu(entry.target);
+      backupMessage='Đã lưu nguồn '+entry.source+' · '+(backups.entries.find(e=>e.target===entry.target)?.parts?'đủ 3 nguồn':'phổ đã ghép, không còn đủ strike gốc')+' · 0 API.';
+      try{localStorage.setItem(BACKUP_REV_KEY,String(Date.now()));}catch{}
+    }catch(error){backupMessage='Không lưu được: '+String(error?.message??'lỗi bộ nhớ').slice(0,150);}
+    finally{backupBusy=false;update();}
+  }
+  async function restoreSourceData(){
+    if(backupBusy||busy||!backupReady||!savedSelect.value)return;
+    const target=savedSelect.value;
+    backupBusy=true;backupMessage='Đang nạp bản lưu…';present();
+    try{
+      backups=await readBackups();refreshSavedMenu(target);
+      const entry=backups.entries.find(e=>e.target===target);
+      if(!entry)throw Error('Bản đã chọn không còn hợp lệ.');
+      viewBackup=entry;enabled=true;syncToggles();onLayoutChange();onUsage();lastSignature='';
+      backupMessage='Đã nạp nguồn '+entry.source+' · 0 API · tự nạp PAM tạm dừng khi xem bản lưu.';
+    }catch(error){backupMessage='Không nạp được: '+String(error?.message??'lỗi bộ nhớ').slice(0,150);}
+    finally{backupBusy=false;update();}
+  }
+  function returnToLive(){
+    viewBackup=null;lastSignature='';backupMessage='Đã quay về dữ liệu phiên hiện tại.';onUsage();update();
+  }
   // The claim and each partial response are atomic across tabs on this device.
   async function mutate(fn){
     const db=await openProfileDb();
@@ -92,7 +157,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     let reference=null;
     try{reference=await fetchTargetReference(new Date(d.parts.gamma.time).toISOString());}catch{}
     let snapshot;
-    try{snapshot=assemblePam(plan,d.parts,reference,Date.now());}catch(error){
+    try{snapshot=assemblePam(plan,d.parts,reference,Date.now());snapshot.sourceParts=d.parts;}catch(error){
       const failed=await mutate(next=>{if(next.draft?.target===plan.target)next.draft.assemblyError=String(error.message).slice(0,160);});
       updateLocal(failed.record);throw error;
     }
@@ -106,7 +171,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   }
   function mayRequest(autoCall){return pamAllowed(readUsage(),autoCall,Date.now(),cooldown());}
   async function collect(manual=false){
-    if(busy||!enabled||!initialized||(!manual&&!automatic))return;
+    if(viewBackup||backupBusy||busy||!enabled||!initialized||(!manual&&!automatic))return;
     if(!canRun()){if(manual){message='GEX đang gọi API; thử lại khi hoàn tất.';present();}return;}
     const plan=pamPlan(Date.now(),closeMinute);
     if(!manual&&!plan.auto)return;
@@ -194,7 +259,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const signature=[archiveRevision,bars.length,first?.t,last?.t,last?.c,step].join('|');
     if(signature===lastSignature)return;
     lastSignature=signature;
-    const data=paneData(record.archive,bars,step,Date.now());
+    const data=paneData(viewBackup?[viewBackup.snapshot]:record.archive,bars,step,Date.now());
     // Whitespace points keep Net Delta session gaps and avoid invented values.
     series.pam.setData(data.pam);series.flow.setData(data.flow);series.cumulative.setData(data.cumulative);
   }
@@ -206,7 +271,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const {width,height}=mediaSize;
     const visible=chart.timeScale().getVisibleRange?.();
     if(visible&&Number(visible.to)*1000+(state.step??900000)<s.availableAt)return;
-    const score=state.live?pamScore(s,last.c):null,direction=pamState(score,s.flow);
+    const stale=backupViewStale(s),score=state.live&&!stale?pamScore(s,last.c):null,direction=pamState(score,s.flow);
     const profile=layoutFor(width,state,enabled)?.pam;
     if(!profile)return;
     const {left:profileLeft,width:profileWidth,dpStart,dpWidth,axis,gWidth}=profile;
@@ -240,8 +305,8 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     ctx.save();ctx.beginPath();ctx.rect(profileLeft,0,profileWidth,height);ctx.clip();
     ctx.fillStyle='rgba(8,18,32,.34)';ctx.fillRect(profileLeft,0,profileWidth,height);
     ctx.fillStyle='#091526';ctx.fillRect(profileLeft,0,profileWidth,header);
-    const scoreLabel=scoreReadout(score,state.live?'CHỜ ĐIỂM':'CHỜ GIÁ LIVE');
-    ctx.font='600 '+(small?'11':'12')+'px system-ui,sans-serif';ctx.fillStyle=direction.color;
+    const scoreLabel=stale?'PAM CŨ · '+s.source:scoreReadout(score,state.live?'CHỜ ĐIỂM':'CHỜ GIÁ LIVE');
+    ctx.font='600 '+(small?'11':'12')+'px system-ui,sans-serif';ctx.fillStyle=stale?'#e7b35a':direction.color;
     ctx.fillText(scoreLabel,profileLeft+4,6,profileWidth-8);
     ctx.font=(small?'10':'11')+'px system-ui,sans-serif';
     ctx.fillStyle='#bba4ef';ctx.fillText('DP',dpStart,25,dpWidth);
@@ -266,27 +331,35 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   });
   price.attachPrimitive(primitive);
   function present(){
-    const plan=pamPlan(Date.now(),closeMinute),s=latest(),fresh=onDay(s,plan),draft=record.draft?.target===plan.target?record.draft:null;
+    const plan=pamPlan(Date.now(),closeMinute),s=viewBackup?.snapshot??latest(),fresh=onDay(s,plan),stale=backupViewStale(s,plan),draft=record.draft?.target===plan.target?record.draft:null;
     const missing=PAM_PARTS.filter(k=>!draft?.parts?.[k]);
     const problems=missing.map(k=>PART_LABEL[k]+(draft?.errors?.[k]?' · '+draft.errors[k]:' · chờ')).join(' | ');
-    const text=fresh?'Nguồn '+s.source+' · nạp '+stamp(s.availableAt)+' VN · mục tiêu phiên '+s.target:
+    const text=viewBackup?'Đang xem bản lưu '+s.source+' · mục tiêu '+s.target+(stale?' · CŨ, không tính điểm live':' · đúng phiên')+' · nạp lần đầu '+stamp(s.availableAt)+' VN':fresh?'Nguồn '+s.source+' · nạp '+stamp(s.availableAt)+' VN · mục tiêu phiên '+s.target:
       (s?'Snapshot cũ '+s.source+' · ':'')+'Cần phiên '+plan.source+(problems?' · '+problems:'');
     setText(status,(busy?'Đang nạp · ':'')+text+(message?' · '+message:''));
     status.style.color=fresh?'#acd8c4':'#e7b35a';
     const state=context(),last=state.bars?.at(-1),score=fresh&&state.symbol==='SPYUSDT'&&state.live?pamScore(s,last?.c):null;
     const direction=pamState(score,s?.flow);
-    setText(biasNode,score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+direction.label:'PAM · '+(fresh?'chờ giá live / ngoài vùng':'chờ snapshot đúng phiên'));
-    biasNode.style.color=direction.color;
+    setText(biasNode,stale?'PAM CŨ · '+s.source+' · chỉ xem phổ':score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+direction.label:'PAM · '+(fresh?'chờ giá live / ngoài vùng':'chờ snapshot đúng phiên'));
+    biasNode.style.color=stale?'#e7b35a':direction.color;
     chartBias.hidden=!enabled||state.symbol!=='SPYUSDT';
     chartBias.style.display=chartBias.hidden?'none':'inline-flex';
-    setText(chartBias,scoreReadout(score,!fresh?'CHỜ DATA':!state.live?'CHỜ GIÁ LIVE':'NGOÀI VÙNG'));
-    chartBias.style.color=direction.color;
-    chartBias.title=score?.usable?direction.label+' · NDF phiên RTH trước':fresh?'Chờ giá live hoặc giá ngoài vùng ảnh hưởng PAM.':'Chờ Dark Pool, GEX 5DTE và Net Delta phiên phù hợp.';
+    setText(chartBias,stale?'PAM CŨ · '+s.source:scoreReadout(score,!fresh?'CHỜ DATA':!state.live?'CHỜ GIÁ LIVE':'NGOÀI VÙNG'));
+    chartBias.style.color=stale?'#e7b35a':direction.color;
+    chartBias.title=stale?'Bản lưu phiên '+s.source+'; không tính điểm PAM cho phiên hiện tại.':score?.usable?direction.label+' · NDF phiên RTH trước':fresh?'Chờ giá live hoặc giá ngoài vùng ảnh hưởng PAM.':'Chờ Dark Pool, GEX 5DTE và Net Delta phiên phù hợp.';
     const targetText=score?.usable?' · Trên '+(score.top?fmt.format(score.top.price+s.offset):'—')+' / Dưới '+(score.bottom?fmt.format(score.bottom.price+s.offset):'—'):'';
     setText(flowNode,s?'NDF RTH '+s.source+': '+displaySigned(s.flow.total/1e9)+' tỷ USD · 4 M15 cuối '+displaySigned(s.flow.last4/1e9)+' tỷ'+targetText+(s.referenceFallback?' · quy đổi SPYUSDT xấp xỉ':''):'Net Delta · chưa có dữ liệu');
     const u=readUsage(),attempts=Object.values(draft?.claims??{}).reduce((n,c)=>n+(c.attempts??0),0);
-    setText(quotaNode,'PAM phiên này: '+attempts+' lượt đã nhận quyền gọi · tự động tối đa 3 · toàn hệ thống tự động ≤43/50 lượt/ngày UTC'+(u.accountUsed==null?'':' · Tài khoản '+u.accountUsed+'/'+u.accountLimit));
-    button.disabled=busy||!initialized||!enabled;
+    setText(quotaNode,'PAM phiên này: '+attempts+' lượt đã nhận quyền gọi · tự động tối đa 3 · toàn hệ thống tự động ≤'+PAM_AUTO_LIMIT+'/50 lượt/ngày UTC'+(u.accountUsed==null?'':' · Tài khoản '+u.accountUsed+'/'+u.accountLimit));
+    button.disabled=Boolean(viewBackup)||backupBusy||busy||!initialized||!enabled;
+    refreshSavedMenu();
+    saveSource.disabled=backupBusy||busy||!backupReady||!saveCandidate();
+    savedSelect.disabled=backupBusy||!backupReady||!backups.entries.length;
+    restoreSource.disabled=backupBusy||busy||!backupReady||!backups.entries.length;
+    returnLive.disabled=backupBusy||!viewBackup;
+    const savedInfo=backups.entries.length?backups.entries.length+' bản nguồn trên thiết bị · mới nhất '+backups.entries[0].source:'Chưa lưu data nguồn PAM trên thiết bị.';
+    setText(backupStatus,(backupReady?savedInfo:'Đang đọc bộ nhớ bản lưu…')+(backupMessage?' · '+backupMessage:'')+(viewBackup?' · ĐANG XEM BẢN LƯU':''));
+    backupStatus.style.color=viewBackup||backupMessage?'#e7b35a':'#b6c8dd';
   }
   function update(){
     if(paintPending)return;paintPending=true;
@@ -299,12 +372,16 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   toggle.addEventListener('change',()=>setVisible(toggle.checked));show.addEventListener('change',()=>setVisible(show.checked));
   auto.addEventListener('change',()=>{automatic=auto.checked;syncToggles();tick();});
   button.addEventListener('click',()=>void collect(true));
+  saveSource.addEventListener('click',()=>void saveSourceData());
+  restoreSource.addEventListener('click',()=>void restoreSourceData());
+  returnLive.addEventListener('click',returnToLive);
   globalThis.addEventListener('storage',e=>{
+    if(e.key===BACKUP_REV_KEY)void readBackups().then(next=>{backups=next;update();}).catch(()=>{});
     if(e.key===REV_KEY)void readRecord().then(updateLocal).catch(()=>{});
     if(e.key===PREF_KEY){const p=getPrefs();enabled=p.enabled??enabled;automatic=p.auto??automatic;toggle.checked=show.checked=enabled;auto.checked=automatic;onLayoutChange();update();}
   });
   function tick(){
-    if(!initialized||busy||!enabled||!automatic||document.hidden||!canRun()||Date.now()-lastAutoCheck<15000)return;
+    if(viewBackup||backupBusy||!initialized||busy||!enabled||!automatic||document.hidden||!canRun()||Date.now()-lastAutoCheck<15000)return;
     const plan=pamPlan(Date.now(),closeMinute);
     const minute=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
     if(!plan.auto||(minute>='09:30'&&minute<'11:15')||!mayRequest(true)||record.archive.some(s=>onDay(s,plan)))return;
@@ -312,7 +389,8 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     if(d?.assemblyError||d&&PAM_PARTS.every(k=>d.parts?.[k]||d.claims?.[k]?.attempts)&&!PAM_PARTS.every(k=>d.parts?.[k]))return;
     lastAutoCheck=Date.now();void collect(false);
   }
+  void readBackups().then(next=>{backups=next;}).catch(()=>{backupMessage='Không đọc được bản nguồn PAM đã lưu.';}).finally(()=>{backupReady=true;update();});
   void readRecord().then(updateLocal).catch(()=>{message='Không đọc được bộ nhớ PAM.';}).finally(()=>{initialized=true;update();tick();});
   update();
-  return {tick,update,isBusy:()=>busy,profileEnabled:()=>enabled,autoEnabled:()=>enabled&&automatic,saveSetup:()=>({enabled,auto:automatic})};
+  return {tick,update,isBusy:()=>busy,profileEnabled:()=>enabled,autoEnabled:()=>enabled&&automatic&&!viewBackup,saveSetup:()=>({enabled,auto:automatic})};
 }

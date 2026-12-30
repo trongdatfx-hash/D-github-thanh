@@ -2,11 +2,9 @@ import {closeMinute, ny} from './rth-structure.mjs';
 import {isUsMarketTradingDay} from './market-calendar.mjs?v=20261029-price-delta1';
 
 export const DEX_SYMBOLS = Object.freeze(['SPX', 'SPY']);
-export const DEX_AUTO_LIMIT = 40;
-export const DEX_AUTO_MINUTES = Object.freeze([
-  571,575,579,583,587,591,595,599,603,607,611,615,619,623,627,
-  631,639,647,656,674
-]);
+// Snapshot weekly gamma after each quarter-hour close, plus the prior final 11:14 slot.
+export const DEX_AUTO_MINUTES = Object.freeze([571,586,601,616,631,646,661,674]);
+export const DEX_AUTO_LIMIT = DEX_AUTO_MINUTES.length * DEX_SYMBOLS.length;
 const AUTO_STOP = 675;
 const isDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 

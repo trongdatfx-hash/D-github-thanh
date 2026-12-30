@@ -18,13 +18,13 @@ test('SPX and SPY use the same exact weekly expiry and DEX cannot be requested',
   assert.throws(()=>exposureQuery('dex','SPX',session));
   assert.equal(exposureLabel('gex'),'GEX tuần');
 });
-test('20 scheduled slots for two symbols reserve at most 40 calls per day',()=>{
+test('8 scheduled slots for two symbols reserve at most 16 calls per day',()=>{
   const slots=Array.from({length:1440},(_,i)=>dexAutoSession(Date.parse(day+'T05:00:00Z')+i*60000)).filter(Boolean);
   let ledger;
   for(const slot of slots)for(const symbol of selectedAutoSymbols('both')){
     ledger=claimDexAttempt(ledger,slot,symbol);assert.ok(ledger);
   }
-  assert.equal(ledger.claims.length,40);
+  assert.equal(ledger.claims.length,16);
 });
 const gamma=(symbol='SPX')=>({data:{symbol,greek:'gamma',unit:'usd_per_1pct_move',expiry,date:day,
   time:day+'T15:35:00Z',spot:symbol==='SPX'?7350:735,total:1500,

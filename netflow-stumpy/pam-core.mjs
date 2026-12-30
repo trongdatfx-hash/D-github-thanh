@@ -1,7 +1,8 @@
 import {isUsMarketTradingDay} from './market-calendar.mjs';
-export const PAM_AUTO_LIMIT=43;
+import {DEX_AUTO_LIMIT} from './dex-0dte.mjs?v=20261230-pam3';
 export const PAM_DAILY_LIMIT=50;
 export const PAM_PARTS=Object.freeze(['dark','gamma','flow']);
+export const PAM_AUTO_LIMIT=DEX_AUTO_LIMIT+PAM_PARTS.length;
 export const PAM_VERSION=1;
 const finite=Number.isFinite;
 const dayRE=/^\d{4}-\d{2}-\d{2}$/;

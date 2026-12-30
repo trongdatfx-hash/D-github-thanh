@@ -7,7 +7,7 @@ const day='2026-12-22';
 const now=Date.parse(day+'T15:36:00Z');
 const session={day,live:true};
 
-test('all scheduled requests share the same 40-attempt ceiling and cannot run after 11:15 NY',()=>{
+test('all scheduled requests share the same 16-attempt ceiling and cannot run after 11:15 NY',()=>{
   let ledger, slots=0;
   for(let minute=0;minute<24*60;minute++){
     const time=Date.parse(day+'T05:00:00Z')+minute*60000;
@@ -21,7 +21,7 @@ test('all scheduled requests share the same 40-attempt ceiling and cannot run af
       assert.equal(claimDexAttempt(ledger,slot,symbol),null);
     }
   }
-  assert.equal(slots,20);
+  assert.equal(slots,8);
   assert.equal(ledger.claims.length,DEX_AUTO_LIMIT);
   assert.equal(dexAutoSession(Date.parse(day+'T16:15:00Z')),null);
   assert.equal(dexAutoSession(Date.parse('2026-12-25T14:31:00Z')),null);
@@ -104,4 +104,8 @@ test('smoothed curve retains every strike and creates no extra extremes or sign 
 test('last automatic slot is 11:14 New York',()=>{
   assert.equal(dexAutoSession(Date.parse('2026-12-22T16:14:00Z')).minute,674);
   assert.equal(dexAutoSession(Date.parse('2026-12-22T16:06:00Z')),null);
+  assert.equal(dexAutoSession(Date.parse('2026-12-22T14:35:00Z')),null);
+  assert.equal(dexAutoSession(Date.parse('2026-12-22T14:46:00Z')).minute,586);
+  const prior={day:'2026-12-22',claims:Array.from({length:20},(_,i)=>'old:'+i)};
+  assert.equal(claimDexAttempt(prior,{day:'2026-12-22',minute:674},'SPX'),null);
 });

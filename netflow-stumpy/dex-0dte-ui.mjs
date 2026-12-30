@@ -1,12 +1,12 @@
-import {mountPam} from './pam-ui.mjs?v=20261230-pam2';
+import {mountPam} from './pam-ui.mjs?v=20261230-pam3';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam2';
-import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam1';
+import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam3';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
-  from './gex-0dte-compare-pair.mjs?v=20261222-dex-pair1';
+  from './gex-0dte-compare-pair.mjs?v=20261230-pam3';
 import {DEX_AUTO_LIMIT, DEX_AUTO_MINUTES, DEX_SYMBOLS, claimDexAttempt, dexAutoSession, dexLinePoints,
-  dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from './dex-0dte.mjs?v=20261224-dex-schedule2';
+  dexRequestSession, dexRowsInRange, dexSourceInfo, dexTotals, keepDexSnapshot, readDexSnapshot, smoothDexLine} from './dex-0dte.mjs?v=20261230-pam3';
 import {ny} from './rth-structure.mjs';
 import {weeklyExpiry} from './weekly-expiry.mjs?v=20261229-weekly1';
 import {AUTO_CHOICES, EXPOSURE_MODES, exposureLabel, exposureUnit, selectedAutoSymbols, exposureQuery, readGammaSnapshot} from './exposure-pair.mjs?v=20261229-weekly1';
@@ -41,10 +41,8 @@ function localAutoSchedule(nyDay){
   const noon=Date.parse(nyDay+'T12:00:00Z');
   const anchor=ny(noon).minute;
   const local=minute=>timeFormat.format(noon+(minute-anchor)*60000);
-  const opening=DEX_AUTO_MINUTES.slice(0,-5);
-  const later=DEX_AUTO_MINUTES.slice(-5).map(local).join(', ');
-  return 'Giờ VN · '+local(opening[0])+'–'+local(opening.at(-1))+' mỗi 4 phút · '+later+
-    ' · từ '+local(DEX_AUTO_MINUTES.at(-1)+1)+' gọi tay.';
+  return 'Lịch VN · '+DEX_AUTO_MINUTES.map(local).join(', ')+
+    ' · '+DEX_AUTO_MINUTES.length+' mốc/mã · từ '+local(DEX_AUTO_MINUTES.at(-1)+1)+' gọi tay.';
 }
 
 function getSetting(key, fallback) {
@@ -325,7 +323,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     <small data-store role="status"></small>
     <label>Khóa API Tradytics<input data-key type="password" autocomplete="off" spellcheck="false"></label>
     <label class="dex-toggle"><input type="checkbox" data-remember> Lưu khóa mã hóa trên thiết bị</label>
-    <label>Gọi tự động cho phổ đang chọn<select data-auto><option value="both">SPX + SPY (tối đa 40 lượt)</option><option value="SPX">Chỉ SPX (tối đa 20 lượt)</option><option value="SPY">Chỉ SPY (tối đa 20 lượt)</option><option value="off">Tắt tự động</option></select></label>
+    <label>Gọi tự động cho phổ đang chọn<select data-auto><option value="both">SPX + SPY (tối đa 16 lượt)</option><option value="SPX">Chỉ SPX (tối đa 8 lượt)</option><option value="SPY">Chỉ SPY (tối đa 8 lượt)</option><option value="off">Tắt tự động</option></select></label>
     <button data-fetch type="button" style="display:none" disabled>DEX đã tắt</button>
     <button data-fetch-gex type="button">Gọi GEX tuần ngay · SPX + SPY</button>
     <small data-usage role="status"></small><small data-schedule></small>
