@@ -262,11 +262,16 @@ body.chart-fullscreen::before{display:none}
 #h1-cvd-status-row{width:max-content;max-width:calc(100% - 70px)}
 #h1-cvd-status-row>#h1-trend-age-readout{
   display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;
-  gap:5px;padding:2px 5px;width:max-content;max-width:100%;font-size:10px;
+  gap:5px;padding:2px 5px;width:max-content;max-width:100%;font-size:11px;
 }
-#h1-cvd-status-row #cross-spy-v{flex:none;font-size:11px;font-weight:800;white-space:nowrap;line-height:1.2}
-#h1-cvd-status-row #h1-trend-age-text{font-size:10px;line-height:1.2;white-space:nowrap}
+#h1-cvd-status-row #cross-spy-v{flex:none;white-space:nowrap}
+#h1-cvd-status-row #h1-trend-age-text{white-space:nowrap}
 #h1-cvd-status-row #h1-trend-age-text[hidden]{display:none}
-#h1-cvd-status-row #h1-candle-countdown{font-size:10px;padding:1px 4px;line-height:1.2}
+#h1-cvd-status-row #h1-candle-countdown{padding:1px 4px}
+#h1-cvd-status-row #cross-spy-v,
+#h1-cvd-status-row #h1-trend-age-text,
+#h1-cvd-status-row #h1-candle-countdown{
+  font-family:inherit;font-size:inherit;font-weight:800;line-height:1.2
+}
 #composite-flow-fixed{font-size:10px;line-height:1.2;padding:2px 5px;max-width:calc(100% - 75px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media(max-width:650px){#composite-flow-fixed{font-size:9px;padding:2px 4px}#h1-cvd-status-row #cross-spy-v{font-size:10px}}
+@media(max-width:650px){#composite-flow-fixed{font-size:9px;padding:2px 4px}#h1-cvd-status-row>#h1-trend-age-readout{font-size:10px}}
