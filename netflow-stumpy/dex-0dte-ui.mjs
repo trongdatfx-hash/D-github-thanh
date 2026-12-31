@@ -1,4 +1,4 @@
-import {mountPam} from './pam-ui.mjs?v=20261231-pam-weekly1';
+import {mountPam} from './pam-ui.mjs?v=20261231-pam-ndf1';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
 import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam5';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
