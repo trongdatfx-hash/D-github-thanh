@@ -420,6 +420,8 @@ function init(){
   chart=L.createChart($('chart'),{autoSize:true,layout:{background:{type:'solid',color:'#0e1726'},textColor:'#91a5bd',fontSize:12,attributionLogo:true},grid:{vertLines:{color:'#1a283a'},horzLines:{color:'#1a283a'}},crosshair:{mode:L.CrosshairMode.Normal,doNotSnapToHiddenSeriesIndices:true,vertLine:{visible:true,labelVisible:true},horzLine:{visible:true,labelVisible:true}},timeScale:{timeVisible:true,secondsVisible:false,rightOffsetPixels:96,barSpacing:6,minBarSpacing:.5,lockVisibleTimeRangeOnResize:true},rightPriceScale:{autoScale:true,minimumWidth:64,tickMarkDensity:2.5},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}},kineticScroll:{touch:true,mouse:false},localization:{locale:'vi-VN',timeFormatter:t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}});
   applyResponsiveChartOptions();
   price=chart.addSeries(L.CandlestickSeries,{title:'',priceFormat:{type:'price',precision:1,minMove:.1},priceLineVisible:true,priceLineColor:'#36ddbd',priceLineWidth:1,priceLineStyle:L.LineStyle.Dashed,lastValueVisible:true,borderVisible:false},0);
+  // Reserve a small lower margin for the cross-timeframe badge, away from price candles.
+  price.priceScale().applyOptions({scaleMargins:{top:.1,bottom:.18}});
   wlrAngleLayer=mountWlrAngleBands({chart,price});
   priceWedgeLayer=mountPriceWedges({chart,price,actions:document.querySelector('.chart-actions'),host:$('chart')});
   $('chart').dataset.priceChartStyle='CANDLES';
@@ -696,12 +698,21 @@ function positionH1Status(){
  row.style.right='auto';
  row.style.maxWidth=plotWidth+'px';
  const rect=row.getBoundingClientRect(),w=Math.ceil(rect.width),h=Math.ceil(rect.height);
- const oiVisible=$('oi-bottom-toggle')?.checked&&$('symbol').value==='SPYUSDT';
- const reserved=oiVisible?Math.ceil(paneHeight*.14):0;
  const left=leftAxis+Math.max(3,Math.min(plotWidth-w-3,x-w/2));
- const top=Math.max(4,Math.min(paneHeight-reserved-h-5,y+12));
+ // Use the very bottom of the price pane instead of clamping upwards into candles.
+ const top=Math.max(4,paneHeight-h-3);
+ const insideLeft=left-leftAxis,insideRight=insideLeft+w;
+ // A manually zoomed price scale may put a wick in the bottom strip: never cover it.
+ const nearby=(rows[$('symbol').value]??[]).slice(-Math.ceil((w+plotWidth)/Math.max(.5,scale.options?.().barSpacing??6))-4);
+ const blocked=nearby.some(b=>{
+   const bx=scale.timeToCoordinate(b.t/1000);
+   if(!Number.isFinite(bx)||bx<insideLeft-5||bx>insideRight+5)return false;
+   const by=price.priceToCoordinate(b.l);
+   return Number.isFinite(by)&&by+7>top;
+ });
+ if(y+7>top||blocked){row.style.visibility='hidden';row.dataset.anchorMode='waiting-clearance';return;}
  row.style.left=left+'px';row.style.top=top+'px';
- row.dataset.oiClearance=String(reserved);row.dataset.anchorMode='live-candle-below';
+ row.dataset.anchorMode='live-candle-bottom';
 }
 function currentH1TrendAge(){
   const blocks=new Map();for(const state of h1CandleMap.values()){if(!Number.isFinite(state.blockStart))continue;const old=blocks.get(state.blockStart);if(!old||state.t>old.t)blocks.set(state.blockStart,state);}
