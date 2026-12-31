@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {angleBandSegments,projectAngleBands,projectPriceBands,causalAngleRails,WLR_ANGLE_MODE,WLR_RENKO_DAYS,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
+import {angleBandSegments,mountWlrAngleBands,projectAngleBands,projectPriceBands,causalAngleRails,WLR_ANGLE_MODE,WLR_RENKO_DAYS,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
 import {mountWlrBandShape} from '../wlr-band-shape-ui.mjs';
 
 const step=900000,t0=Date.UTC(2026,11,18,14,30);
@@ -334,4 +334,37 @@ test('causal rails match the existing physical fit of each prior closed prefix',
     assert.equal(rail.upper,last.resistanceTo);
     assert.equal(rail.lower,last.supportTo);
   }
+});
+
+test('actual renderer switches projection, paints both rails at ±45°/0°, and survives independent scale changes',()=>{
+  const groups=model(turn()), host={dataset:{}}, drawn=[];
+  let primitive, xScale=6,yScale=35,xOffset=30,yOffset=300,start;
+  const context={save(){},restore(){},beginPath(){},rect(){},clip(){},setLineDash(){},
+    moveTo(x,y){start={x,y};},lineTo(x,y){drawn.push({start,end:{x,y}});},stroke(){}};
+  const price={attachPrimitive(p){primitive=p;p.attached({requestUpdate(){}});},priceToCoordinate(p){return yOffset-(p-100)*yScale;}};
+  const chart={timeScale:()=>({timeToCoordinate:t=>(t-t0/1000)/(step/1000)*xScale+xOffset})};
+  const renderer=mountWlrAngleBands({chart,price,host});
+  const paint=()=>{drawn.length=0;primitive.paneViews()[0].renderer().draw({useMediaCoordinateSpace(fn){fn({context,mediaSize:{width:1600,height:900}});}});};
+  const slopes=()=>drawn.map(({start,end})=>Math.atan2(start.y-end.y,end.x-start.x)*180/Math.PI);
+  const verify=()=>{paint();assert.ok(drawn.length>=6);assert.ok(slopes().some(a=>Math.abs(a-45)<1e-8));assert.ok(slopes().some(a=>Math.abs(a+45)<1e-8));assert.ok(slopes().every(a=>[-45,0,45].some(b=>Math.abs(a-b)<1e-8)));assert.equal(host.dataset.wlrAngleRenderMode,'screen-45');assert.equal(Number(host.dataset.wlrAngleMaxError),0);};
+  renderer.update(groups,()=> '#fff');verify();
+  for(const [x,y,dx,dy] of [[2,90,120,240],[19,12,0,450],[8,32,-20,500]]){
+    xScale=x;yScale=y;xOffset=dx;yOffset=dy;verify();
+  }
+  renderer.update(groups,()=> '#fff',true);paint();
+  assert.equal(host.dataset.wlrAngleRenderMode,'fixed-price');
+  assert.ok(slopes().some(a=>![-45,0,45].some(b=>Math.abs(a-b)<1e-4)));
+  renderer.update(groups,()=> '#fff',false);verify();
+});
+test('old price-lock preference migrates to 45 degrees, new explicit lock persists',()=>{
+  const values=new Map([['netflow:wlr-band-shape:v1',JSON.stringify({mode:WLR_ANGLE_MODE,lockPrice:true,savedAt:1})]]),added=[];
+  const document={createElement:tag=>({tag,value:'',style:{},setAttribute(){},append(...children){this.children=[...(this.children??[]),...children];}}),getElementById:()=>({closest:()=>({after:(...nodes)=>added.push(...nodes)})})};
+  const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+  const first=mountWlrBandShape({document,storage,onChange(){}});first.restore(null);
+  assert.equal(first.select.value,WLR_ANGLE_MODE);
+  assert.equal(added[5].children[0].checked,false);
+  first.toggleProjection();assert.equal(added[5].children[0].checked,true);
+  const second=mountWlrBandShape({document,storage,onChange(){}});second.restore(null);
+  assert.equal(added[11].children[0].checked,true);
+  second.toggleProjection();assert.equal(added[11].children[0].checked,false);
 });

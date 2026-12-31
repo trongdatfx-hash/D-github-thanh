@@ -1,7 +1,7 @@
 import {mountEsCrosshair} from './es-crosshair.mjs?v=20270101-pam-weekly-live1';
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261129-body-div1';
-import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20270101-wrm-price-lock1';
-import {WLR_ANGLE_MODE,renkoHistoryStart,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20270101-wrm-price-lock1';
+import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20270101-wlr45-mode2';
+import {WLR_ANGLE_MODE,renkoHistoryStart,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20270101-wlr45-mode2';
 import {createWrmCache,wrmRth,wrmColor,WRM_THRESHOLD} from './wlr-renko-momentum.mjs?v=20270101-wrm-price-lock1';
 const wrmCache=createWrmCache();let wrmPoints=[],wrmMap=new Map(),wrmPaint=null,wrmReadout=null,paneLayoutObserver=null;
 let wlrBandShapeControl,wlrAngleLayer,chartSource,renkoInputs;
@@ -110,7 +110,7 @@ let nfSmoothRows=[],nfSmoothMap=new Map();
 const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 
-const SETUP_CONTROL_IDS=['price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror','nf-oi-weight-toggle','h1-color-strip-toggle','wrm-pane-toggle','wlr-angle-lock-price'];
+const SETUP_CONTROL_IDS=['price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror','nf-oi-weight-toggle','h1-color-strip-toggle','wrm-pane-toggle','wlr-angle-lock-price-v2'];
 let statsMap=new Map(),inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
 let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null;
@@ -429,7 +429,7 @@ function init(){
   price=chart.addSeries(L.CandlestickSeries,{title:'',priceFormat:{type:'price',precision:1,minMove:.1},priceLineVisible:true,priceLineColor:'#36ddbd',priceLineWidth:1,priceLineStyle:L.LineStyle.Dashed,lastValueVisible:true,borderVisible:false},0);
   // Reserve a small lower margin for the cross-timeframe badge, away from price candles.
   price.priceScale().applyOptions({scaleMargins:{top:.1,bottom:.18}});
-  wlrAngleLayer=mountWlrAngleBands({chart,price});
+  wlrAngleLayer=mountWlrAngleBands({chart,price,host:$('chart')});
   priceWedgeLayer=mountPriceWedges({chart,price,actions:document.querySelector('.chart-actions'),host:$('chart')});
   $('chart').dataset.priceChartStyle='CANDLES';
   oiBottomLayer=mountOiBottomBars({chart,actions:document.querySelector('.chart-actions'),host:$('chart'),L,writeSeries});
@@ -449,6 +449,10 @@ function init(){
   const wrmButton=document.createElement('button');wrmButton.type='button';wrmButton.id='wrm-pane-mode';wrmButton.append(wrmInput,document.createElement('span'));
   wrmButton.title='Bật hoặc tắt pane WLR Renko Momentum cho SPY M15 RTH, chỉ nến đã đóng; ±35 là ngưỡng mạnh thử nghiệm.';
   stripButton.after(wrmButton);
+  const wlrProjection=document.createElement('button');wlrProjection.type='button';wlrProjection.id='wlr-projection-mode';wlrProjection.hidden=true;wlrProjection.textContent='WLR: 45°';
+  wlrProjection.title='Đổi giữa 45° trên màn hình và khóa mức giá biên. Hai chế độ không thể đồng thời đúng khi zoom độc lập hai trục.';
+  wlrProjection.onclick=()=>wlrBandShapeControl.toggleProjection();
+  wrmButton.after(wlrProjection);
   wrmButton.addEventListener('click',()=>{
     wrmInput.checked=!wrmInput.checked;
     try{const saved=readChartSetup()??{version:1,controls:{}};localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...saved,controls:{...saved.controls,'wrm-pane-toggle':wrmInput.checked}}));}catch{}
@@ -623,7 +627,14 @@ function updateAbaBandColors(){
     const color=bandColor(field,row);
     return color==='rgba(145,165,189,.35)'?'rgba(145,165,189,.82)':color;
   };
-  const lockPrice=$('wlr-angle-lock-price')?.checked!==false;
+  const lockPrice=$('wlr-angle-lock-price-v2')?.checked===true;
+  const projectionButton=$('wlr-projection-mode');
+  if(projectionButton){
+    projectionButton.hidden=!(angleMode&&visible);
+    projectionButton.style.display=angleMode&&visible?'':'none';
+    projectionButton.textContent=lockPrice?'WLR: KHÓA GIÁ':'WLR: 45°';
+    projectionButton.setAttribute('aria-pressed',String(lockPrice));
+  }
   wlrAngleLayer?.update(angle,angleColor,lockPrice);
   $('chart').dataset.wlrAngleProjection=lockPrice?'fixed-price':'screen-45';
   const context=[$('symbol').value,$('interval').value,$('wlr-soft-colors').checked,mode,wlrBandColors,followSpyV].join('|');
@@ -1291,7 +1302,7 @@ if(init()){
   setupChartActions();
   const actions=document.querySelector('.chart-actions');
   actions.prepend($('fullscreen'),$('live-indicator'),$('spyusdt-session-change'),$('chart-frame-switch'));
-  $('chart-save').after($('h1-color-strip-mode'),$('wrm-pane-mode'));
+  $('chart-save').after($('h1-color-strip-mode'),$('wrm-pane-mode'),$('wlr-projection-mode'));
 
   const chartCard=document.querySelector('.chart-card');
   const chartNotes=document.createElement('details');chartNotes.id='chart-notes';const notesSummary=document.createElement('summary');notesSummary.textContent='Giải thích và trạng thái chỉ báo';chartNotes.append(notesSummary);chartCard.after(chartNotes);

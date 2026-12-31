@@ -438,10 +438,17 @@ export function projectPriceBands(model,timeToX,priceToY) {
   });
 }
 
-export function mountWlrAngleBands({chart, price}) {
-  let groups = [], bandColor = null, lockPrice = true;
+export function mountWlrAngleBands({chart, price, host}) {
+  let groups = [], bandColor = null, lockPrice = false;
   const primitive = new SpectrumPrimitive(({context, mediaSize}) => {
+    const dataset = host?.dataset;
+    if (dataset) {
+      dataset.wlrAngleRenderMode = lockPrice ? 'fixed-price' : 'screen-45';
+      dataset.wlrAngleMeasuredLegs = '0';
+      dataset.wlrAngleMaxError = '';
+    }
     if (!groups.length) return;
+    let measured = 0, maxError = 0;
     const scale = chart.timeScale();
     const timeToX = time => scale.timeToCoordinate(time);
     const priceToY = value => price.priceToCoordinate(value);
@@ -464,14 +471,26 @@ export function mountWlrAngleBands({chart, price}) {
           context.moveTo(segment.x1, y1);
           context.lineTo(segment.x2, y2);
           context.stroke();
+          if (segment.x2 > segment.x1 && segment.x2 >= 0 && segment.x1 <= mediaSize.width &&
+              Math.max(y1,y2) >= 0 && Math.min(y1,y2) <= mediaSize.height) {
+            const actual = Math.atan2(y1-y2,segment.x2-segment.x1)*180/Math.PI;
+            maxError = Math.max(maxError,Math.abs(actual-segment.direction*45));
+            measured++;
+          }
         }
       }
+    }
+    if (dataset) {
+      dataset.wlrAngleMeasuredLegs = String(measured);
+      dataset.wlrAngleMaxError = measured ? maxError.toFixed(8) : '';
     }
   });
   price.attachPrimitive(primitive);
   return {
-    update(next, color, fixedPrice=true) {
-      if (!next.length && !groups.length) return;
+    update(next, color, fixedPrice=false) {
+      const changed = lockPrice !== fixedPrice;
+      lockPrice = fixedPrice;
+      if (!next.length && !groups.length && !changed) return;
       groups = next;
       bandColor = color;
       primitive.redraw();
