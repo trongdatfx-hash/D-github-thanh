@@ -20,11 +20,11 @@ import {TPO_CONTROL_IDS} from './tpo-profile.mjs?v=20261123-tpo-trades4';
 let tpoLayer;
 
 import {buildH1ScoreLine,h1ScoreLineReading} from './h1-score-line.mjs?v=20261107-h1-score-line1';
-import {h1OiLabel,OiPercentColor} from './h1-oi-label.mjs?v=20261107-h1-label-arrows1';
+
 import {mountChartSettings} from './chart-settings.mjs?v=20261107-outside-fast1';
 import {mountH1ScoreHistogram} from './h1-box-score-ui.mjs?v=20261231-strip-bottom1';
 
-import {CurrentOiLoader,RunningOiState} from './oi-current.mjs?v=20261106-oi-live1';
+import {CurrentOiLoader} from './oi-current.mjs?v=20261106-oi-live1';
 
 
 
@@ -55,7 +55,7 @@ import {wlrSoftColors} from './wlr-soft-color.mjs?v=20261029-price-delta1';
 import {wlrH1Styles} from './wlr-h1-style.mjs?v=20261108-wlr-score-color3';
 import {wlrDisplayColors,WLR_COLOR_DEFAULTS} from './wlr-display-color.mjs?v=20261029-price-delta1';
 import {createSeriesWriter} from './chart-data-cache.mjs?v=20261029-price-delta1';
-import {COMPOSITE_STRENGTH_VERSION,STEPS,composite,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,dayBoundaryTimes} from './engine.mjs?v=20261220-chart-perf1';
+import {COMPOSITE_STRENGTH_VERSION,STEPS,parseKlines,composite,strengthPhaseLineStyle,directionalVolumeDelta,volumeDeltaStrengthValue,symmetricPriceRange,calculateVolumeStrength,analyze,weightedPriceBands,dayBoundaryTimes} from './engine.mjs?v=20261220-chart-perf1';
 import {spyUsdtSessionChange} from './spy-session-change.mjs?v=20261110-spy-post-close1';
 import {load,getJSON} from './data.mjs?v=20261220-chart-perf1';
 import {oiWidthByBar} from './oi-width.mjs?v=20261029-oi-width1';
@@ -80,10 +80,10 @@ function wlrH1StyleText(x){
   return `WLR theo H1 ${box} · điểm ${score}/±5 · hộp ${x.boxDirection>0?'↑':x.boxDirection<0?'↓':'↔'} · ${tone} · ${fmt(x.width)}/7 px${x.preview?' · TẠM 3/4: màu hộp xem trước, nét nhạt tối đa 3 px':x.historical?' · tô đúng hộp trong lịch sử sau khi H1 đóng; không phải tín hiệu đã biết từ đầu hộp':' · điểm khóa'}. Điểm mô tả đồng thuận, không phải xác suất.`;
 }
 const oiHistory=new OiHistory();
-const runningOiState=new RunningOiState();
-const oiPercentColor=new OiPercentColor();
 
-const currentOiLoader=new CurrentOiLoader({get:getJSON,now:()=>Date.now()+serverOffsetMs,onData:(sample,error)=>{updateH1OiReadout();oiBottomLayer?.updateLiveSample(error?null:sample,Date.now()+serverOffsetMs);}});
+
+
+const currentOiLoader=new CurrentOiLoader({get:getJSON,now:()=>Date.now()+serverOffsetMs,onData:(sample,error)=>{oiBottomLayer?.updateLiveSample(error?null:sample,Date.now()+serverOffsetMs);}});
 const oiFastLoader=new OiFastLoader({history:oiHistory,get:getJSON,onData:applyOiHistoryData,onState:handleOiLoadState});
 const oiBoldCandles=new OiBoldCandles();
 let oiBarState={points:new Map()};
@@ -707,31 +707,31 @@ function currentH1TrendAge(){
 }
 function updateH1TrendAgeReadout(){
   let row=$('h1-cvd-status-row');
-  if(!row){row=document.createElement('div');row.id='h1-cvd-status-row';row.setAttribute('role','group');row.setAttribute('aria-label','Tuổi hộp H1 và ΔOI');$('chart').append(row);}
+  if(!row){row=document.createElement('div');row.id='h1-cvd-status-row';row.setAttribute('role','group');row.setAttribute('aria-label','SPY V khung đối chiếu và đồng hồ nến');$('chart').append(row);}
   let node=$('h1-trend-age-readout');
   if(!node){
     node=document.createElement('span');node.id='h1-trend-age-readout';
-    const oi=document.createElement('span');oi.id='h1-oi-status';
-    for(const id of ['h1-oi-arrow','h1-oi-percent','h1-oi-flags']){const part=document.createElement('span');part.id=id;oi.append(part);}node.append(oi);
+    const other=document.createElement('span');other.id='cross-spy-v';other.className='cross-spy-v';node.append(other);
     const age=document.createElement('span');age.id='h1-trend-age-text';node.append(age);
     const countdown=document.createElement('span');countdown.id='h1-candle-countdown';countdown.setAttribute('aria-live','off');node.append(countdown);
     row.append(node);
   }
-  const visible=usesH1WlrStyle();row.hidden=!visible;if(!visible)return;
+  const visible=$('symbol').value==='SPYUSDT'&&['15m','1h'].includes($('interval').value);row.hidden=!visible;if(!visible)return;
   const state=currentH1TrendAge(),direction=state?.direction??0,word=direction>0?'↑':direction<0?'↓':'WAIT';
+  $('h1-trend-age-text').hidden=!usesH1WlrStyle();
   $('h1-trend-age-text').textContent=state?`${word} ${state.ageH1} H1`:'H1 · WAIT';
-  node.className=direction>0?'up':direction<0?'down':'wait';
+  node.className=usesH1WlrStyle()?(direction>0?'up':direction<0?'down':'wait'):'wait';
   node.title=$('h1-trend-age-text').textContent+'. Hộp H1 đếm các hộp H1 liên tiếp cùng màu với nến: xanh ↑, đỏ ↓, xám WAIT. Đổi màu hoặc sang ngày New York mới sẽ đặt lại tuổi. XEM TRƯỚC gồm hộp H1 đang hình thành và có thể đổi màu. Đồng hồ là thời gian đến hết giờ H1 hiện tại, không xác nhận dữ liệu LIVE.';
-  updateH1OiReadout();updateH1CandleCountdown();scheduleH1Status();
+  updateCrossSpyVReadout();void refreshCrossSpyV();updateH1CandleCountdown();scheduleH1Status();
 }
 function updateH1CandleCountdown(){
-  const node=$('h1-candle-countdown'),show=$('interval').value==='15m'&&$('symbol').value==='SPYUSDT';
+  const node=$('h1-candle-countdown'),frame=otherSpyFrame(),show=!!frame;
   if(!node)return;node.hidden=!show;if(!show)return;
-  const serverNow=Date.now()+serverOffsetMs,remaining=Math.max(0,(Math.floor(serverNow/3600000)+1)*3600000-serverNow),seconds=Math.ceil(remaining/1000),minutes=Math.floor(seconds/60),rest=seconds%60;
-  const label=`H1 ${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`;
+  const step=STEPS[frame],serverNow=Date.now()+serverOffsetMs,remaining=Math.max(0,(Math.floor(serverNow/step)+1)*step-serverNow),seconds=Math.ceil(remaining/1000),minutes=Math.floor(seconds/60),rest=seconds%60;
+  const label=`${frame==='1h'?'H1':'M15'} ${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`;
   if(node.textContent!==label){
     node.textContent=label;
-    node.setAttribute('aria-label',`Nến H1 đóng sau ${minutes} phút ${rest} giây`);
+    node.setAttribute('aria-label',`Nến ${frame==='1h'?'H1':'M15'} đóng sau ${minutes} phút ${rest} giây`);
   }
 }
 function updateCandleCountdown(){
@@ -749,15 +749,50 @@ function updateCandleCountdown(){
   if(Number.isFinite(y)&&Number.isFinite(paneHeight))node.style.top=`${Math.max(2,Math.min(paneHeight-node.offsetHeight-2,y+11))}px`;
 }
 
-function updateH1OiReadout(){
- const node=$('h1-oi-status');if(!node)return;
- const now=Date.now()+serverOffsetMs;
- const live=runningOiState.read(currentOiLoader.sample,oiAppliedSamples,(rows.SPYUSDT??[]).at(-1),(rows.SPYUSDT??[]).at(-1),now,{chartFresh:isChartLive()});
- const label=h1OiLabel(live,!!currentOiLoader.error);
- const parts=[['h1-oi-arrow',label.arrow],['h1-oi-percent',label.value],['h1-oi-flags',label.suffix]];
- for(const [id,text] of parts){const part=$(id);if(part&&part.textContent!==text)part.textContent=text;}
- $('h1-oi-percent').dataset.tone=oiPercentColor.update(live,{now,sampleTime:currentOiLoader.sample?.time,error:!!currentOiLoader.error});
- node.title=label.title+' Mũi tên và % cập nhật ngay; màu % cần ít nhất 3 mẫu mới cùng hướng trong 9 giây, giữ màu tối thiểu 15 giây. Sang nến mới, thiếu/cũ/lỗi trả màu trung tính.';node.setAttribute('aria-label',node.title);
+// Native Binance candles of the opposite timeframe. Use the same history window,
+ // body-volume EWMA and RTH mapping as the price candle colors.
+const crossSpyFrames=new Map();
+function otherSpyFrame(){
+  if($('symbol').value!=='SPYUSDT')return null;
+  return $('interval').value==='15m'?'1h':$('interval').value==='1h'?'15m':null;
+}
+function otherSpyKey(frame){return frame+':'+$('days').value;}
+function updateCrossSpyVReadout(){
+  const node=$('cross-spy-v'),frame=otherSpyFrame();if(!node||!frame)return;
+  const state=crossSpyFrames.get(otherSpyKey(frame)),now=Date.now()+serverOffsetMs,step=STEPS[frame],current=Math.floor(now/step)*step;
+  const fresh=isChartLive()&&state?.at&&Date.now()-state.at<30000&&state.row?.t===current&&!state.error;
+  const value=fresh?state.row.adjusted:null,valid=Number.isFinite(value),name=frame==='1h'?'H1':'M15';
+  node.textContent='V '+name+' '+(valid?(value>0?'↑':value<0?'↓':'·'):'—');
+  node.style.color=spyVSignColor(value);
+  node.title='SPY V thân nến '+name+' · EWMA cố định (half-life 2) · '+(valid?'Strength '+signed(value)+' · nến LIVE đang chạy':fresh?'Chưa đủ lịch sử tính Strength':'Chờ dữ liệu LIVE hoặc dữ liệu đã cũ')+'. Màu giống bộ tô nến chart, không phải dấu thân giá hay ΔOI.';
+  node.setAttribute('aria-label',node.title);
+  node.dataset.frame=frame;node.dataset.state=valid?'live':fresh?'warmup':'waiting';
+}
+async function refreshCrossSpyV(){
+  const frame=otherSpyFrame();if(!frame||document.hidden||!isChartLive()||cache?.interval!==$('interval').value)return;
+  const key=otherSpyKey(frame),days=Number($('days').value),step=STEPS[frame],now=Date.now()+serverOffsetMs;
+  let state=crossSpyFrames.get(key);if(!state){state={bars:[],attempt:0};crossSpyFrames.set(key,state);}
+  if(state.pending||Date.now()-state.attempt<(state.error?30000:10000))return;
+  state.attempt=Date.now();state.pending=true;
+  try{
+    const cutoff=Math.floor((now-days*86400000)/step)*step;
+    const kept=state.bars.filter(x=>x.t>=cutoff&&x.end<now).slice(0,-1);
+    const first=kept.length?kept.at(-1).t+step:cutoff;
+    const requests=[];
+    for(let from=first;from<=now;from+=1000*step){
+      const to=Math.min(now,from+1000*step-1),limit=Math.min(1000,Math.floor((to-from)/step)+1);
+      requests.push(getJSON('/fapi/v1/klines?symbol=SPYUSDT&interval='+frame+'&limit='+limit+'&startTime='+from+'&endTime='+to));
+    }
+    const pages=await Promise.all(requests);
+    if(pages.some(p=>!Array.isArray(p)))throw Error('Kline không hợp lệ');
+    const fresh=parseKlines(pages.flat(),now,step,{includeOpen:true});
+    if(!fresh.length)throw Error('Chưa có nến');
+    const merged=new Map(kept.map(x=>[x.t,x]));for(const bar of fresh)merged.set(bar.t,bar);
+    const bars=[...merged.values()].filter(x=>x.t>=cutoff).sort((a,b)=>a.t-b.t);
+    const bodyBars=bars.map(bar=>({...bar,v:Math.abs(bar.c-bar.o)}));
+    state.row=analyze(bodyBars,step,{strength:calculateVolumeStrength(bodyBars,step,{halfLife:2})}).at(-1);
+    state.bars=bars;state.at=Date.now();state.error=false;
+  }catch{state.error=true;}finally{state.pending=false;updateCrossSpyVReadout();}
 }
 function drawDaySeparators(){
   const canvas=$('day-separators'),host=$('chart'),width=host.clientWidth,height=host.clientHeight,dpr=window.devicePixelRatio||1;
@@ -942,8 +977,10 @@ function updateFixedPaneReadouts(){
     const last=spyCumPoints.at(-1),rth=Number.isFinite(last?.value),latest=spyCumPoints.findLast(x=>Number.isFinite(x.value));
     const tail=spyCumPoints.slice(-5),delta=tail.length===5&&tail.every((x,i)=>Number.isFinite(x.value)&&(i===0||x.time-tail[i-1].time===spyCumStep/1000))?tail[4].value-tail[0].value:null;
     const weight=nfOiWeightMap.get(rows.SPYUSDT?.at(-1)?.t),weightText=weightOn?' · w'+(weight?.weight??1).toFixed(2)+(weight?.ready?'':' CHỜ OI'):'';
-    compositeNode.textContent=(weightOn?'C NF×OI SPY ':'C NF SPY ')+valueText+weightText+'  |  Σ RTH '+(latest?signed(latest.value)+'M':'—')+(rth?(isChartLive()?' LIVE':' CŨ'):' · ngoài RTH')+(rth&&Number.isFinite(delta)?'  |  Δ4 '+signed(delta)+'M':'');
+    compositeNode.textContent=(weightOn?'NF×OI ':'NF ')+(Number.isFinite(value)?Math.round(value/1000)+'K':'—')+' · Σ '+(latest?signed(latest.value)+'M':'—')+(rth?(isChartLive()?'':' · CŨ'):' · OFF');
+    const details=(weightText?' · '+weightText.trim():'')+(rth&&Number.isFinite(delta)?' · Δ4 '+signed(delta)+'M':'')+(rth?(isChartLive()?' · LIVE':' · CŨ'):' · ngoài RTH');
     compositeNode.title=(weightOn?'Histogram trọng số: Σ(NF mỗi nến × w) trong cụm SPY V. w=1+0,5×tanh(ΔOI/P50 của |ΔOI| 20 nến trước); thiếu/cũ OI hoặc nền 0 thì w=1. Hệ số là chỉ số tương đối, không phải NF thực. '+(weight?'ΔOI '+signed(weight.delta)+' · P50 '+fmt(weight.median)+' · '+weight.reason+' · ':''):'Histogram: C Taker NF SPY theo cụm dấu SPY V (USDT), xanh lá dương / đỏ âm. ')+' Line đậm: tổng NF SPY thô từ đầu RTH, triệu USDT, xanh lá dương / đỏ âm. Hai scale độc lập cùng tâm 0. Δ4 = thay đổi tổng NF trong 4 nến gần nhất, chỉ khi đủ chuỗi RTH; gồm nến đang chạy. Ngoài RTH giữ số phiên gần nhất, không vẽ line. Không cộng trùng nến live.';
+    compositeNode.title+=details;
     if(checkboxLabel)checkboxLabel.title='C Taker NF SPY và line tổng RTH; hai chuỗi dùng nguồn SPY riêng, không phụ thuộc Nguồn Strength. NF×ΔOI chỉ đổi histogram.';
   }
   requestAnimationFrame(positionFixedPaneReadouts);
@@ -1052,7 +1089,7 @@ function acceptChartData(source,fit,live,days=source.days){
  }
  cache=data;
  if(oiWidthClock!==Math.floor(data.serverTime/step)){oiWidths=oiWidthByBar(oiAppliedSamples,step,data.serverTime);oiWidthClock=Math.floor(data.serverTime/step);}
- chartLiveResponse=Boolean(live&&!data.historical&&!data.partial);serverOffsetMs=data.serverTime-Date.now();lastSuccess=chartLiveResponse?new Date():null;restoreH1Colors(data);render(fit);setLive();
+ chartLiveResponse=Boolean(live&&!data.historical&&!data.partial);serverOffsetMs=data.serverTime-Date.now();lastSuccess=chartLiveResponse?new Date():null;restoreH1Colors(data);render(fit);setLive();updateH1TrendAgeReadout();
  void refreshOiWidths(data.interval,data.serverTime);
  $('chart').dataset.startupPhase='ready';$('chart').setAttribute('aria-busy','false');
 }
@@ -1077,7 +1114,7 @@ async function refresh(clear=false){
      try{const historical=await chartHistoryFallback({interval,days:30,signal:controller.signal});if(gen!==generation)return;acceptChartData(historical,true,false,days);}
      catch(historyError){if(gen!==generation)return;$('chart').dataset.historyFallbackError=historyError.message;}
     }
-    setLive();updateH1OiReadout();status(`${e.message}. Có thể bị CORS, vùng truy cập, mất mạng hoặc rate limit. ${cache?(cache.historical?'Đang hiển thị lịch sử đã lưu, không phải dữ liệu live.':`Dữ liệu cũ chưa cập nhật${lastSuccess?` (lần thành công ${lastSuccess.toLocaleTimeString('vi-VN')})`:''}.`):'Không có dữ liệu thay thế; biểu đồ để trống.'} Dùng Tải lại sau khi kiểm tra kết nối.`,true);
+    setLive();updateCrossSpyVReadout();status(`${e.message}. Có thể bị CORS, vùng truy cập, mất mạng hoặc rate limit. ${cache?(cache.historical?'Đang hiển thị lịch sử đã lưu, không phải dữ liệu live.':`Dữ liệu cũ chưa cập nhật${lastSuccess?` (lần thành công ${lastSuccess.toLocaleTimeString('vi-VN')})`:''}.`):'Không có dữ liệu thay thế; biểu đồ để trống.'} Dùng Tải lại sau khi kiểm tra kết nối.`,true);
   }finally{if(gen===generation){loading=false;$('refresh').disabled=false;}}
 }
 function exportCSV(){
@@ -1178,7 +1215,7 @@ if(init()){
   }catch{$('composite').checked=true;}
   syncDisplayModeButtons();
   $('refresh').onclick=()=>refresh();$('interval').onchange=()=>{syncChartFrameButtons();syncDisplayModeButtons();updateH1TrendAgeReadout();refresh(true);};$('days').onchange=()=>refresh(true);
-  for(const id of ['symbol','signal'])$(id).onchange=()=>{syncDisplayModeButtons();resetStudies();render(false);setLive();};
+  for(const id of ['symbol','signal'])$(id).onchange=()=>{syncDisplayModeButtons();resetStudies();render(false);setLive();updateH1TrendAgeReadout();};
   for(const id of ['composite','alignment','price-bands'])$(id).onchange=toggle;
   $('markers').addEventListener('change',()=>{const enabled=$('markers').checked;$('day-separators').style.display=enabled?'block':'none';setOptions(marks,{visible:enabled});const fullButton=$('day-rth-fullscreen');if(fullButton){fullButton.textContent=`Ngày / RTH: ${enabled?'BẬT':'TẮT'}`;fullButton.setAttribute('aria-pressed',String(enabled));}scheduleDaySeparators();});$('day-rth-fullscreen').onclick=()=>{$('markers').checked=!$('markers').checked;$('markers').dispatchEvent(new Event('change',{bubbles:true}));};
   $('composite-nf-mirror').onchange=()=>render(false);
@@ -1203,8 +1240,8 @@ if(init()){
   ensureStudiesWorker();studiesWorker.postMessage({type:'prefetch'});
   void refreshOiWidths($('interval').value);
   void currentOiLoader.start();
-  setInterval(()=>{if(!document.hidden&&$('symbol').value==='SPYUSDT'){void currentOiLoader.start();updateH1OiReadout();}},1000);
-  setLive();refreshCalendar();refresh(true);setInterval(()=>{if(!isChartLive()){setLive();updateH1OiReadout();}updateH1TrendAgeReadout();if(!document.hidden&&!loading)refresh();},LIVE_REFRESH_MS);
+  setInterval(()=>{if(!document.hidden&&$('symbol').value==='SPYUSDT'){void currentOiLoader.start();}},1000);
+  setLive();refreshCalendar();refresh(true);setInterval(()=>{if(!isChartLive()){setLive();updateCrossSpyVReadout();}updateH1TrendAgeReadout();if(!document.hidden&&!loading)refresh();},LIVE_REFRESH_MS);
   setInterval(()=>{if(!document.hidden)void refreshOiWidths($('interval').value);},15000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){void refreshOiWidths($('interval').value);void currentOiLoader.start();}});
   setInterval(()=>{if(!document.hidden)refreshCalendar();},CALENDAR_REFRESH_MS);
