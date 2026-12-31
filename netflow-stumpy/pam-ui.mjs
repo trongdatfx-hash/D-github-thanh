@@ -374,7 +374,11 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
         const text=name+' '+fmt.format(z.price)+(targets.old?' · CŨ':'')+edge;
         const available=bandRight-bandLeft-8;
         const tw=Math.min(available,ctx.measureText(text).width);
-        labels.push({text,c,tw,x:bandRight-tw-4,y:Math.max(2,Math.min(height-17,middle-14))});
+        // Put text to the left of the latest candle; leave band geometry untouched.
+        const candleX=chart.timeScale().timeToCoordinate(last.t/1000);
+        const labelRight=Number.isFinite(candleX)&&candleX>=0&&candleX<=width?Math.min(bandRight-4,candleX-12):bandRight-4;
+        const labelX=Math.max(5,labelRight-tw);
+        labels.push({text,c,tw,x:labelX,y:Math.max(2,Math.min(height-17,middle-14))});
       }
       labels.sort((a,b)=>a.y-b.y);
       if(labels.length===2&&labels[1].y-labels[0].y<17){

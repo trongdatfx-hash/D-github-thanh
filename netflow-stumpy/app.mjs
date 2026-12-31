@@ -5,8 +5,8 @@ let wlrBandShapeControl,wlrAngleLayer,chartSource,renkoInputs;
 let candleRenderInputs;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './dex-0dte-ui.mjs?v=20261231-spy-flow1';
-import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20261231-spy-flow1';
+import {mountGex} from './dex-0dte-ui.mjs?v=20261231-live-label1';
+import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20261231-live-label1';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf,nfOiWeights} from './cluster-taker-nf.mjs?v=20261231-nf-oi1';
 import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live2';
@@ -473,7 +473,7 @@ function init(){
   marks=L.createSeriesMarkers(price,[]);
   chart.subscribeCrosshairMove(p=>{if(!p.sourceEvent)return;inspectedTime=p.time?p.time*1000:null;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);});
   $('chart').addEventListener('pointerleave',()=>{inspectedTime=null;showTooltip(rows[$('symbol').value]?.at(-1)?.t);});
-  chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{scheduleDaySeparators();scheduleH1H4Strip();});
+  chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{scheduleDaySeparators();scheduleH1H4Strip();scheduleH1Status();});
   window.addEventListener('resize',()=>{applyResponsiveChartOptions();scheduleDaySeparators();scheduleH1H4Strip();scheduleH1Status();requestAnimationFrame(positionFixedPaneReadouts);requestAnimationFrame(updateCandleCountdown);});
   window.addEventListener('orientationchange',()=>setTimeout(()=>{applyResponsiveChartOptions();window.dispatchEvent(new Event('resize'));},120));
   const paneLayoutObserver=new ResizeObserver(()=>{scheduleH1H4Strip();scheduleH1Status();requestAnimationFrame(positionFixedPaneReadouts);});
@@ -684,14 +684,24 @@ function scheduleH1Status(){
 function positionH1Status(){
  const row=$('h1-cvd-status-row'),paneHeight=chart?.panes?.()[0]?.getHeight?.();
  if(!row||row.hidden||!Number.isFinite(paneHeight))return;
+ const bar=(rows[$('symbol').value]??[]).at(-1),scale=chart.timeScale();
+ const axis=chart.priceScale('right',0)?.width?.()??58,leftAxis=chart.priceScale('left',0)?.width?.()??0;
+ const plotWidth=scale.width?.()??($('chart').clientWidth-axis-leftAxis);
+ const x=bar?scale.timeToCoordinate(bar.t/1000):null,y=bar?price.priceToCoordinate(bar.l):null;
+ // Hide the badge when its corresponding candle is out of view.
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>plotWidth||y<0||y>paneHeight){
+   row.style.visibility='hidden';return;
+ }
+ row.style.visibility='visible';
+ row.style.right='auto';
+ row.style.maxWidth=plotWidth+'px';
+ const rect=row.getBoundingClientRect(),w=Math.ceil(rect.width),h=Math.ceil(rect.height);
  const oiVisible=$('oi-bottom-toggle')?.checked&&$('symbol').value==='SPYUSDT';
- // Match the histogram's bottom 14% scale margin and leave a clear gap above it.
  const reserved=oiVisible?Math.ceil(paneHeight*.14):0;
- const axis=chart.priceScale('right',0)?.width?.()??58;
- row.style.right=`${axis+6}px`;
- row.style.maxWidth=`calc(100% - ${axis+12}px)`;
- row.style.top=`${Math.max(4,paneHeight-reserved-Math.ceil(row.getBoundingClientRect().height)-8)}px`;
- row.dataset.oiClearance=String(reserved);
+ const left=leftAxis+Math.max(3,Math.min(plotWidth-w-3,x-w/2));
+ const top=Math.max(4,Math.min(paneHeight-reserved-h-5,y+12));
+ row.style.left=left+'px';row.style.top=top+'px';
+ row.dataset.oiClearance=String(reserved);row.dataset.anchorMode='live-candle-below';
 }
 function currentH1TrendAge(){
   const blocks=new Map();for(const state of h1CandleMap.values()){if(!Number.isFinite(state.blockStart))continue;const old=blocks.get(state.blockStart);if(!old||state.t>old.t)blocks.set(state.blockStart,state);}
@@ -735,7 +745,7 @@ function updateH1CandleCountdown(){
   }
 }
 function updateCandleCountdown(){
-  updateH1CandleCountdown();
+  updateH1CandleCountdown();scheduleH1Status();
   const node=$('candle-countdown'),bar=(rows.SPYUSDT??[]).at(-1),show=$('interval').value==='15m'&&$('symbol').value==='SPYUSDT';
   if(!node||!show||!bar){if(node)node.style.display='none';return;}
   node.style.display='block';
