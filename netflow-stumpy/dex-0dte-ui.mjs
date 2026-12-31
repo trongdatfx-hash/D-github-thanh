@@ -1,7 +1,8 @@
+import {weeklyPamTargets,weeklyStickerHedge} from './pam-weekly-live.mjs?v=20270101-pam-weekly-live1';
 import {HEDGE_MODES,weeklyHedgeSpectrum,hedgePriceReference,hedgeSummary,drawHedge} from './gex-weekly-hedge.mjs?v=20261231-hedge-label1';
-import {mountPam} from './pam-ui.mjs?v=20261231-live-label2';
+import {mountPam} from './pam-ui.mjs?v=20270101-pam-weekly-live1';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
-import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam5';
+import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20270101-pam-weekly-live1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {fetchTargetReference} from './gex-tradytics.mjs?v=20261219-delta1';
 import {cooldown, openProfileDb, profileStore, readApiKey, readUsage, rememberApiKey, request}
@@ -135,27 +136,6 @@ function gammaField(points, spot, atr) {
   }
   const candidates=[below,above].filter(Boolean).sort((a,b)=>b.score-a.score);
   return {curve,peak,candidates,boundary,negativePeak,width};
-}
-
-// Weekly targets use actual mapped positive-GEX strikes, normalized independently per symbol.
-// Candidate neighborhoods are combined across SPX and SPY; no API call or PAM snapshot needed.
-function weeklyPamTargets(profiles,spot){
-  if(!(spot>0)||!profiles.length)return {top:null,bottom:null};
-  const h=spot*.01;
-  const groups=profiles.map(p=>{
-    const points=p.points.filter(x=>Number.isFinite(x.price)&&x.delta>0&&Math.abs(x.price-spot)<=5*h).sort((a,b)=>a.price-b.price);
-    const all=p.points.map(x=>x.price).filter(Number.isFinite).sort((a,b)=>a-b);
-    const gaps=all.slice(1).map((x,i)=>x-all[i]).filter(x=>x>0).sort((a,b)=>a-b);
-    const width=Math.max(.01,(gaps[Math.floor(gaps.length/2)]??h*.2)/2);
-    return {points,width};
-  });
-  const candidates=groups.flatMap(g=>g.points.map(x=>{
-    const strength=groups.reduce((sum,k)=>sum+k.points.reduce((max,p)=>Math.max(max,p.delta*Math.exp(-.5*((p.price-x.price)/Math.max(k.width,g.width))**2)),0),0)/groups.length;
-    const score=strength*Math.exp(-.5*((x.price-spot)/h)**2);
-    return {price:x.price,low:x.price-g.width,high:x.price+g.width,score};
-  })).filter(x=>x.score>=.02);
-  const best=side=>candidates.filter(x=>side>0?x.low>spot:x.high<spot).sort((a,b)=>b.score-a.score||Math.abs(a.price-spot)-Math.abs(b.price-spot))[0]??null;
-  return {top:best(1),bottom:best(-1)};
 }
 
 function drawField(ctx,field,x,half,header,height,toY,font,showCurve){
@@ -478,7 +458,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const active=profileView!=='gex';hedgeHelp.hidden=hedgeReadout.hidden=!active;
     if(!active){hedgeData={};return;}
     const state=context(),now=state.now??Date.now();
-    setText(hedgeHelp,profileView==='hedge'?'H = −GEX tuần × % thân nến M15 SPYUSDT LIVE trong RTH. Xanh mua, đỏ bán. GEX cũ chỉ là tham chiếu, không phải lệnh dealer thực tế. Viền vàng MAX = strike có |H| lớn nhất trong phạm vi chọn, không phải strike gần giá. Hai biên PAM vẫn dùng GEX gốc.':'H↑ = −0,1 × GEX tuần; H↓ = +0,1 × GEX tuần. Không cần nến giá. Xanh mua, đỏ bán. Viền vàng: strike có |H| lớn nhất. Hai biên PAM vẫn dùng GEX gốc.');
+    setText(hedgeHelp,profileView==='hedge'?'H = −GEX tuần × % thân nến M15 SPYUSDT LIVE trong RTH. Xanh mua, đỏ bán. GEX cũ chỉ là tham chiếu, không phải lệnh dealer thực tế. Viền vàng MAX = strike có |H| lớn nhất trong phạm vi chọn, không phải strike gần giá. PAM W dùng GEX dương tại hai biên, tính lại theo giá; hedge M15 chỉ xác nhận.':'H↑ = −0,1 × GEX tuần; H↓ = +0,1 × GEX tuần. Không cần nến giá. Xanh mua, đỏ bán. Viền vàng: strike có |H| lớn nhất. PAM W dùng GEX dương tại hai biên, tính lại theo giá; hedge M15 chỉ xác nhận.');
     if(!toggle.checked||state.symbol!=='SPYUSDT'){hedgeData={};setText(hedgeReadout,'ĐÃ TẮT PHỔ hoặc chart không phải SPYUSDT');return;}
     const expiry=expectedExpiry(now),snapshots=DEX_SYMBOLS.map(symbol=>[symbol,mappedSnapshot(symbol,expiry)]);
     if(!snapshots.some(([,snapshot])=>snapshot)){hedgeData={};setText(hedgeReadout,'SPX: CHỜ GEX\nSPY: CHỜ GEX');return;}
@@ -487,21 +467,34 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     setText(hedgeReadout,DEX_SYMBOLS.map(symbol=>symbol+': '+hedgeSummary(hedgeData[symbol])).join('\n'));
   }
   let weeklyTargetCache=null;
+  const weeklyPointsCache=new WeakMap();
+  function weeklyPoints(s){
+    let cached=weeklyPointsCache.get(s.rows);
+    if(!cached||cached.reference!==s.reference||cached.spot!==s.spot){
+      cached={reference:s.reference,spot:s.spot,points:dexLinePoints(s,0)};weeklyPointsCache.set(s.rows,cached);
+    }
+    return cached.points;
+  }
   function getWeeklyTargets(state){
-    const spot=state.bars?.at(-1)?.c,day=ny(Date.now()).day,expiry=weeklyExpiry(dexRequestSession(Date.now()).day);
-    if(!state.live||state.symbol!=='SPYUSDT'||!(spot>0))return {top:null,bottom:null,source:'',old:false};
+    const spot=state.bars?.at(-1)?.c,now=state.now??Date.now(),day=ny(now).day,expiry=expectedExpiry(now);
+    const empty={top:null,bottom:null,value:null,usable:false,source:'',old:false,partial:false,expiry,reason:state.live?'CHỜ GEX':'CHỜ GIÁ LIVE'};
+    if(!state.live||state.symbol!=='SPYUSDT'||!(spot>0))return empty;
     const spy=datasets.gex.SPY,profiles=[];
     for(const symbol of DEX_SYMBOLS){
       let s=datasets.gex[symbol];
-      if(!s||s.expiry!==expiry||s.timestamp>Date.now()+60000)continue;
+      if(!s||s.expiry!==expiry||!Number.isFinite(s.timestamp)||s.timestamp>now+5000||!Array.isArray(s.rows)||!s.rows.length)continue;
       if(symbol==='SPX'&&spy&&s.date===spy.date&&s.expiry===spy.expiry&&!spy.referenceFallback)s={...s,reference:spy.reference};
-      profiles.push({symbol,s,old:s.date!==day||s.delayed||s.referenceFallback});
+      const points=weeklyPoints(s);if(!points.length)continue;
+      profiles.push({symbol,s,points,old:s.date!==day||s.delayed||s.referenceFallback||now-s.timestamp>30*60000});
     }
-    const key=[Math.round(spot*100),day,expiry,...profiles.flatMap(p=>[p.symbol,p.s.timestamp,p.s.reference,p.old])].join('|');
-    if(weeklyTargetCache?.key===key)return weeklyTargetCache.value;
-    const result=weeklyPamTargets(profiles.map(p=>({points:dexLinePoints(p.s,0)})),spot);
-    const value={...result,source:profiles.map(p=>p.symbol).join('+'),old:profiles.some(p=>p.old),expiry,stamp:profiles.map(p=>p.symbol+' '+dateTimeFormat.format(p.s.timestamp)).join(' · ')};
-    weeklyTargetCache={key,value};return value;
+    if(!profiles.length)return empty;
+    const key=[spot,expiry,...profiles.flatMap(p=>[p.symbol,p.s.timestamp,p.s.reference,p.s.spot])].join('|');
+    const same=weeklyTargetCache?.key===key&&profiles.every((p,i)=>p.s.rows===weeklyTargetCache.rows[i]);
+    const result=same?weeklyTargetCache.result:weeklyPamTargets(profiles,spot);
+    if(!same)weeklyTargetCache={key,result,rows:profiles.map(p=>p.s.rows)};
+    const hedge=weeklyStickerHedge(result,hedgePriceReference(state,now),profiles);
+    return {...result,source:profiles.map(p=>p.symbol).join('+'),old:profiles.some(p=>p.old),partial:profiles.length<DEX_SYMBOLS.length,
+      expiry,stamp:profiles.map(p=>p.symbol+' '+dateTimeFormat.format(p.s.timestamp)).join(' · '),hedge};
   }
 
   function repaint(){
@@ -867,7 +860,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   void ready.then(tick);
   setInterval(tick,5000);
   document.addEventListener('visibilitychange',tick);
-  return {update:()=>{if(!ensureExpiry()){syncWeeklyHedge();primitive.redraw();pamLayer?.update();}},needsHedgeM15:()=>toggle.checked&&profileView==='hedge'&&DEX_SYMBOLS.some(symbol=>Boolean(mappedSnapshot(symbol))),refreshHedge:()=>{if(profileView==='hedge'&&!ensureExpiry()){syncWeeklyHedge();primitive.redraw();}},async saveSetup(){
+  return {update:()=>{if(!ensureExpiry()){syncWeeklyHedge();primitive.redraw();pamLayer?.update();}},needsHedgeM15:()=>((toggle.checked&&profileView==='hedge')||pamLayer?.profileEnabled())&&DEX_SYMBOLS.some(symbol=>Boolean(mappedSnapshot(symbol))),refreshHedge:()=>{if(!ensureExpiry()){if(profileView==='hedge'){syncWeeklyHedge();primitive.redraw();}pamLayer?.update();}},async saveSetup(){
     await ready;
     return {version:14,pam:pamLayer?.saveSetup(),source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,profileView,profileViewVersion:2,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,panelOpen:settings.open};
   }};

@@ -1,8 +1,8 @@
-import {PAM_BACKUP_KEY,makePamBackup,normalizePamBackups,mergePamBackup} from './pam-backup.mjs?v=20261230-pam5';
+import {PAM_BACKUP_KEY,makePamBackup,normalizePamBackups,mergePamBackup} from './pam-backup.mjs?v=20270101-pam-weekly-live1';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
 import {closeMinute} from './rth-structure.mjs';
-import {PAM_PARTS,PAM_AUTO_LIMIT,PAM_DAILY_LIMIT,PAM_LIVE_SLOTS,PAM_LIVE_MAX_AGE,pamNY,pamPlan,pamRth,pamLiveSlot,pamLiveQuery,pamQueries,pamAllowed,parsePamPart,parseGamma,assemblePam,assembleLivePam,validPam,pamScore,pamState} from './pam-core.mjs?v=20261230-pam5';
+import {PAM_PARTS,PAM_AUTO_LIMIT,PAM_DAILY_LIMIT,PAM_LIVE_SLOTS,PAM_LIVE_MAX_AGE,pamNY,pamPlan,pamRth,pamLiveSlot,pamLiveQuery,pamQueries,pamAllowed,parsePamPart,parseGamma,assemblePam,assembleLivePam,validPam,pamScore,pamState} from './pam-core.mjs?v=20270101-pam-weekly-live1';
 const DB_KEY='netflow:pam:records:v1', PREF_KEY='netflow:pam:prefs:v1', REV_KEY='netflow:pam:revision:v1', BACKUP_REV_KEY='netflow:pam:backup-revision:v1';
 const PART_LABEL={dark:'Dark Pool 5 phiên',gamma:'GEX SPY 5DTE',flow:'Net Delta M15'};
 const fmt=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
@@ -29,8 +29,25 @@ function currentLiveDraft(record,plan){
 function newest(record){return [...record.archive,...record.liveArchive].sort((a,b)=>a.target.localeCompare(b.target)||a.availableAt-b.availableAt).at(-1)??null;}
 function setText(node,value){if(node.textContent!==value)node.textContent=value;}
 function displaySigned(value){return (value>0?'+':'')+fmt.format(value);}
-function scoreReadout(score,fallback='CHỜ ĐIỂM'){
-  return score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+(score.value>20?'HÚT LÊN':score.value< -20?'HÚT XUỐNG':'CÂN BẰNG'):'PAM · '+fallback;
+function scoreReadout(score,fallback='CHỜ ĐIỂM',compact=false){
+  if(!score?.usable)return 'PAM 5DTE · '+fallback;
+  const arrow=score.value>20?'↑':score.value< -20?'↓':'·';
+  return 'PAM 5DTE '+displaySigned(Math.round(score.value))+(compact?' '+arrow:' · '+(arrow==='↑'?'HÚT LÊN':arrow==='↓'?'HÚT XUỐNG':'CÂN BẰNG'));
+}
+function weekReadout(t,backup=false){
+  if(backup)return 'PAM W · BẢN LƯU';
+  const suffix=t.old?' · TC':t.partial?' · 1 MÃ':'';
+  return !t.usable?'PAM W · '+(t.reason??'CHỜ GEX')+suffix:'PAM W '+displaySigned(Math.round(t.value))+' '+(t.value>20?'↑':t.value< -20?'↓':'·')+suffix;
+}
+function weekColor(t,backup=false){return backup||t.old||t.partial?'#e7b35a':!t.usable?'#a7b5c6':t.value>20?'#36e3b1':t.value< -20?'#ff6870':'#a7b5c6';}
+const vnClock=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function shortTime(ms){if(!Number.isFinite(ms))return '—';const t=Object.fromEntries(vnClock.formatToParts(ms).map(x=>[x.type,x.value]));return t.day+'/'+t.month+' '+t.hour+':'+t.minute;}
+function shortDay(day){return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)?day.slice(8,10)+'/'+day.slice(5,7):'—';}
+function darkReceived(s){return [s?.darkFetchedAt,s?.sourceParts?.dark?.fetchedAt].find(Number.isFinite)??null;}
+function stickerText(rows){return (rows??[]).map(r=>r.symbol+' K '+fmt.format(r.strike)+' H '+(Number.isFinite(r.pressure)?displaySigned(r.pressure/1e6)+'M$':'—')+(r.live?'':' TC')).join(' / ')||'—';}
+function weekDetails(t){
+  if(!t.source)return t.reason??'Chờ GEX tuần đúng kỳ hoặc giá LIVE.';
+  return 'GEX tuần '+t.source+' · đáo hạn '+t.expiry+' · '+t.stamp+' VN'+(t.old?' · NGUỒN CŨ/ƯỚC TÍNH':'')+(t.partial?' · thiếu một mã':'')+' · F↑ '+t.up.toFixed(3)+' / F↓ '+t.down.toFixed(3)+' · Hedge M15 '+(t.hedge?.status??'CHỜ')+(Number.isFinite(t.hedge?.move)?' Δ '+displaySigned(t.hedge.move)+'%':'')+(Number.isFinite(t.hedge?.priceUpdatedAt)?' · giá '+shortTime(t.hedge.priceUpdatedAt)+' VN':'')+' · trên '+stickerText(t.hedge?.top)+' · dưới '+stickerText(t.hedge?.bottom)+'. Hedge chỉ xác nhận; không đổi dấu PAM W.';
 }
 function onDay(snapshot,plan){return snapshot?.target===plan.target&&snapshot.source===plan.source;}
 // Both cumulative lines are RTH-only. Render each contiguous run separately.
@@ -76,9 +93,10 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   let enabled=typeof preferences.enabled==='boolean'?preferences.enabled:ext?.enabled??true;
   let automatic=typeof preferences.auto==='boolean'?preferences.auto:ext?.auto??true;
   const chartBias=document.createElement('span');chartBias.id='pam-chart-bias';
-  chartBias.textContent='PAM · CHỜ DATA';
+  chartBias.textContent='PAM 5DTE · CHỜ DATA';
   chartBias.style.cssText='display:inline-flex;align-items:center;padding:4px 7px;white-space:nowrap;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid currentColor;border-radius:5px;background:#101e30;color:#a7b5c6';
   settings.after(chartBias);
+  const weekBias=document.createElement('span');weekBias.id='pam-weekly-bias';weekBias.textContent='PAM W · CHỜ GEX';weekBias.style.cssText=chartBias.style.cssText;chartBias.before(weekBias);
   const targetStrip=document.createElement('span');targetStrip.id='pam-chart-targets';
   targetStrip.style.cssText='display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums';
   const topChip=document.createElement('span'),bottomChip=document.createElement('span');
@@ -92,10 +110,10 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   if(weekly)weekly.after(label);else document.querySelector('.toggles')?.append(label);
   const toggle=label.querySelector('input');toggle.checked=enabled;
   const panel=document.createElement('fieldset');panel.className='pam-panel';
-  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp nguồn từ 08:00 ET + GEX 5DTE động 4 lần RTH</label><button type="button" data-pam-fetch>Nạp PAM hiện tại / thử lại nguồn thiếu</button><button type="button" data-pam-live-gamma>Cập nhật GEX PAM ngay (1 API)</button><button type="button" data-pam-save-source>Lưu data nguồn PAM</button><label>Bản PAM đã lưu<select data-pam-saved></select></label><button type="button" data-pam-restore-source>Nạp data PAM đã lưu</button><button type="button" data-pam-return-live>Quay về PAM hiện tại</button><small data-pam-backup-status role="status"></small><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím (5 phiên đã đóng) · GEX 5DTE động tại 09:36, 10:06, 10:36, 11:06 ET · NDF RTH phiên trước (Free không có NDF live) · Hai biên lấy GEX tuần SPX/SPY, không đổi điểm PAM ±100. NDF options T-1 vẫn dùng trong PAM, không vẽ pane riêng. Pane C Taker NF SPY độc lập với PAM.</small>';
+  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp nguồn từ 08:00 ET + GEX 5DTE động 4 lần RTH</label><button type="button" data-pam-fetch>Nạp PAM hiện tại / thử lại nguồn thiếu</button><button type="button" data-pam-live-gamma>Cập nhật GEX PAM ngay (1 API)</button><button type="button" data-pam-save-source>Lưu data nguồn PAM</button><label>Bản PAM đã lưu<select data-pam-saved></select></label><button type="button" data-pam-restore-source>Nạp data PAM đã lưu</button><button type="button" data-pam-return-live>Quay về PAM hiện tại</button><small data-pam-backup-status role="status"></small><small data-pam-status role="status"></small><strong data-pam-weekly></strong><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím (5 phiên đã đóng) · GEX 5DTE động tại 09:36, 10:06, 10:36, 11:06 ET · NDF RTH phiên trước (Free không có NDF live) · PAM W tính từ hai biên GEX dương tuần SPX/SPY theo giá LIVE; Hedge M15 chỉ xác nhận, không đổi dấu PAM W. PAM 5DTE giữ DP + GEX 5DTE. NDF options T-1 vẫn dùng trong PAM, không vẽ pane riêng. Pane C Taker NF SPY độc lập với PAM.</small>';
   panel.style.cssText='display:grid;gap:6px;padding:8px;border:1px solid #6b5e8d;border-radius:6px;min-width:0';
   settings.querySelector('.dex-panel').append(panel);
-  const find=s=>panel.querySelector(s),show=find('[data-pam-show]'),auto=find('[data-pam-auto]'),button=find('[data-pam-fetch]'),status=find('[data-pam-status]'),biasNode=find('[data-pam-bias]'),flowNode=find('[data-pam-flow]'),quotaNode=find('[data-pam-quota]');
+  const find=s=>panel.querySelector(s),show=find('[data-pam-show]'),auto=find('[data-pam-auto]'),button=find('[data-pam-fetch]'),status=find('[data-pam-status]'),biasNode=find('[data-pam-bias]'),weekNode=find('[data-pam-weekly]'),flowNode=find('[data-pam-flow]'),quotaNode=find('[data-pam-quota]');
   const liveButton=find('[data-pam-live-gamma]'),saveSource=find('[data-pam-save-source]'),savedSelect=find('[data-pam-saved]'),restoreSource=find('[data-pam-restore-source]'),returnLive=find('[data-pam-return-live]'),backupStatus=find('[data-pam-backup-status]');
   show.checked=enabled;auto.checked=automatic;
   const L=globalThis.LightweightCharts;
@@ -342,7 +360,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const profile=layoutFor(width,state,enabled)?.pam;
     if(!profile)return;
     const {left:profileLeft,width:profileWidth,dpStart,dpWidth,axis,gWidth}=profile;
-    const small=profileWidth<120,header=42;
+    const small=profileWidth<120,narrow=profileWidth<145,header=narrow?69:56;
 
     const priceY=p=>price.priceToCoordinate(p+(s?.offset??0));
     ctx.font=(small?'10':'11')+'px system-ui,sans-serif';
@@ -391,18 +409,20 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
       }
     }
 
-    if(!s)return;
-    const maxD=Math.max(1,...s.zones.map(z=>z.volume)),maxG=Math.max(1,...s.zones.map(z=>Math.abs(z.gamma)));
+    const zones=s?.zones??[],maxD=Math.max(1,...zones.map(z=>z.volume)),maxG=Math.max(1,...zones.map(z=>Math.abs(z.gamma)));
     ctx.save();ctx.beginPath();ctx.rect(profileLeft,0,profileWidth,height);ctx.clip();
     ctx.fillStyle='rgba(8,18,32,.34)';ctx.fillRect(profileLeft,0,profileWidth,height);
     ctx.fillStyle='#091526';ctx.fillRect(profileLeft,0,profileWidth,header);
-    const scoreLabel=stale?'PAM CŨ · '+s.source:scoreReadout(score,state.live?'CHỜ ĐIỂM':'CHỜ GIÁ LIVE');
-    ctx.font='600 '+(small?'11':'12')+'px system-ui,sans-serif';ctx.fillStyle=stale?'#e7b35a':direction.color;
-    ctx.fillText(scoreLabel,profileLeft+4,6,profileWidth-8);
-    ctx.font=(small?'10':'11')+'px system-ui,sans-serif';
-    ctx.fillStyle='#bba4ef';ctx.fillText('DP',dpStart,25,dpWidth);
-    ctx.fillStyle='#99d7b9';ctx.fillText('5DTE',axis-gWidth,25,gWidth*2);
-    for(const z of s.zones){
+    const f=profileWidth-8,x=profileLeft+4;
+    ctx.font='600 '+(small?'10':'11')+'px system-ui,sans-serif';
+    ctx.fillStyle=weekColor(targets,Boolean(viewBackup));ctx.fillText(weekReadout(targets,Boolean(viewBackup)),x,3,f);
+    ctx.fillStyle=stale?'#e7b35a':direction.color;ctx.fillText(stale?'PAM 5DTE CŨ':scoreReadout(score,!s?'CHỜ DATA':state.live?'CHỜ ĐIỂM':'CHỜ GIÁ',true),x,16,f);
+    ctx.font=(small?'9':'10')+'px system-ui,sans-serif';ctx.fillStyle=stale?'#e7b35a':'#bba4ef';
+    const dpDate=shortDay(s?.source),dpTime=shortTime(darkReceived(s));
+    if(narrow){ctx.fillText('DP '+dpDate,x,29,f);ctx.fillText('Nạp '+dpTime,x,41,f);}else ctx.fillText('DP '+dpDate+' · nạp '+dpTime,x,29,f);
+    const gammaFresh=s?.gammaDate===s?.target&&Number.isFinite(s?.gammaAt)&&Date.now()-s.gammaAt<=PAM_LIVE_MAX_AGE;
+    ctx.fillStyle=s&&(!gammaFresh||stale)?'#e7b35a':'#99d7b9';ctx.fillText('5DTE '+shortTime(s?.gammaAt),x,narrow?53:41,f);
+    for(const z of zones){
       const lo=priceY(z.low),hi=priceY(z.high);
       if(!rangeIntersects(lo,hi,height))continue;
       const top=Math.max(header,Math.min(lo,hi)),bottom=Math.min(height,Math.max(lo,hi));
@@ -433,24 +453,26 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const state=context(),last=state.bars?.at(-1),score=fresh&&state.symbol==='SPYUSDT'&&state.live?pamScore(s,last?.c):null;
     const direction=pamState(score,s?.flow);
     const targets=viewBackup?{}:getWeeklyTargets(state);
-    setText(biasNode,stale?'PAM CŨ · '+s.source+' · chỉ xem phổ':score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+direction.label:'PAM · '+(fresh?'chờ giá live / ngoài vùng':'chờ snapshot đúng phiên'));
+    setText(weekNode,weekReadout(targets,Boolean(viewBackup))+(targets.source?' · '+(targets.hedge?.status??'CHỜ M15'):''));weekNode.style.color=weekColor(targets,Boolean(viewBackup));weekNode.title=weekDetails(targets);
+    setText(biasNode,stale?'PAM 5DTE CŨ · '+s.source+' · chỉ xem phổ':score?.usable?'PAM 5DTE '+displaySigned(Math.round(score.value))+' · '+direction.label:'PAM 5DTE · '+(fresh?'chờ giá live / ngoài vùng':'chờ snapshot đúng phiên'));
     biasNode.style.color=stale?'#e7b35a':direction.color;
     chartBias.hidden=!enabled||state.symbol!=='SPYUSDT';
     chartBias.style.display=chartBias.hidden?'none':'inline-flex';
-    setText(chartBias,stale?'PAM CŨ · '+s.source:scoreReadout(score,!fresh?'CHỜ DATA':!state.live?'CHỜ GIÁ LIVE':'NGOÀI VÙNG'));
+    weekBias.hidden=chartBias.hidden;weekBias.style.display=weekBias.hidden?'none':'inline-flex';setText(weekBias,weekReadout(targets,Boolean(viewBackup)));weekBias.style.color=weekColor(targets,Boolean(viewBackup));weekBias.title=weekDetails(targets);
+    setText(chartBias,stale?'PAM 5DTE CŨ · '+s.source:scoreReadout(score,!fresh?'CHỜ DATA':!state.live?'CHỜ GIÁ LIVE':'NGOÀI VÙNG'));
     chartBias.style.color=stale?'#e7b35a':direction.color;
-    setText(gammaChip,!fresh?'GEX 5DTE — · NDF T-1':(viewBackup?'BẢN LƯU · ':'')+(intraday?'GEX 5DTE '+(gammaFresh?'':'TRỄ ')+new Date(s.gammaAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' · '+age+'p':'GEX 5DTE T-1')+' · NDF T-1');
+    setText(gammaChip,s?'5DTE '+shortTime(s.gammaAt)+(gammaFresh&&!stale?'':' · TC')+' · DP '+shortDay(s.source):'5DTE — · DP —');
     gammaChip.style.color=fresh&&gammaFresh&&!viewBackup?'#36e3b1':'#e7b35a';
-    gammaChip.title=s?'GEX 5DTE cho điểm PAM · nguồn '+gammaTime+' VN; nạp '+stamp(s.availableAt)+' VN. NDF và Dark Pool: '+s.source+'. '+(s.referenceFallback?'Quy đổi SPYUSDT xấp xỉ.':''):'Chờ dữ liệu GEX và NDF của phiên phù hợp.';
+    gammaChip.title=s?'GEX 5DTE · nguồn '+gammaTime+' VN. DP đến phiên '+s.source+' · giờ nạp '+(darkReceived(s)!==null?stamp(darkReceived(s))+' VN':'chưa được lưu ở bản cũ')+'. NDF T-1.':'Chờ dữ liệu GEX 5DTE, DP và NDF.';
     chartBias.title=stale?'Bản lưu phiên '+s.source+'; không tính điểm PAM cho phiên hiện tại.':score?.usable?direction.label+' · NDF phiên RTH trước':fresh?'Chờ giá live hoặc giá ngoài vùng ảnh hưởng PAM.':'Chờ Dark Pool, GEX 5DTE và Net Delta phiên phù hợp.';
     targetStrip.hidden=chartBias.hidden;
     targetStrip.style.display=targetStrip.hidden?'none':'inline-flex';
     for(const [chip,z,name] of [[topChip,targets.top,'↑ PAM trên'],[bottomChip,targets.bottom,'↓ PAM dưới']]){
       setText(chip,name+' tuần '+(z?fmt.format(z.price)+(targets.old?' · CŨ':''):'—'));
-      chip.title=z?'GEX tuần '+targets.source+' · đáo hạn '+targets.expiry+' · '+targets.stamp+' VN; vùng '+fmt.format(z.low)+' – '+fmt.format(z.high)+'; tâm '+fmt.format(z.price)+(targets.old?' · snapshot cũ hoặc quy đổi xấp xỉ':''):targets.source?'Không có GEX dương tuần đủ điều kiện ở phía này.':'Chờ GEX tuần đúng kỳ hoặc giá live.';
+      chip.title=z?'GEX tuần '+targets.source+' · đáo hạn '+targets.expiry+' · '+targets.stamp+' VN; vùng '+fmt.format(z.low)+' – '+fmt.format(z.high)+'; F '+z.score.toFixed(3)+'; '+stickerText(z===targets.top?targets.hedge?.top:targets.hedge?.bottom)+(targets.old?' · nguồn tham chiếu/cũ':''):targets.source?'Không có GEX dương tuần đủ điều kiện ở phía này.':'Chờ GEX tuần đúng kỳ hoặc giá live.';
       chip.style.opacity=z?(targets.old?'.8':'1'):'.65';
     }
-    const targetText=targets.source?' · GEX tuần '+targets.source+(targets.old?' CŨ':'')+' · Trên '+(targets.top?fmt.format(targets.top.price):'—')+' / Dưới '+(targets.bottom?fmt.format(targets.bottom.price):'—'):' · Chờ biên GEX tuần';
+    const targetText=targets.source?' · Trên '+(targets.top?fmt.format(targets.top.price):'—')+' / Dưới '+(targets.bottom?fmt.format(targets.bottom.price):'—')+' · '+weekDetails(targets):' · Chờ biên GEX tuần';
     setText(flowNode,s?'NDF RTH '+s.source+': '+displaySigned(s.flow.total/1e9)+' tỷ USD · 4 M15 cuối '+displaySigned(s.flow.last4/1e9)+' tỷ'+targetText+(s.referenceFallback?' · quy đổi SPYUSDT xấp xỉ':''):'Net Delta · chưa có dữ liệu');
     const u=readUsage(),attempts=Object.values(draft?.claims??{}).reduce((n,c)=>n+(c.attempts??0),0),liveAttempts=Object.values(liveDraft?.claims??{}).reduce((n,c)=>n+(c.attempts??0),0);
     setText(quotaNode,'PAM nền '+attempts+' lượt · GEX động '+liveAttempts+' lượt · tự động tối đa 7 · toàn hệ thống tự động ≤'+PAM_AUTO_LIMIT+'/50 lượt/ngày UTC'+(u.accountUsed==null?'':' · Tài khoản '+u.accountUsed+'/'+u.accountLimit));

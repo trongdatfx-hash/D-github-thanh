@@ -63,7 +63,7 @@ const positive=x=>finite(x)&&x>0;
 function full(body,data){
   if(body?.next_cursor||data?.next_cursor)throw Error('Dữ liệu PAM còn trang; không tự gọi thêm API.');
 }
-export function parseDark(body,source){
+export function parseDark(body,source,now=Date.now()){
   const data=body?.data,meta=body?.meta??{};
   full(body,data);
   if(meta.symbol&&meta.symbol!=='SPY'||!dayRE.test(meta.to??'')||meta.to!==source)throw Error('Dark Pool sai phiên nguồn.');
@@ -71,7 +71,7 @@ export function parseDark(body,source){
   if(!bins.length||bins.length>200||bins.some((b,i)=>!positive(b.low)||!positive(b.high)||!positive(b.price)||!positive(b.volume)||b.high<=b.low||b.price<b.low||b.price>b.high||(i>0&&bins[i-1].high>b.low+1e-6)))throw Error('Vùng Dark Pool không hợp lệ.');
   const spots=bins.filter(b=>finite(b.distance)&&Math.abs(b.distance)<90).map(b=>b.price/(1+b.distance/100)).filter(positive).sort((a,b)=>a-b);
   const spot=spots.length?spots[Math.floor(spots.length/2)]:null;
-  return {date:source,from:meta.from??null,spot,bins:bins.map(({distance,...b})=>b)};
+  return {date:source,from:meta.from??null,spot,fetchedAt:now,bins:bins.map(({distance,...b})=>b)};
 }
 export function parseGamma(body,source,now=Date.now(),close=960,{intraday=false}={}){
   const d=body?.data??{};
@@ -103,7 +103,7 @@ export function parseFlow(body,source,close=960){
   return {date:source,rows:flow,total:cumulative,last4:flow.slice(-4).reduce((s,r)=>s+r.value,0)};
 }
 export function parsePamPart(kind,body,source,now,close){
-  if(kind==='dark')return parseDark(body,source);
+  if(kind==='dark')return parseDark(body,source,now);
   if(kind==='gamma')return parseGamma(body,source,now,close);
   if(kind==='flow')return parseFlow(body,source,close);
   throw Error('Nguồn PAM không hợp lệ.');
@@ -118,7 +118,7 @@ export function assemblePam(plan,parts,reference,now=Date.now()){
   const spot=parts.gamma.spot??parts.dark.spot;
   if(!positive(spot))throw Error('Không có giá SPY tham chiếu từ GEX hoặc Dark Pool.');
   const target=positive(reference?.price)?reference.price:spot;
-  return {version:PAM_VERSION,target:plan.target,source:plan.source,availableAt:now,gammaAt:parts.gamma.time,
+  return {version:PAM_VERSION,target:plan.target,source:plan.source,availableAt:now,gammaAt:parts.gamma.time,darkFetchedAt:finite(parts.dark.fetchedAt)?parts.dark.fetchedAt:null,
     spot,reference:target,offset:target-spot,referenceFallback:!positive(reference?.price)||!positive(parts.gamma.spot),
     zones:pamZones(parts.dark,parts.gamma),flow:parts.flow,gammaTotal:parts.gamma.total};
 }
@@ -126,7 +126,7 @@ export function assemblePam(plan,parts,reference,now=Date.now()){
 export function assembleLivePam(base,gamma,reference,now=Date.now()){
   if(!validPam(base)||gamma?.date!==base.target||!finite(gamma.time)||gamma.time<=base.gammaAt||gamma.time>now||pamNY(gamma.time).day!==base.target||!Array.isArray(gamma.rows)||!gamma.rows.length)throw Error('GEX intraday không mới hơn PAM hiện tại.');
   const orig=base.sourceParts?.dark;
-  const dark=orig?.date===base.source?orig:{date:base.source,from:null,spot:null,bins:base.zones.map(({price,low,high,volume})=>({price,low,high,volume}))};
+  const dark=orig?.date===base.source?orig:{date:base.source,from:null,spot:null,fetchedAt:base.darkFetchedAt??null,bins:base.zones.map(({price,low,high,volume})=>({price,low,high,volume}))};
   // Free does not return ETF spot: maintain the previous coordinate mapping,
   // rather than subtracting yesterday's ETF price from today's perpetual price.
   const mapped=positive(gamma.spot)&&positive(reference?.price);

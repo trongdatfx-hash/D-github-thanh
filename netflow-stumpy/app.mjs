@@ -1,4 +1,4 @@
-import {mountEsCrosshair} from './es-crosshair.mjs?v=20261231-es-crosshair1';
+import {mountEsCrosshair} from './es-crosshair.mjs?v=20270101-pam-weekly-live1';
 import {shapeWlrBands,priorBandAtr,wlrBandPlotData} from './wlr-band-shape.mjs?v=20261129-body-div1';
 import {mountWlrBandShape} from './wlr-band-shape-ui.mjs?v=20261220-wlr-lock1';
 import {WLR_ANGLE_MODE,renkoHistoryStart,angleBandSegments,mountWlrAngleBands} from './wlr-band-angle.mjs?v=20261220-wlr-lock1';
@@ -6,8 +6,8 @@ let wlrBandShapeControl,wlrAngleLayer,chartSource,renkoInputs;
 let candleRenderInputs;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './dex-0dte-ui.mjs?v=20261231-hedge-label1';
-import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20261231-live-label2';
+import {mountGex} from './dex-0dte-ui.mjs?v=20270101-pam-weekly-live1';
+import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20270101-pam-weekly-live1';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf,nfOiWeights} from './cluster-taker-nf.mjs?v=20261231-nf-oi1';
 import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live2';
@@ -474,7 +474,7 @@ function init(){
   // Restore the saved proportional split once; later resizes follow the chart's stretch factors.
   if(!restorePaneHeightRatios(chart,mergedFlowRatios(readChartSetup()?.paneHeightRatios)))restorePaneHeightRatios(chart,[.76,.24]);
   marks=L.createSeriesMarkers(price,[]);
-  mountEsCrosshair({chart,price,host:$('chart'),symbolControl:$('symbol'),settingsTools:controls});
+  mountEsCrosshair({chart,price,host:$('chart'),symbolControl:$('symbol'),settingsTools:controls,getCurrentSpy:()=>isChartLive()&&$('symbol').value==='SPYUSDT'?rows.SPYUSDT?.at(-1)?.c:null});
   chart.subscribeCrosshairMove(p=>{if(!p.sourceEvent)return;inspectedTime=p.time?p.time*1000:null;showTooltip(inspectedTime??rows[$('symbol').value]?.at(-1)?.t);});
   $('chart').addEventListener('pointerleave',()=>{inspectedTime=null;showTooltip(rows[$('symbol').value]?.at(-1)?.t);});
   chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{scheduleDaySeparators();scheduleH1H4Strip();scheduleH1Status();});

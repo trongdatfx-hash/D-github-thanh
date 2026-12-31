@@ -1,4 +1,4 @@
-import {validPam,pamZones} from './pam-core.mjs?v=20261230-pam5';
+import {validPam,pamZones} from './pam-core.mjs?v=20270101-pam-weekly-live1';
 export const PAM_BACKUP_KEY='netflow:pam:saved-source:v1';
 export const PAM_BACKUP_LIMIT=100;
 const finite=Number.isFinite;
@@ -6,8 +6,8 @@ const positive=n=>finite(n)&&n>0;
 // Only normalized market data: never credentials, counters or API responses with authentication fields.
 function cleanSnapshot(s){
   if(!validPam(s))return null;
-  const {version,target,source,availableAt,gammaAt,gammaDate,spot,reference,offset,referenceFallback,gammaTotal}=s;
-  return {version,target,source,availableAt,gammaAt,gammaDate,spot,reference,offset,referenceFallback:Boolean(referenceFallback),gammaTotal,
+  const {version,target,source,availableAt,gammaAt,gammaDate,darkFetchedAt,spot,reference,offset,referenceFallback,gammaTotal}=s;
+  return {version,target,source,availableAt,gammaAt,gammaDate,darkFetchedAt:finite(darkFetchedAt)?darkFetchedAt:null,spot,reference,offset,referenceFallback:Boolean(referenceFallback),gammaTotal,
     zones:s.zones.map(({price,low,high,volume,gamma,mass})=>({price,low,high,volume,gamma,mass})),
     flow:{date:s.flow.date,rows:s.flow.rows.map(({t,value,cumulative})=>({t,value,cumulative})),total:s.flow.total,last4:s.flow.last4}};
 }
@@ -24,7 +24,7 @@ export function cleanPamParts(parts,s){
   const reconstructed=pamZones({bins},{rows});
   if(reconstructed.some((z,i)=>['low','high','price','volume','gamma','mass'].some(k=>Math.abs(z[k]-s.zones[i][k])>Math.max(1e-7,Math.abs(s.zones[i][k])*1e-8))))return null;
   if(flow.total!==s.flow.total||flow.last4!==s.flow.last4||flow.rows.some((r,i)=>['t','value','cumulative'].some(k=>r[k]!==s.flow.rows[i][k])))return null;
-  return {dark:{date:s.source,from:typeof dark.from==='string'?dark.from:null,spot:positive(dark.spot)?dark.spot:null,bins},
+  return {dark:{date:s.source,from:typeof dark.from==='string'?dark.from:null,spot:positive(dark.spot)?dark.spot:null,fetchedAt:finite(dark.fetchedAt)?dark.fetchedAt:null,bins},
     gamma:{date:s.gammaDate??s.source,time:gamma.time,spot:positive(gamma.spot)?gamma.spot:null,total:gamma.total,rows},flow:s.flow};
 }
 export function makePamBackup(snapshot,parts=null,now=Date.now()){
