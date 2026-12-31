@@ -6,7 +6,7 @@ let wlrBandShapeControl,wlrAngleLayer,chartSource,renkoInputs;
 let candleRenderInputs;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './dex-0dte-ui.mjs?v=20261231-weekly-hedge-opt1';
+import {mountGex} from './dex-0dte-ui.mjs?v=20261231-hedge-label1';
 import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20261231-live-label2';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf,nfOiWeights} from './cluster-taker-nf.mjs?v=20261231-nf-oi1';
