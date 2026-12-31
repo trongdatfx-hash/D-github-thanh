@@ -107,7 +107,7 @@ let nfSmoothRows=[],nfSmoothMap=new Map();
 const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 
-const SETUP_CONTROL_IDS=['price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror','nf-oi-weight-toggle'];
+const SETUP_CONTROL_IDS=['price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror','nf-oi-weight-toggle','h1-color-strip-toggle'];
 let statsMap=new Map(),inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
 let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null;
@@ -431,6 +431,17 @@ function init(){
   nfOiButton.append(nfOiInput,nfOiLabel);nfOiButton.setAttribute('aria-pressed','true');
   nfOiButton.title='Bật/tắt hiệu chỉnh histogram C Taker NF SPY: w = 1 + 0,5 × tanh(ΔOI/P50(|ΔOI| của 20 nến đóng trước)). Thiếu hoặc cũ OI: w=1. Line Σ RTH vẫn là NF thật.';
   oiBottomLayer.button.after(nfOiButton);
+  const stripInput=document.createElement('input');stripInput.id='h1-color-strip-toggle';stripInput.type='checkbox';stripInput.hidden=true;stripInput.checked=readChartSetup()?.controls?.['h1-color-strip-toggle']!==false;
+  const stripButton=document.createElement('button');stripButton.id='h1-color-strip-mode';stripButton.type='button';
+  const stripLabel=document.createElement('span');stripLabel.id='h1-color-strip-label';stripButton.append(stripInput,stripLabel);
+  stripButton.title='Chỉ bật/tắt dải ô màu H1/H4 phía trên pane SPY V. Không đổi màu nến, điểm H1, SPY V hoặc C Taker NF.';
+  nfOiButton.after(stripButton);
+  stripButton.addEventListener('click',()=>{
+    stripInput.checked=!stripInput.checked;
+    try{const saved=readChartSetup()??{version:1,controls:{}};localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...saved,controls:{...saved.controls,'h1-color-strip-toggle':stripInput.checked}}));}catch{}
+    syncColorStripButton();scheduleH1H4Strip();
+  });
+  syncColorStripButton();
   nfOiButton.addEventListener('click',()=>{
     nfOiInput.checked=!nfOiInput.checked;
     try{const saved=readChartSetup()??{version:1,controls:{}};localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...saved,controls:{...saved.controls,'nf-oi-weight-toggle':nfOiInput.checked}}));}catch{}
@@ -632,15 +643,23 @@ function updateAbaBandColors(){
 
 function scheduleDaySeparators(){if(dayFrame)return;dayFrame=requestAnimationFrame(()=>{dayFrame=requestAnimationFrame(()=>{dayFrame=0;drawDaySeparators();});});}
 
+function syncColorStripButton(){
+  const on=$('h1-color-strip-toggle')?.checked!==false,button=$('h1-color-strip-mode'),label=$('h1-color-strip-label'),canvas=$('h1-h4-age-strip');
+  if(button){button.setAttribute('aria-pressed',String(on));if(label)label.textContent='Hộp màu: '+(on?'BẬT':'TẮT');}
+  if(canvas){canvas.style.display=on?'':'none';canvas.hidden=!on;}
+  if($('chart'))$('chart').dataset.h1ColorStrip=on?'on':'off';
+}
 function scheduleH1H4Strip(){h1ScoreLayer?.schedule();if(h1H4StripFrame)return;h1H4StripFrame=requestAnimationFrame(()=>{h1H4StripFrame=0;drawH1H4Strip();});}
 function drawH1H4Strip(){
   const canvas=$('h1-h4-age-strip'),host=$('chart');if(!canvas||!host)return;
   const width=host.clientWidth,height=host.clientHeight,dpr=window.devicePixelRatio||1,bitmapWidth=Math.round(width*dpr),bitmapHeight=Math.round(height*dpr);
   if(canvas.width!==bitmapWidth||canvas.height!==bitmapHeight){canvas.width=bitmapWidth;canvas.height=bitmapHeight;}
   const context=canvas.getContext('2d');context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,width,height);
-  const interval=$('interval').value,active=$('symbol').value==='SPYUSDT'&&['15m','1h'].includes(interval)&&$('candle-h1-box-color')?.checked;
+  syncColorStripButton();
+  const interval=$('interval').value,showStrip=$('h1-color-strip-toggle')?.checked!==false,active=showStrip&&$('symbol').value==='SPYUSDT'&&['15m','1h'].includes(interval)&&$('candle-h1-box-color')?.checked;
   canvas.dataset.mode=active?'active':'off';canvas.dataset.states=String(h1CandleMap.size);canvas.dataset.structureStates=String(h1H4CandleMap.size);canvas.dataset.colorSource='H1';canvas.dataset.visibleBars='0';canvas.dataset.previewBars='0';
   canvas.setAttribute('aria-label',active?'Dải màu phía trên pane SPY V: giữ nguyên hình dáng và các ô H1 của dải cũ, nhưng màu lấy từ Hộp H1; viền vàng là H1 XEM TRƯỚC.':'Dải màu Hộp H1 hiển thị trên chart SPY M15 hoặc H1 khi bật màu hộp.');
+  if(!showStrip){canvas.setAttribute('aria-label','Dải hộp màu H1/H4 đã tắt.');return;}
   const bounds=paneBounds(1);
   if(!bounds)return;
   const scaleWidth=chart.priceScale('right',1)?.width?.()??56,right=Math.max(0,width-scaleWidth),stripHeight=10,y=Math.round(bounds.top);
@@ -1139,6 +1158,7 @@ if(init()){
   setupChartActions();
   const actions=document.querySelector('.chart-actions');
   actions.prepend($('fullscreen'),$('live-indicator'),$('spyusdt-session-change'),$('chart-frame-switch'));
+  $('chart-save').after($('h1-color-strip-mode'));
 
   const chartCard=document.querySelector('.chart-card');
   const chartNotes=document.createElement('details');chartNotes.id='chart-notes';const notesSummary=document.createElement('summary');notesSummary.textContent='Giải thích và trạng thái chỉ báo';chartNotes.append(notesSummary);chartCard.after(chartNotes);
@@ -1171,7 +1191,7 @@ if(init()){
   tpoLayer=mountTpo({chart,price,controls:document.querySelector('.toggles'),host:$('chart'),get:getJSON,context:()=>({symbol:$('symbol').value,interval:$('interval').value,bars:rows[$('symbol').value]??[],now:cache?.serverTime??Date.now()})});
   gexLayer=mountGex({chart,price,chartSetup:readChartSetup(),context:()=>({...gexFlowState,live:isChartLive(),symbol:$('symbol').value,anchor:exposureAnchorTime,bars:rows[$('symbol').value]??[],step:STEPS[$('interval').value],now:Date.now()+serverOffsetMs})});
   SETUP_CONTROL_IDS.push(...TPO_CONTROL_IDS);
-  restoreSavedSetup();syncChartFrameButtons();
+  restoreSavedSetup();syncChartFrameButtons();syncColorStripButton();
   wlrBandShapeControl.restore(readChartSetup());
   // Restore the C histogram once for setups saved before the taker plot cleanup.
   // Subsequent user choices remain under the normal Save setup control.
