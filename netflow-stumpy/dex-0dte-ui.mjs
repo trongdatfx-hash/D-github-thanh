@@ -1,4 +1,4 @@
-import {mountPam} from './pam-ui.mjs?v=20261230-pam5';
+import {mountPam} from './pam-ui.mjs?v=20261231-pam-weekly1';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
 import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam5';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261104-oi-smooth1';
@@ -134,6 +134,27 @@ function gammaField(points, spot, atr) {
   }
   const candidates=[below,above].filter(Boolean).sort((a,b)=>b.score-a.score);
   return {curve,peak,candidates,boundary,negativePeak,width};
+}
+
+// Weekly targets use actual mapped positive-GEX strikes, normalized independently per symbol.
+// Candidate neighborhoods are combined across SPX and SPY; no API call or PAM snapshot needed.
+function weeklyPamTargets(profiles,spot){
+  if(!(spot>0)||!profiles.length)return {top:null,bottom:null};
+  const h=spot*.01;
+  const groups=profiles.map(p=>{
+    const points=p.points.filter(x=>Number.isFinite(x.price)&&x.delta>0&&Math.abs(x.price-spot)<=5*h).sort((a,b)=>a.price-b.price);
+    const all=p.points.map(x=>x.price).filter(Number.isFinite).sort((a,b)=>a-b);
+    const gaps=all.slice(1).map((x,i)=>x-all[i]).filter(x=>x>0).sort((a,b)=>a-b);
+    const width=Math.max(.01,(gaps[Math.floor(gaps.length/2)]??h*.2)/2);
+    return {points,width};
+  });
+  const candidates=groups.flatMap(g=>g.points.map(x=>{
+    const strength=groups.reduce((sum,k)=>sum+k.points.reduce((max,p)=>Math.max(max,p.delta*Math.exp(-.5*((p.price-x.price)/Math.max(k.width,g.width))**2)),0),0)/groups.length;
+    const score=strength*Math.exp(-.5*((x.price-spot)/h)**2);
+    return {price:x.price,low:x.price-g.width,high:x.price+g.width,score};
+  })).filter(x=>x.score>=.02);
+  const best=side=>candidates.filter(x=>side>0?x.low>spot:x.high<spot).sort((a,b)=>b.score-a.score||Math.abs(a.price-spot)-Math.abs(b.price-spot))[0]??null;
+  return {top:best(1),bottom:best(-1)};
 }
 
 function drawField(ctx,field,x,half,header,height,toY,font,showCurve){
@@ -442,6 +463,24 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     return snapshot;
   }
 
+  let weeklyTargetCache=null;
+  function getWeeklyTargets(state){
+    const spot=state.bars?.at(-1)?.c,day=ny(Date.now()).day,expiry=weeklyExpiry(dexRequestSession(Date.now()).day);
+    if(!state.live||state.symbol!=='SPYUSDT'||!(spot>0))return {top:null,bottom:null,source:'',old:false};
+    const spy=datasets.gex.SPY,profiles=[];
+    for(const symbol of DEX_SYMBOLS){
+      let s=datasets.gex[symbol];
+      if(!s||s.expiry!==expiry||s.timestamp>Date.now()+60000)continue;
+      if(symbol==='SPX'&&spy&&s.date===spy.date&&s.expiry===spy.expiry&&!spy.referenceFallback)s={...s,reference:spy.reference};
+      profiles.push({symbol,s,old:s.date!==day||s.delayed||s.referenceFallback});
+    }
+    const key=[Math.round(spot*100),day,expiry,...profiles.flatMap(p=>[p.symbol,p.s.timestamp,p.s.reference,p.old])].join('|');
+    if(weeklyTargetCache?.key===key)return weeklyTargetCache.value;
+    const result=weeklyPamTargets(profiles.map(p=>({points:dexLinePoints(p.s,0)})),spot);
+    const value={...result,source:profiles.map(p=>p.symbol).join('+'),old:profiles.some(p=>p.old),expiry,stamp:profiles.map(p=>p.symbol+' '+dateTimeFormat.format(p.s.timestamp)).join(' · ')};
+    weeklyTargetCache={key,value};return value;
+  }
+
   function repaint(){
     solidSwitch.style.display=mode==='gex'?'flex':'none';
     fieldSwitch.hidden=legend.hidden=mode!=='gex';
@@ -469,7 +508,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
       }
       if(strikeDetails[symbol].open)renderStrikes(symbol);
     }
-    primitive.redraw();
+    primitive.redraw();pamLayer?.update();
   }
 
   function renderStrikes(symbol){
@@ -767,7 +806,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   }
   // DEX is disabled; all automatic and manual calls use gamma for the selected expiry.
   gexButton.addEventListener('click',()=>{setMode('gex');void run('gex').catch(()=>setText(storeStatus,'Chưa hoàn tất yêu cầu GEX.'));});
-  pamLayer=mountPam({chart,price,context,chartSetup,settings,layoutFor,onLayoutChange:()=>primitive.redraw(),openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,batchLock:BATCH_LOCK,
+  pamLayer=mountPam({chart,price,context,chartSetup,settings,layoutFor,getWeeklyTargets,onLayoutChange:()=>primitive.redraw(),openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,batchLock:BATCH_LOCK,
     getKey:async manual=>{
       await ready;
       const typed=manual?keyInput.value.trim():'';
@@ -787,7 +826,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const day=ny(Date.now()).day;
     if(day!==displayedDay){displayedDay=day;primitive.redraw();}
     present();
-    pamLayer?.tick();
+    pamLayer?.tick();pamLayer?.update();
     if(document.hidden||busy||restoring||pamLayer?.isBusy()||!savedKey||!mayRequest(true)||
         !selectedAutoSymbols(autoChoice).some(symbol=>!paused(savedId,symbol,mode)))return;
     const session=dexAutoSession(Date.now());
