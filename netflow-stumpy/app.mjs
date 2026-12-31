@@ -22,7 +22,7 @@ let tpoLayer;
 import {buildH1ScoreLine,h1ScoreLineReading} from './h1-score-line.mjs?v=20261107-h1-score-line1';
 import {h1OiLabel,OiPercentColor} from './h1-oi-label.mjs?v=20261107-h1-label-arrows1';
 import {mountChartSettings} from './chart-settings.mjs?v=20261107-outside-fast1';
-import {mountH1ScoreHistogram} from './h1-box-score-ui.mjs?v=20261129-h1-display72';
+import {mountH1ScoreHistogram} from './h1-box-score-ui.mjs?v=20261231-strip-bottom1';
 
 import {CurrentOiLoader,RunningOiState} from './oi-current.mjs?v=20261106-oi-live1';
 
@@ -434,7 +434,7 @@ function init(){
   const stripInput=document.createElement('input');stripInput.id='h1-color-strip-toggle';stripInput.type='checkbox';stripInput.hidden=true;stripInput.checked=readChartSetup()?.controls?.['h1-color-strip-toggle']!==false;
   const stripButton=document.createElement('button');stripButton.id='h1-color-strip-mode';stripButton.type='button';
   const stripLabel=document.createElement('span');stripLabel.id='h1-color-strip-label';stripButton.append(stripInput,stripLabel);
-  stripButton.title='Chỉ bật/tắt dải ô màu H1/H4 phía trên pane SPY V. Không đổi màu nến, điểm H1, SPY V hoặc C Taker NF.';
+  stripButton.title='Chỉ bật/tắt dải ô màu H1/H4 ở mép trên pane C Taker NF dưới cùng. Không đổi màu nến, điểm H1, SPY V hoặc C Taker NF.';
   nfOiButton.after(stripButton);
   stripButton.addEventListener('click',()=>{
     stripInput.checked=!stripInput.checked;
@@ -658,12 +658,12 @@ function drawH1H4Strip(){
   syncColorStripButton();
   const interval=$('interval').value,showStrip=$('h1-color-strip-toggle')?.checked!==false,active=showStrip&&$('symbol').value==='SPYUSDT'&&['15m','1h'].includes(interval)&&$('candle-h1-box-color')?.checked;
   canvas.dataset.mode=active?'active':'off';canvas.dataset.states=String(h1CandleMap.size);canvas.dataset.structureStates=String(h1H4CandleMap.size);canvas.dataset.colorSource='H1';canvas.dataset.visibleBars='0';canvas.dataset.previewBars='0';
-  canvas.setAttribute('aria-label',active?'Dải màu phía trên pane SPY V: giữ nguyên hình dáng và các ô H1 của dải cũ, nhưng màu lấy từ Hộp H1; viền vàng là H1 XEM TRƯỚC.':'Dải màu Hộp H1 hiển thị trên chart SPY M15 hoặc H1 khi bật màu hộp.');
-  if(!showStrip){canvas.setAttribute('aria-label','Dải hộp màu H1/H4 đã tắt.');return;}
-  const bounds=paneBounds(1);
+  canvas.setAttribute('aria-label',active?'Dải màu phía trên pane C Taker NF: giữ nguyên hình dáng và các ô H1 của dải cũ, nhưng màu lấy từ Hộp H1; viền vàng là H1 XEM TRƯỚC.':'Dải màu Hộp H1 hiển thị trên chart SPY M15 hoặc H1 khi bật màu hộp.');
+  if(!showStrip){canvas.setAttribute('aria-label','Dải hộp màu H1/H4 đã tắt.');positionFixedPaneReadouts();return;}
+  const paneIndex=series.COMPOSITE.getPane().paneIndex(),bounds=paneBounds(paneIndex);
   if(!bounds)return;
-  const scaleWidth=chart.priceScale('right',1)?.width?.()??56,right=Math.max(0,width-scaleWidth),stripHeight=10,y=Math.round(bounds.top);
-  canvas.dataset.paneTop=String(bounds.top);canvas.dataset.stripTop=String(y);canvas.dataset.alignment='spy-pane-top';
+  const scaleWidth=chart.priceScale('right',paneIndex)?.width?.()??56,right=Math.max(0,width-scaleWidth),stripHeight=10,y=Math.round(bounds.top);
+  canvas.dataset.paneTop=String(bounds.top);canvas.dataset.stripTop=String(y);canvas.dataset.alignment='taker-nf-pane-top';
   if(right<8||y<0)return;
   const timeScale=chart.timeScale(),fallbackSpacing=Math.max(1,Number(timeScale.options?.().barSpacing)||6);
   const chartTimes=(rows.SPYUSDT??[]).map(row=>row.t);
@@ -686,7 +686,8 @@ function drawH1H4Strip(){
   context.restore();
   }
   canvas.dataset.visibleBars=String(visibleBars);canvas.dataset.previewBars=String(previewBars);
-  canvas.setAttribute('aria-label',`Dải màu phía trên pane SPY V: ${visibleBars} ô H1 đang hiển thị, màu lấy từ Hộp H1; chart ${interval==='15m'?'M15':'H1'}, ${previewBars} ô XEM TRƯỚC viền vàng · ${isChartLive()?'LIVE':'DELAYED'}. Dải bám sát mép trên pane SPY V; kích thước ô và vạch phân nhóm H4 giữ như dải cũ.`);
+  positionFixedPaneReadouts();
+  canvas.setAttribute('aria-label',`Dải màu phía trên pane C Taker NF: ${visibleBars} ô H1 đang hiển thị, màu lấy từ Hộp H1; chart ${interval==='15m'?'M15':'H1'}, ${previewBars} ô XEM TRƯỚC viền vàng · ${isChartLive()?'LIVE':'DELAYED'}. Dải bám sát mép trên pane C Taker NF; kích thước ô và vạch phân nhóm H4 giữ như dải cũ.`);
 }
 
 
@@ -942,7 +943,8 @@ function positionFixedPaneReadouts(){
     legend.style.right=`${(chart.priceScale('right',index)?.width?.()??64)+6}px`;
   }
   const compositeBounds=paneBounds(2);
-  if(compositeBounds)$('composite-flow-fixed').style.top=`${Math.round(compositeBounds.top+6)}px`;
+  const strip=$('h1-h4-age-strip'),stripVisible=strip?.dataset.mode==='active'&&Number(strip.dataset.visibleBars)>0;
+  if(compositeBounds)$('composite-flow-fixed').style.top=`${Math.round(compositeBounds.top+(stripVisible?16:6))}px`;
 }
 function latestFiniteValue(data,key){for(let i=data.length-1;i>=0;i--)if(Number.isFinite(data[i]?.[key]))return data[i][key];return null;}
 function updateFixedPaneReadouts(){
