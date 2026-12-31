@@ -1,4 +1,4 @@
-import {HEDGE_MODES,weeklyHedgeSpectrum,hedgePriceReference,hedgeSummary,drawHedge} from './gex-weekly-hedge.mjs?v=20261231-weekly-hedge-opt1';
+import {HEDGE_MODES,weeklyHedgeSpectrum,hedgePriceReference,hedgeSummary,drawHedge} from './gex-weekly-hedge.mjs?v=20261231-hedge-label1';
 import {mountPam} from './pam-ui.mjs?v=20261231-live-label2';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
 import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam5';
