@@ -5,7 +5,7 @@ let wlrBandShapeControl,wlrAngleLayer,chartSource,renkoInputs;
 let candleRenderInputs;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './dex-0dte-ui.mjs?v=20261231-weekly-hedge-main1';
+import {mountGex} from './dex-0dte-ui.mjs?v=20261231-weekly-hedge-opt1';
 import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20261231-live-label2';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf,nfOiWeights} from './cluster-taker-nf.mjs?v=20261231-nf-oi1';
@@ -774,18 +774,20 @@ function updateCandleCountdown(){
  // body-volume EWMA and RTH mapping as the price candle colors.
 const crossSpyFrames=new Map();
 // Native price-only M15 for weekly Hedge Pressure on non-M15 charts.
-const hedgeM15Feed={bars:[],at:0,attempt:0,pending:false,error:false};
+const hedgeM15Feed={bars:[],at:0,updatedAt:null,attempt:0,phase:null,pending:false,error:false};
 function weeklyHedgeContext(){
   const step=STEPS['15m'],now=Date.now()+serverOffsetMs;
   if($('interval').value==='15m'&&cache?.interval==='15m')return {hedgeBars:cache.SPYUSDT??[],hedgeStep:step,hedgeLive:isChartLive(),hedgeUpdatedAt:cache.serverTime};
   const recent=hedgeM15Feed.bars,last=recent.at(-1);
   const live=!hedgeM15Feed.error&&Date.now()-hedgeM15Feed.at<15000&&last?.t===Math.floor(now/step)*step;
-  return {hedgeBars:recent,hedgeStep:step,hedgeLive:Boolean(live),hedgeUpdatedAt:hedgeM15Feed.at?hedgeM15Feed.at+serverOffsetMs:null};
+  return {hedgeBars:recent,hedgeStep:step,hedgeLive:Boolean(live),hedgeUpdatedAt:hedgeM15Feed.updatedAt};
 }
 async function refreshWeeklyHedgeM15(){
   if(document.hidden||$('symbol').value!=='SPYUSDT'||$('interval').value==='15m'||!gexLayer?.needsHedgeM15?.())return;
   const feed=hedgeM15Feed,wall=Date.now();
-  if(feed.pending||wall-feed.attempt<(feed.error?15000:2800))return;
+  const clock=nfNy(wall+serverOffsetMs),marketOpen=tradingDay(clock.day)&&clock.minute>=570&&clock.minute<closeMinute(clock.day),phase=clock.day+':'+(marketOpen?'RTH':clock.minute<570?'PRE':'POST');
+  if(!marketOpen&&feed.phase===phase&&!feed.error)return;
+  if(feed.pending||wall-feed.attempt<(feed.error?(marketOpen?15000:60000):2800))return;
   feed.pending=true;feed.attempt=wall;
   try{
     const step=STEPS['15m'],limit=feed.bars.length&&wall-feed.at<step*2?3:100;
@@ -794,7 +796,7 @@ async function refreshWeeklyHedgeM15(){
     const fresh=parseKlines(raw,Date.now()+serverOffsetMs,step,{includeOpen:true});
     if(!fresh.length)throw Error('Chưa có nến M15');
     const merged=new Map(feed.bars.map(b=>[b.t,b]));for(const b of fresh)merged.set(b.t,b);
-    feed.bars=[...merged.values()].sort((a,b)=>a.t-b.t).slice(-192);feed.at=Date.now();feed.error=false;
+    feed.bars=[...merged.values()].sort((a,b)=>a.t-b.t).slice(-192);feed.at=Date.now();feed.updatedAt=feed.at+serverOffsetMs;feed.phase=phase;feed.error=false;
   }catch{feed.error=true;}finally{feed.pending=false;gexLayer?.refreshHedge?.();}
 }
 

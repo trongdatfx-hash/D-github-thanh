@@ -1,4 +1,4 @@
-import {HEDGE_MODES,weeklyHedgeSpectrum,hedgeSummary,drawHedge} from './gex-weekly-hedge.mjs?v=20261231-weekly-hedge-main1';
+import {HEDGE_MODES,weeklyHedgeSpectrum,hedgePriceReference,hedgeSummary,drawHedge} from './gex-weekly-hedge.mjs?v=20261231-weekly-hedge-opt1';
 import {mountPam} from './pam-ui.mjs?v=20261231-live-label2';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
 import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam5';
@@ -391,7 +391,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   const strikeDetails=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,find(`[data-strikes="${symbol}"]`)]));
   const messages={dex:{},gex:{}};
   const datasets={dex:{},gex:{}};
-  let lines={},hedgeData={}, savedKey='', savedId='', busy=false, lastSlot='', budget=null, restoring=false, initialized=false;
+  let lines={},hedgeData={},renderedExpiry=null, savedKey='', savedId='', busy=false, lastSlot='', budget=null, restoring=false, initialized=false;
   const pausedInMemory=new Map();
   let scheduleDay='', scheduleText='', pamLayer=null;
 
@@ -452,21 +452,22 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const {width,height}=mediaSize;
     const layout=layoutFor(width,state);
     const {mobile,half,centers}=layout;
-    const day=ny(Date.now()).day;
+    const day=ny(Date.now()).day,expiry=profileView==='gex'?expectedExpiry():null;
     const measure=value=>price.priceToCoordinate(value);
     for(const [i,symbol] of DEX_SYMBOLS.entries()){
       const x=centers[i];
       if(profileView!=='gex'){
         const data=hedgeData[symbol]??{symbol,mode:profileView,ref:{status:'CHỜ GEX',live:false},rows:[],peak:null,max:0};
         drawHedge({context:ctx,mediaSize,layout:{x,half,font:mobile?10:12,rowPixels:mobile?4:5,mobile},data,priceToY:measure});
-      }else drawDexLine(ctx,{x,half,font:mobile?10:12,height,showCurve:curveToggle.checked,showSolid:mode!=='gex'||solidToggle.checked},symbol,datasets[mode][symbol],lastCalls[mode][symbol],lines[symbol],measure,day,mode);
+      }else {const snapshot=mappedSnapshot(symbol,expiry);drawDexLine(ctx,{x,half,font:mobile?10:12,height,showCurve:curveToggle.checked,showSolid:solidToggle.checked},symbol,snapshot,lastCalls[mode][symbol],snapshot&&renderedExpiry===expiry?lines[symbol]:null,measure,day,mode);}
     }
   });
   price.attachPrimitive(primitive);
 
-  function mappedSnapshot(symbol){
+  function expectedExpiry(now=Date.now()){return weeklyExpiry(dexRequestSession(now).day);}
+  function mappedSnapshot(symbol,expiry=expectedExpiry()){
     const snapshot=datasets[mode][symbol], spy=datasets[mode].SPY;
-    if(mode==='gex'&&snapshot?.expiry!==weeklyExpiry(dexRequestSession(Date.now()).day))return null;
+    if(mode==='gex'&&snapshot?.expiry!==expiry)return null;
     if(mode==='gex'&&symbol==='SPX'&&snapshot&&spy&&snapshot.date===spy.date&&snapshot.expiry===spy.expiry&&!spy.referenceFallback){
       return {...snapshot,reference:spy.reference};
     }
@@ -477,8 +478,12 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const active=profileView!=='gex';hedgeHelp.hidden=hedgeReadout.hidden=!active;
     if(!active){hedgeData={};return;}
     const state=context(),now=state.now??Date.now();
-    hedgeHelp.textContent=profileView==='hedge'?'H = −GEX tuần × % thân nến M15 SPYUSDT LIVE trong RTH. Xanh mua, đỏ bán. GEX cũ chỉ là tham chiếu, không phải lệnh dealer thực tế. Viền vàng MAX = strike có |H| lớn nhất trong phạm vi chọn, không phải strike gần giá. Hai biên PAM vẫn dùng GEX gốc.':'H↑ = −0,1 × GEX tuần; H↓ = +0,1 × GEX tuần. Không cần nến giá. Xanh mua, đỏ bán. Viền vàng: strike có |H| lớn nhất. Hai biên PAM vẫn dùng GEX gốc.';
-    hedgeData=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,weeklyHedgeSpectrum(mappedSnapshot(symbol),state,range,profileView,now)]));
+    setText(hedgeHelp,profileView==='hedge'?'H = −GEX tuần × % thân nến M15 SPYUSDT LIVE trong RTH. Xanh mua, đỏ bán. GEX cũ chỉ là tham chiếu, không phải lệnh dealer thực tế. Viền vàng MAX = strike có |H| lớn nhất trong phạm vi chọn, không phải strike gần giá. Hai biên PAM vẫn dùng GEX gốc.':'H↑ = −0,1 × GEX tuần; H↓ = +0,1 × GEX tuần. Không cần nến giá. Xanh mua, đỏ bán. Viền vàng: strike có |H| lớn nhất. Hai biên PAM vẫn dùng GEX gốc.');
+    if(!toggle.checked||state.symbol!=='SPYUSDT'){hedgeData={};setText(hedgeReadout,'ĐÃ TẮT PHỔ hoặc chart không phải SPYUSDT');return;}
+    const expiry=expectedExpiry(now),snapshots=DEX_SYMBOLS.map(symbol=>[symbol,mappedSnapshot(symbol,expiry)]);
+    if(!snapshots.some(([,snapshot])=>snapshot)){hedgeData={};setText(hedgeReadout,'SPX: CHỜ GEX\nSPY: CHỜ GEX');return;}
+    const hedgeState=profileView==='hedge'?{...state,hedgePriceRef:hedgePriceReference(state,now)}:state;
+    hedgeData=Object.fromEntries(snapshots.map(([symbol,snapshot])=>[symbol,weeklyHedgeSpectrum(snapshot,hedgeState,range,profileView,now)]));
     setText(hedgeReadout,DEX_SYMBOLS.map(symbol=>symbol+': '+hedgeSummary(hedgeData[symbol])).join('\n'));
   }
   let weeklyTargetCache=null;
@@ -500,6 +505,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   }
 
   function repaint(){
+    renderedExpiry=expectedExpiry();
     const original=profileView==='gex';
     solidSwitch.style.display=original?'flex':'none';
     fieldSwitch.hidden=legend.hidden=!original;
@@ -508,10 +514,10 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     legend.style.display=original&&fieldToggle.checked?'block':'none';
     syncWeeklyHedge();
     lines=Object.fromEntries(DEX_SYMBOLS.map(symbol=>{
-      const snapshot=mappedSnapshot(symbol);
+      const snapshot=mappedSnapshot(symbol,renderedExpiry);
       const strikes=dexLinePoints(snapshot,range);
       const rows=dexRowsInRange(snapshot,range);
-      return [symbol,{strikes,curve:smoothDexLine(strikes),rows,all:dexTotals(snapshot?.rows??[]),local:dexTotals(rows)}];
+      return [symbol,{strikes,curve:original?smoothDexLine(strikes):[],rows,all:dexTotals(snapshot?.rows??[]),local:dexTotals(rows)}];
     }));
     for(const symbol of DEX_SYMBOLS){
       const model=lines[symbol], node=totals[symbol];
@@ -622,13 +628,13 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     setText(usage,'GEX tự động '+attempts+'/'+DEX_AUTO_LIMIT+' · Toàn hệ thống tự động tối đa '+(pamLayer?.autoEnabled()?PAM_AUTO_LIMIT:DEX_AUTO_LIMIT)+' · Thiết bị '+u.attempts+'/50'+account);
   }
   function present(){
-    const day=ny(Date.now()).day;
-    let stale=false, available=0;
+    const now=Date.now(),day=ny(now).day,expiry=expectedExpiry(now);
+    let stale=false, available=0,stored=0;
     for(const symbol of DEX_SYMBOLS){
       const snapshot=datasets[mode][symbol], pause=paused(savedId,symbol,mode);
-      if(snapshot)available++;
-      const expectedExpiry=weeklyExpiry(dexRequestSession(Date.now()).day);
-      const prior=Boolean(snapshot && (snapshot.date!==day||snapshot.expiry!==expectedExpiry||snapshot.delayed||snapshot.referenceFallback));
+      if(snapshot)stored++;
+      if(snapshot?.expiry===expiry)available++;
+      const prior=Boolean(snapshot && (snapshot.date!==day||snapshot.expiry!==expiry||snapshot.delayed||snapshot.referenceFallback||(profileView!=='gex'&&now-snapshot.timestamp>30*60000)));
       const waiting=prior||Boolean(pause)||!snapshot||Boolean(messages[mode][symbol]?.error);
       stale ||= waiting;
       status[symbol].toggleAttribute('data-stale',waiting);
@@ -641,7 +647,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
         (pause?' · '+pause.reason+' · tự động dừng':messages[mode][symbol]?.text?' · '+messages[mode][symbol].text:''));
     }
     settings.toggleAttribute('data-stale',toggle.checked&&stale);
-    setText(summary,viewLabel()+' · '+weeklyExpiry(dexRequestSession(Date.now()).day)+' · '+(!toggle.checked?'TẮT':available===0?'CHỜ DATA':stale?'KIỂM TRA PHIÊN':'BẬT'));
+    setText(summary,viewLabel()+' · '+expiry+' · '+(!toggle.checked?'TẮT':available===0?'CHỜ DATA':stale?'KIỂM TRA PHIÊN':'BẬT'));
     if(scheduleDay!==day){scheduleDay=day;scheduleText=localAutoSchedule(day);}
     const autoSymbols=selectedAutoSymbols(autoChoice);
     const allPaused=autoSymbols.length>0&&Boolean(savedId)&&autoSymbols.every(symbol=>paused(savedId,symbol,mode));
@@ -652,7 +658,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     saveButton.textContent='Lưu hai phổ '+exposureLabel(mode);
     restoreButton.textContent='Khôi phục phổ '+exposureLabel(mode)+' đã lưu';
     fetchButton.disabled=!initialized||busy||restoring;
-    saveButton.disabled=!initialized||restoring||!available;
+    saveButton.disabled=!initialized||restoring||!stored;
     restoreButton.disabled=!initialized||busy||restoring;
     accountInfo();
   }
@@ -842,10 +848,12 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     canRun:()=>initialized&&!busy&&!restoring
   });
   let displayedDay=ny(Date.now()).day;
+  function ensureExpiry(){if(renderedExpiry!==expectedExpiry()){repaint();return true;}return false;}
   function tick(){
+    if(document.hidden)return;
     const day=ny(Date.now()).day;
     if(day!==displayedDay){displayedDay=day;primitive.redraw();}
-    present();syncWeeklyHedge();if(profileView!=='gex')primitive.redraw();
+    present();if(!ensureExpiry()){syncWeeklyHedge();if(profileView!=='gex')primitive.redraw();}
     pamLayer?.tick();pamLayer?.update();
     if(document.hidden||busy||restoring||pamLayer?.isBusy()||!savedKey||!mayRequest(true)||
         !selectedAutoSymbols(autoChoice).some(symbol=>!paused(savedId,symbol,mode)))return;
@@ -859,7 +867,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   void ready.then(tick);
   setInterval(tick,5000);
   document.addEventListener('visibilitychange',tick);
-  return {update:()=>{syncWeeklyHedge();primitive.redraw();pamLayer?.update();},needsHedgeM15:()=>toggle.checked&&profileView==='hedge',refreshHedge:()=>{if(profileView==='hedge'){syncWeeklyHedge();primitive.redraw();}},async saveSetup(){
+  return {update:()=>{if(!ensureExpiry()){syncWeeklyHedge();primitive.redraw();pamLayer?.update();}},needsHedgeM15:()=>toggle.checked&&profileView==='hedge'&&DEX_SYMBOLS.some(symbol=>Boolean(mappedSnapshot(symbol))),refreshHedge:()=>{if(profileView==='hedge'&&!ensureExpiry()){syncWeeklyHedge();primitive.redraw();}},async saveSetup(){
     await ready;
     return {version:14,pam:pamLayer?.saveSetup(),source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,profileView,profileViewVersion:2,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,panelOpen:settings.open};
   }};
