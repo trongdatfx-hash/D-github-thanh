@@ -35,7 +35,7 @@ function scoreReadout(score,fallback='CHỜ ĐIỂM'){
 function onDay(snapshot,plan){return snapshot?.target===plan.target&&snapshot.source===plan.source;}
 function rangeIntersects(y0,y1,height){return Number.isFinite(y0)&&Number.isFinite(y1)&&Math.max(y0,y1)>=0&&Math.min(y0,y1)<=height;}
 
-export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,getKey,afterAccepted,onUsage,canRun,batchLock,layoutFor=(width,state,pam)=>spectrumLayout(width,null,{weekly:false,pam}),onLayoutChange=()=>{}}){
+export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,getKey,afterAccepted,onUsage,canRun,batchLock,getWeeklyTargets=()=>({top:null,bottom:null,source:'',old:false}),layoutFor=(width,state,pam)=>spectrumLayout(width,null,{weekly:false,pam}),onLayoutChange=()=>{}}){
   const preferences=getPrefs();
   const ext=chartSetup?.gex?.pam;
   let enabled=typeof preferences.enabled==='boolean'?preferences.enabled:ext?.enabled??true;
@@ -57,7 +57,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   if(weekly)weekly.after(label);else document.querySelector('.toggles')?.append(label);
   const toggle=label.querySelector('input');toggle.checked=enabled;
   const panel=document.createElement('fieldset');panel.className='pam-panel';
-  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE và pane PAM</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp nguồn từ 08:00 ET + GEX 5DTE động 4 lần RTH</label><button type="button" data-pam-fetch>Nạp PAM hiện tại / thử lại nguồn thiếu</button><button type="button" data-pam-live-gamma>Cập nhật GEX PAM ngay (1 API)</button><button type="button" data-pam-save-source>Lưu data nguồn PAM</button><label>Bản PAM đã lưu<select data-pam-saved></select></label><button type="button" data-pam-restore-source>Nạp data PAM đã lưu</button><button type="button" data-pam-return-live>Quay về PAM hiện tại</button><small data-pam-backup-status role="status"></small><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím (5 phiên đã đóng) · GEX 5DTE động tại 09:36, 10:06, 10:36, 11:06 ET · NDF RTH phiên trước (Free không có NDF live) · PAM ±100. Dải ±20 là ngưỡng thử nghiệm.</small>';
+  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE và pane PAM</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp nguồn từ 08:00 ET + GEX 5DTE động 4 lần RTH</label><button type="button" data-pam-fetch>Nạp PAM hiện tại / thử lại nguồn thiếu</button><button type="button" data-pam-live-gamma>Cập nhật GEX PAM ngay (1 API)</button><button type="button" data-pam-save-source>Lưu data nguồn PAM</button><label>Bản PAM đã lưu<select data-pam-saved></select></label><button type="button" data-pam-restore-source>Nạp data PAM đã lưu</button><button type="button" data-pam-return-live>Quay về PAM hiện tại</button><small data-pam-backup-status role="status"></small><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím (5 phiên đã đóng) · GEX 5DTE động tại 09:36, 10:06, 10:36, 11:06 ET · NDF RTH phiên trước (Free không có NDF live) · Hai biên lấy GEX tuần SPX/SPY, không đổi điểm PAM ±100. Dải ±20 là ngưỡng thử nghiệm.</small>';
   panel.style.cssText='display:grid;gap:6px;padding:8px;border:1px solid #6b5e8d;border-radius:6px;min-width:0';
   settings.querySelector('.dex-panel').append(panel);
   const find=s=>panel.querySelector(s),show=find('[data-pam-show]'),auto=find('[data-pam-auto]'),button=find('[data-pam-fetch]'),status=find('[data-pam-status]'),biasNode=find('[data-pam-bias]'),flowNode=find('[data-pam-flow]'),quotaNode=find('[data-pam-quota]');
@@ -344,17 +344,18 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const state=context();
     if(!enabled||state.symbol!=='SPYUSDT'||mediaSize.width<180)return;
     const s=active(),last=state.bars?.at(-1);
-    if(!s||!last||!Number.isFinite(last.c))return;
+    if(!last||!Number.isFinite(last.c))return;
     const {width,height}=mediaSize;
     const visible=chart.timeScale().getVisibleRange?.();
-    if(visible&&Number(visible.to)*1000+(state.step??900000)<s.availableAt)return;
-    const stale=backupViewStale(s),score=state.live&&!stale?pamScore(s,last.c):null,direction=pamState(score,s.flow);
+    if(visible&&Number(visible.to)*1000+(state.step??900000)<last.t-(state.step??900000))return;
+    const stale=backupViewStale(s),score=s&&state.live&&!stale?pamScore(s,last.c):null,direction=pamState(score,s?.flow);
+    const targets=viewBackup?{}:getWeeklyTargets(state);
     const profile=layoutFor(width,state,enabled)?.pam;
     if(!profile)return;
     const {left:profileLeft,width:profileWidth,dpStart,dpWidth,axis,gWidth}=profile;
     const small=profileWidth<120,header=42;
-    const maxD=Math.max(1,...s.zones.map(z=>z.volume)),maxG=Math.max(1,...s.zones.map(z=>Math.abs(z.gamma)));
-    const priceY=p=>price.priceToCoordinate(p+s.offset);
+
+    const priceY=p=>price.priceToCoordinate(p+(s?.offset??0));
     ctx.font=(small?'10':'11')+'px system-ui,sans-serif';
     ctx.textBaseline='top';ctx.textAlign='left';
 
@@ -362,11 +363,11 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     // Do not anchor to first post-snapshot candle: it can be behind the spectra.
     const bandRight=profileLeft-4;
     const bandLeft=Math.max(2,bandRight-Math.max(120,Math.min(320,width*.35)));
-    if(score?.usable&&bandRight>bandLeft+10&&state.live){
+    if(targets.source&&bandRight>bandLeft+10&&state.live){
       const labels=[];
-      for(const [z,c,name] of [[score.top,'#36e3b1','↑ PAM'],[score.bottom,'#ff6870','↓ PAM']]){
+      for(const [z,c,name] of [[targets.top,'#36e3b1','↑ PAM tuần'],[targets.bottom,'#ff6870','↓ PAM tuần']]){
         if(!z)continue;
-        const lo=priceY(z.low),hi=priceY(z.high),middle=priceY(z.price);
+        const lo=price.priceToCoordinate(z.low),hi=price.priceToCoordinate(z.high),middle=price.priceToCoordinate(z.price);
         if(!Number.isFinite(middle))continue;
         const intersects=rangeIntersects(lo,hi,height);
         if(intersects){
@@ -381,7 +382,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
         }
         // If offscreen, label the actual target price at the edge, never an invented band.
         const edge=middle<0?' ↑':middle>height?' ↓':'';
-        const text=name+' '+fmt.format(z.price+s.offset)+edge;
+        const text=name+' '+fmt.format(z.price)+(targets.old?' · CŨ':'')+edge;
         const available=bandRight-bandLeft-8;
         const tw=Math.min(available,ctx.measureText(text).width);
         labels.push({text,c,tw,x:bandRight-tw-4,y:Math.max(2,Math.min(height-17,middle-14))});
@@ -397,6 +398,8 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
       }
     }
 
+    if(!s)return;
+    const maxD=Math.max(1,...s.zones.map(z=>z.volume)),maxG=Math.max(1,...s.zones.map(z=>Math.abs(z.gamma)));
     ctx.save();ctx.beginPath();ctx.rect(profileLeft,0,profileWidth,height);ctx.clip();
     ctx.fillStyle='rgba(8,18,32,.34)';ctx.fillRect(profileLeft,0,profileWidth,height);
     ctx.fillStyle='#091526';ctx.fillRect(profileLeft,0,profileWidth,header);
@@ -440,24 +443,25 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     status.style.color=fresh?'#acd8c4':'#e7b35a';
     const state=context(),last=state.bars?.at(-1),score=fresh&&state.symbol==='SPYUSDT'&&state.live?pamScore(s,last?.c):null;
     const direction=pamState(score,s?.flow);
+    const targets=viewBackup?{}:getWeeklyTargets(state);
     setText(biasNode,stale?'PAM CŨ · '+s.source+' · chỉ xem phổ':score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+direction.label:'PAM · '+(fresh?'chờ giá live / ngoài vùng':'chờ snapshot đúng phiên'));
     biasNode.style.color=stale?'#e7b35a':direction.color;
     chartBias.hidden=!enabled||state.symbol!=='SPYUSDT';
     chartBias.style.display=chartBias.hidden?'none':'inline-flex';
     setText(chartBias,stale?'PAM CŨ · '+s.source:scoreReadout(score,!fresh?'CHỜ DATA':!state.live?'CHỜ GIÁ LIVE':'NGOÀI VÙNG'));
     chartBias.style.color=stale?'#e7b35a':direction.color;
-    setText(gammaChip,!fresh?'GEX — · NDF T-1':(viewBackup?'BẢN LƯU · ':'')+(intraday?'GEX '+(gammaFresh?'':'TRỄ ')+new Date(s.gammaAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' · '+age+'p':'GEX T-1')+' · NDF T-1');
+    setText(gammaChip,!fresh?'GEX 5DTE — · NDF T-1':(viewBackup?'BẢN LƯU · ':'')+(intraday?'GEX 5DTE '+(gammaFresh?'':'TRỄ ')+new Date(s.gammaAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' · '+age+'p':'GEX 5DTE T-1')+' · NDF T-1');
     gammaChip.style.color=fresh&&gammaFresh&&!viewBackup?'#36e3b1':'#e7b35a';
-    gammaChip.title=s?'GEX nguồn '+gammaTime+' VN; nạp '+stamp(s.availableAt)+' VN. NDF và Dark Pool: '+s.source+'. '+(s.referenceFallback?'Quy đổi SPYUSDT xấp xỉ.':''):'Chờ dữ liệu GEX và NDF của phiên phù hợp.';
+    gammaChip.title=s?'GEX 5DTE cho điểm PAM · nguồn '+gammaTime+' VN; nạp '+stamp(s.availableAt)+' VN. NDF và Dark Pool: '+s.source+'. '+(s.referenceFallback?'Quy đổi SPYUSDT xấp xỉ.':''):'Chờ dữ liệu GEX và NDF của phiên phù hợp.';
     chartBias.title=stale?'Bản lưu phiên '+s.source+'; không tính điểm PAM cho phiên hiện tại.':score?.usable?direction.label+' · NDF phiên RTH trước':fresh?'Chờ giá live hoặc giá ngoài vùng ảnh hưởng PAM.':'Chờ Dark Pool, GEX 5DTE và Net Delta phiên phù hợp.';
     targetStrip.hidden=chartBias.hidden;
     targetStrip.style.display=targetStrip.hidden?'none':'inline-flex';
-    for(const [chip,z,name] of [[topChip,score?.top,'↑ PAM trên'],[bottomChip,score?.bottom,'↓ PAM dưới']]){
-      setText(chip,name+' '+(z?fmt.format(z.price+s.offset):'—'));
-      chip.title=z?'Vùng hút hiện tại: '+fmt.format(z.low+s.offset)+' – '+fmt.format(z.high+s.offset)+'; tâm '+fmt.format(z.price+s.offset):score?.usable?'Không có vùng hút dương đủ điều kiện ở phía này.':stale?'Bản PAM cũ; không hiển thị mục tiêu live.':'Chờ đủ nguồn PAM và giá live.';
-      chip.style.opacity=z?'1':'.65';
+    for(const [chip,z,name] of [[topChip,targets.top,'↑ PAM trên'],[bottomChip,targets.bottom,'↓ PAM dưới']]){
+      setText(chip,name+' tuần '+(z?fmt.format(z.price)+(targets.old?' · CŨ':''):'—'));
+      chip.title=z?'GEX tuần '+targets.source+' · đáo hạn '+targets.expiry+' · '+targets.stamp+' VN; vùng '+fmt.format(z.low)+' – '+fmt.format(z.high)+'; tâm '+fmt.format(z.price)+(targets.old?' · snapshot cũ hoặc quy đổi xấp xỉ':''):targets.source?'Không có GEX dương tuần đủ điều kiện ở phía này.':'Chờ GEX tuần đúng kỳ hoặc giá live.';
+      chip.style.opacity=z?(targets.old?'.8':'1'):'.65';
     }
-    const targetText=score?.usable?' · Trên '+(score.top?fmt.format(score.top.price+s.offset):'—')+' / Dưới '+(score.bottom?fmt.format(score.bottom.price+s.offset):'—'):'';
+    const targetText=targets.source?' · GEX tuần '+targets.source+(targets.old?' CŨ':'')+' · Trên '+(targets.top?fmt.format(targets.top.price):'—')+' / Dưới '+(targets.bottom?fmt.format(targets.bottom.price):'—'):' · Chờ biên GEX tuần';
     setText(flowNode,s?'NDF RTH '+s.source+': '+displaySigned(s.flow.total/1e9)+' tỷ USD · 4 M15 cuối '+displaySigned(s.flow.last4/1e9)+' tỷ'+targetText+(s.referenceFallback?' · quy đổi SPYUSDT xấp xỉ':''):'Net Delta · chưa có dữ liệu');
     const u=readUsage(),attempts=Object.values(draft?.claims??{}).reduce((n,c)=>n+(c.attempts??0),0),liveAttempts=Object.values(liveDraft?.claims??{}).reduce((n,c)=>n+(c.attempts??0),0);
     setText(quotaNode,'PAM nền '+attempts+' lượt · GEX động '+liveAttempts+' lượt · tự động tối đa 7 · toàn hệ thống tự động ≤'+PAM_AUTO_LIMIT+'/50 lượt/ngày UTC'+(u.accountUsed==null?'':' · Tài khoản '+u.accountUsed+'/'+u.accountLimit));
