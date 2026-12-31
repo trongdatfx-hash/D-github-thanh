@@ -33,8 +33,8 @@ function scoreReadout(score,fallback='CHỜ ĐIỂM'){
   return score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+(score.value>20?'HÚT LÊN':score.value< -20?'HÚT XUỐNG':'CÂN BẰNG'):'PAM · '+fallback;
 }
 function onDay(snapshot,plan){return snapshot?.target===plan.target&&snapshot.source===plan.source;}
-// Both cumulative lines are RTH-only. Whitespace outside RTH prevents
-// bridging separate sessions. SPY uses its signed raw taker quote flow.
+// Both cumulative lines are RTH-only. Render each contiguous run separately.
+// SPY uses its signed raw taker quote flow.
 export function spyTakerNdf(bars,step,sessionClose=closeMinute,nyClock=pamNY,isRth=pamRth){
   if(!(step>0))return [];
   let session='',total=0,previous=null;
@@ -56,6 +56,19 @@ export function spyTakerNdf(bars,step,sessionClose=closeMinute,nyClock=pamNY,isR
 }
 function rthNdfLine(points,sessionClose=closeMinute,isRth=pamRth){
   return points.map(p=>Number.isFinite(p.value)&&isRth(p.time*1000,sessionClose)?p:{time:p.time});
+}
+
+function splitRthRuns(points,step){
+  const runs=[];let run=[],previous=null;
+  for(const p of points){
+    if(!Number.isFinite(p.value)||(previous!==null&&p.time-previous!==step/1000)){
+      if(run.length)runs.push(run);
+      run=[];previous=null;
+    }
+    if(Number.isFinite(p.value)){run.push(p);previous=p.time;}
+  }
+  if(run.length)runs.push(run);
+  return runs;
 }
 
 function rangeIntersects(y0,y1,height){return Number.isFinite(y0)&&Number.isFinite(y1)&&Math.max(y0,y1)>=0&&Math.min(y0,y1)<=height;}
@@ -324,16 +337,18 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const before=chart.panes(),factors=before.map(p=>p.getStretchFactor?.()??1);
     const count=before.length;
     const signedLine={baseValue:{type:'price',price:0},topLineColor:'#36e3b1',bottomLineColor:'#ff6870',topFillColor1:'transparent',topFillColor2:'transparent',bottomFillColor1:'transparent',bottomFillColor2:'transparent',lineWidth:2};
-    const spyTaker=chart.addSeries(L.BaselineSeries,{...signedLine,priceScaleId:'right',lineStyle:L.LineStyle?.Solid??0,
+    const spyOptions={...signedLine,priceScaleId:'right',lineStyle:L.LineStyle?.Solid??0,
       priceLineVisible:false,lastValueVisible:true,title:'Σ C Taker NF SPY',
-      priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'M'}},count);
+      priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'M'}};
+    const spyTaker=chart.addSeries(L.BaselineSeries,spyOptions,count);
     const flow=chart.addSeries(L.HistogramSeries,{priceScaleId:'left',title:'NDF M15',base:0,priceLineVisible:false,lastValueVisible:false,
       priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'B'}},count);
-    const cumulative=chart.addSeries(L.BaselineSeries,{...signedLine,priceScaleId:'left',lineStyle:L.LineStyle?.Dashed??2,title:'NDF Σ',priceLineVisible:false,lastValueVisible:false,
-      priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'B'}},count);
+    const ndfOptions={...signedLine,priceScaleId:'left',lineStyle:L.LineStyle?.Dashed??2,title:'NDF Σ',priceLineVisible:false,lastValueVisible:false,
+      priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'B'}};
+    const cumulative=chart.addSeries(L.BaselineSeries,ndfOptions,count);
     spyTaker.priceScale().applyOptions({autoScale:true,visible:true,scaleMargins:{top:.12,bottom:.12}});
     flow.priceScale().applyOptions({autoScale:true,visible:true,scaleMargins:{top:.12,bottom:.12}});
-    series={spyTaker,flow,cumulative,index:count,showsLiveValue:true};
+    series={spyTaker,flow,cumulative,spyOptions,ndfOptions,spyRuns:[],ndfRuns:[],index:count,showsLiveValue:true};
     try{
       const panes=chart.panes(),saved=chartSetup?.paneHeightRatios;
       if(Array.isArray(saved)&&saved.length===panes.length&&saved.every(n=>Number.isFinite(n)&&n>0))
@@ -347,10 +362,17 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   }
   function removePane(){
     if(!series)return;
-    const {spyTaker,flow,cumulative,index}=series;series=null;
-    for(const s of [spyTaker,flow,cumulative])try{chart.removeSeries(s);}catch{}
+    const {spyTaker,flow,cumulative,spyRuns,ndfRuns,index}=series;series=null;
+    for(const s of [spyTaker,flow,cumulative,...spyRuns,...ndfRuns])try{chart.removeSeries(s);}catch{}
     try{if(chart.panes().length>index&&chart.panes()[index]?.getSeries?.().length===0)chart.removePane(index);}catch{}
     lastSignature='';
+  }
+  function updateRuns(anchor,pool,options,points,step){
+    const runs=splitRthRuns(points,step),latest=runs.pop()??[];
+    anchor.setData(latest);
+    while(pool.length>runs.length)chart.removeSeries(pool.pop());
+    while(pool.length<runs.length)pool.push(chart.addSeries(L.BaselineSeries,{...options,title:'',lastValueVisible:false},series.index));
+    runs.forEach((run,i)=>pool[i].setData(run));
   }
   function refreshPane(state){
     const visible=enabled&&state.symbol==='SPYUSDT';
@@ -363,8 +385,9 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     const showLiveValue=Boolean(last&&pamRth(last.t,closeMinute));
     if(series.showsLiveValue!==showLiveValue){series.spyTaker.applyOptions({lastValueVisible:showLiveValue});series.showsLiveValue=showLiveValue;}
     const data=paneData(viewBackup?[viewBackup.snapshot]:[...record.archive,...record.liveArchive],bars,step,Date.now());
-    // Whitespace points keep Net Delta session gaps and avoid invented values.
-    series.spyTaker.setData(spyTakerNdf(bars,step));series.flow.setData(data.flow);series.cumulative.setData(rthNdfLine(data.cumulative));
+    updateRuns(series.spyTaker,series.spyRuns,series.spyOptions,spyTakerNdf(bars,step),step);
+    series.flow.setData(data.flow);
+    updateRuns(series.cumulative,series.ndfRuns,series.ndfOptions,rthNdfLine(data.cumulative),step);
   }
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize})=>{
     const state=context();
