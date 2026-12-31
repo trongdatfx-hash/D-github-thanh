@@ -33,6 +33,27 @@ function scoreReadout(score,fallback='CHỜ ĐIỂM'){
   return score?.usable?'PAM '+displaySigned(Math.round(score.value))+' · '+(score.value>20?'HÚT LÊN':score.value< -20?'HÚT XUỐNG':'CÂN BẰNG'):'PAM · '+fallback;
 }
 function onDay(snapshot,plan){return snapshot?.target===plan.target&&snapshot.source===plan.source;}
+// Same signed taker quote flow as the SPY C Taker NF histogram, but cumulative
+// over each New York session (not reset by SPY V color). RTH starts from zero,
+// so its trajectory can be compared directly with the options NDF session total.
+export function spyTakerNdf(bars,step,sessionClose=closeMinute,nyClock=pamNY){
+  if(!(step>0))return [];
+  let session='',total=0,previous=null;
+  const result=[];
+  for(const b of (bars??[]).slice(-10000)){
+    if(!Number.isFinite(b.t))continue;
+    const {day,minute}=nyClock(b.t);
+    const phase=minute<570?'PRE':minute<sessionClose(day)?'RTH':'POST';
+    const key=day+'|'+phase;
+    if(key!==session||previous!==null&&b.t-previous!==step){total=0;session=key;}
+    previous=b.t;
+    if(!Number.isFinite(b.net)){total=0;result.push({time:b.t/1000});continue;}
+    total+=b.net;
+    result.push({time:b.t/1000,value:total/1e6});
+  }
+  return result;
+}
+
 function rangeIntersects(y0,y1,height){return Number.isFinite(y0)&&Number.isFinite(y1)&&Math.max(y0,y1)>=0&&Math.min(y0,y1)<=height;}
 
 export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,profileStore,request,readUsage,cooldown,fetchTargetReference,getKey,afterAccepted,onUsage,canRun,batchLock,getWeeklyTargets=()=>({top:null,bottom:null,source:'',old:false}),layoutFor=(width,state,pam)=>spectrumLayout(width,null,{weekly:false,pam}),onLayoutChange=()=>{}}){
@@ -57,7 +78,7 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   if(weekly)weekly.after(label);else document.querySelector('.toggles')?.append(label);
   const toggle=label.querySelector('input');toggle.checked=enabled;
   const panel=document.createElement('fieldset');panel.className='pam-panel';
-  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE và pane PAM</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp nguồn từ 08:00 ET + GEX 5DTE động 4 lần RTH</label><button type="button" data-pam-fetch>Nạp PAM hiện tại / thử lại nguồn thiếu</button><button type="button" data-pam-live-gamma>Cập nhật GEX PAM ngay (1 API)</button><button type="button" data-pam-save-source>Lưu data nguồn PAM</button><label>Bản PAM đã lưu<select data-pam-saved></select></label><button type="button" data-pam-restore-source>Nạp data PAM đã lưu</button><button type="button" data-pam-return-live>Quay về PAM hiện tại</button><small data-pam-backup-status role="status"></small><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím (5 phiên đã đóng) · GEX 5DTE động tại 09:36, 10:06, 10:36, 11:06 ET · NDF RTH phiên trước (Free không có NDF live) · Hai biên lấy GEX tuần SPX/SPY, không đổi điểm PAM ±100. Dải ±20 là ngưỡng thử nghiệm.</small>';
+  panel.innerHTML='<legend>DVP Price Attraction Map</legend><label class="dex-toggle"><input type="checkbox" data-pam-show> Phổ Dark Pool + GEX 5DTE và pane NDF</label><label class="dex-toggle"><input type="checkbox" data-pam-auto> Tự nạp nguồn từ 08:00 ET + GEX 5DTE động 4 lần RTH</label><button type="button" data-pam-fetch>Nạp PAM hiện tại / thử lại nguồn thiếu</button><button type="button" data-pam-live-gamma>Cập nhật GEX PAM ngay (1 API)</button><button type="button" data-pam-save-source>Lưu data nguồn PAM</button><label>Bản PAM đã lưu<select data-pam-saved></select></label><button type="button" data-pam-restore-source>Nạp data PAM đã lưu</button><button type="button" data-pam-return-live>Quay về PAM hiện tại</button><small data-pam-backup-status role="status"></small><small data-pam-status role="status"></small><strong data-pam-bias></strong><small data-pam-flow></small><small data-pam-quota></small><small>DP tím (5 phiên đã đóng) · GEX 5DTE động tại 09:36, 10:06, 10:36, 11:06 ET · NDF RTH phiên trước (Free không có NDF live) · Hai biên lấy GEX tuần SPX/SPY, không đổi điểm PAM ±100. Pane NDF: xanh lam = Σ C Taker NF SPY (triệu USDT), reset lúc mở/đóng RTH và ngày NY mới; vàng = NDF options (tỷ USD). Hai trục độc lập, không so giao cắt. Nến gắn phiên theo giờ mở.</small>';
   panel.style.cssText='display:grid;gap:6px;padding:8px;border:1px solid #6b5e8d;border-radius:6px;min-width:0';
   settings.querySelector('.dex-panel').append(panel);
   const find=s=>panel.querySelector(s),show=find('[data-pam-show]'),auto=find('[data-pam-auto]'),button=find('[data-pam-fetch]'),status=find('[data-pam-status]'),biasNode=find('[data-pam-bias]'),flowNode=find('[data-pam-flow]'),quotaNode=find('[data-pam-quota]');
@@ -295,21 +316,19 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     }
   }
   function addPane(){
-    if(series||!L?.BaselineSeries||!L?.HistogramSeries||!L?.LineSeries)return;
+    if(series||!L?.HistogramSeries||!L?.LineSeries)return;
     const before=chart.panes(),factors=before.map(p=>p.getStretchFactor?.()??1);
     const count=before.length;
-    const pam=chart.addSeries(L.BaselineSeries,{baseValue:{type:'price',price:0},priceScaleId:'right',
-      topLineColor:'#36e3b1',bottomLineColor:'#ff6870',topFillColor1:'rgba(54,227,177,.14)',topFillColor2:'rgba(54,227,177,0)',
-      bottomFillColor1:'rgba(255,104,112,0)',bottomFillColor2:'rgba(255,104,112,.14)',lineWidth:2,priceLineVisible:false,lastValueVisible:true,title:'PAM',
-      autoscaleInfoProvider:()=>({priceRange:{minValue:-100,maxValue:100}}),priceFormat:{type:'custom',minMove:1,formatter:x=>x.toFixed(0)}},count);
+    const spyTaker=chart.addSeries(L.LineSeries,{priceScaleId:'right',color:'#62baff',lineWidth:2,
+      priceLineVisible:false,lastValueVisible:true,title:'Σ C Taker NF SPY',
+      priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'M'}},count);
     const flow=chart.addSeries(L.HistogramSeries,{priceScaleId:'left',title:'NDF M15',base:0,priceLineVisible:false,lastValueVisible:false,
       priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'B'}},count);
     const cumulative=chart.addSeries(L.LineSeries,{priceScaleId:'left',color:'#d6a44e',lineWidth:2,title:'NDF Σ',priceLineVisible:false,lastValueVisible:false,
       priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt.format(x)+'B'}},count);
-    pam.priceScale().applyOptions({autoScale:true,scaleMargins:{top:.1,bottom:.1}});
+    spyTaker.priceScale().applyOptions({autoScale:true,visible:true,scaleMargins:{top:.12,bottom:.12}});
     flow.priceScale().applyOptions({autoScale:true,visible:true,scaleMargins:{top:.12,bottom:.12}});
-    for(const threshold of [-20,20])pam.createPriceLine?.({price:threshold,color:'#9ca9bd',lineWidth:1,lineStyle:L.LineStyle?.Dashed??2,axisLabelVisible:false,title:''});
-    series={pam,flow,cumulative,index:count};
+    series={spyTaker,flow,cumulative,index:count};
     try{
       const panes=chart.panes(),saved=chartSetup?.paneHeightRatios;
       if(Array.isArray(saved)&&saved.length===panes.length&&saved.every(n=>Number.isFinite(n)&&n>0))
@@ -323,8 +342,8 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
   }
   function removePane(){
     if(!series)return;
-    const {pam,flow,cumulative,index}=series;series=null;
-    for(const s of [pam,flow,cumulative])try{chart.removeSeries(s);}catch{}
+    const {spyTaker,flow,cumulative,index}=series;series=null;
+    for(const s of [spyTaker,flow,cumulative])try{chart.removeSeries(s);}catch{}
     try{if(chart.panes().length>index&&chart.panes()[index]?.getSeries?.().length===0)chart.removePane(index);}catch{}
     lastSignature='';
   }
@@ -333,12 +352,12 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
     if(!visible){removePane();return;}
     addPane();if(!series)return;
     const bars=state.bars??[],step=state.step,last=bars.at(-1),first=bars[0];
-    const signature=[archiveRevision,bars.length,first?.t,last?.t,last?.c,step].join('|');
+    const signature=[archiveRevision,bars.length,first?.t,last?.t,last?.net,step].join('|');
     if(signature===lastSignature)return;
     lastSignature=signature;
     const data=paneData(viewBackup?[viewBackup.snapshot]:[...record.archive,...record.liveArchive],bars,step,Date.now());
     // Whitespace points keep Net Delta session gaps and avoid invented values.
-    series.pam.setData(data.pam);series.flow.setData(data.flow);series.cumulative.setData(data.cumulative);
+    series.spyTaker.setData(spyTakerNdf(bars,step));series.flow.setData(data.flow);series.cumulative.setData(data.cumulative);
   }
   const primitive=new SpectrumPrimitive(({context:ctx,mediaSize})=>{
     const state=context();
