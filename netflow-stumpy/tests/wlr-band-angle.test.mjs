@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {angleBandSegments,projectAngleBands,WLR_ANGLE_MODE,WLR_RENKO_DAYS,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
+import {angleBandSegments,projectAngleBands,projectPriceBands,causalAngleRails,WLR_ANGLE_MODE,WLR_RENKO_DAYS,normalizeRenkoBrickAtr} from '../wlr-band-angle.mjs';
 import {mountWlrBandShape} from '../wlr-band-shape-ui.mjs';
 
 const step=900000,t0=Date.UTC(2026,11,18,14,30);
@@ -266,8 +266,8 @@ test('the Renko settings restore together and controls only show in the appropri
   second.restore(null);
   assert.equal(second.select.value,WLR_ANGLE_MODE);
   assert.deepEqual(second.brickSettings(),{brickMode:'auto',brickAtr:.75});
-  assert.equal(added[6].children[0].checked,false);
-  assert.equal(added[9].hidden,false);
+  assert.equal(added[7].children[0].checked,false);
+  assert.equal(added[10].hidden,false);
 });
 
 for (const brickMode of ['auto','manual']) {
@@ -309,3 +309,29 @@ for (const brickMode of ['auto','manual']) {
     assert.deepEqual(view(cap+8),turned);
   });
 }
+
+test('price lock holds actual rail prices across zoom and pan',()=>{
+  const groups=model(turn());
+  for(const g of groups)for(const scale of [1,3,15,100]){
+    const X=t=>(t-t0/1000)/900*7+123, Y=p=>500-p*scale;
+    const projected=projectPriceBands(g,X,Y);
+    for(const s of projected){
+      const orig=g.geometry.segments.find(x=>x.end===s.end);
+      assert.ok(Math.abs((500-s.upper.y2)/scale-orig.resistanceTo)<1e-8);
+      assert.ok(Math.abs((500-s.lower.y2)/scale-orig.supportTo)<1e-8);
+    }
+  }
+});
+test('causal rails match the existing physical fit of each prior closed prefix',()=>{
+  const rows=turn(),candles=candlesFor(rows),atrByTime=new Map(rows.map(r=>[r.t,1]));
+  const snapshot=causalAngleRails(rows,{step,candles,atrByTime,now:rows.at(-1).t+step,brickMode:'auto',stableSpy:true});
+  for(let i=5;i<rows.length;i++){
+    const rail=snapshot.get(rows[i].t);
+    const prefix=model(rows.slice(0,i+1),rows[i].t+step,{candles,atrByTime,brickMode:'auto',stableSpy:true}).at(-1);
+    const last=prefix?.geometry?.segments.at(-1);
+    if(!last)continue;
+    assert.ok(rail);
+    assert.equal(rail.upper,last.resistanceTo);
+    assert.equal(rail.lower,last.supportTo);
+  }
+});

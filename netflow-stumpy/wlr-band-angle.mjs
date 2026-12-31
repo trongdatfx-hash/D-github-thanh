@@ -387,8 +387,59 @@ export function projectAngleBands(model, timeToX, priceToY) {
   });
 }
 
+
+// One snapshot per closed bar, in price units. Replay the same classifier and
+// physical fit as the visible Renko, without the open bar or future pivots.
+// Only the last group is fitted for each snapshot (the full groups are not refit).
+export function causalAngleRails(bands, {step, candles=[], atrByTime=new Map(), brickMode='auto', brickAtr=RENKO_BRICK_ATR.default, stableSpy=true, now=Infinity}={}) {
+  const result=new Map(), candlesByTime=new Map(candles.filter(c=>c.t+step<=now).map(c=>[c.t,c]));
+  const stable=stableSpy&&brickMode==='auto', grouping=stable?STABLE_SPY_GROUPING:STANDARD_GROUPING;
+  const manualAtr=normalizeRenkoBrickAtr(brickAtr);
+  let run=[];
+  for (const row of bands) {
+    if (row.t+step>now) break;
+    const previous=run.at(-1);
+    if (!isBand(row)||!candlesByTime.has(row.t)) {run=[];continue;}
+    if (previous&&(row.t-previous.t!==step||weekStart(row.t)!==weekStart(previous.t))) run=[];
+    run.push(row);
+    const closed=run.length;
+    if (closed<grouping.minSegmentBars+1) continue;
+    const {directions}=renkoDirections(run,closed,atrByTime,brickMode,manualAtr,grouping.flatBars,stable);
+    const {confirmed,tail}=classifySegments(run,directions,closed,closed-1,step,grouping);
+    const last=groupForDisplay(run,[...confirmed,tail],{closed,minimumIndex:closed-2,step,candlesByTime,grouping,stable}).at(-1);
+    if (!last?.geometry) continue;
+    const legs=last.geometry.segments, s=legs.at(-1);
+    if (!s||s.end<=s.start||![s.resistanceTo,s.supportTo].every(finite)) continue;
+    const slope=(s.resistanceTo-s.resistanceFrom)/(s.end-s.start);
+    const groupTrend=legs.reduce((n,leg,i)=>n+(i+1)*leg.direction,0)/(legs.length*(legs.length+1)/2);
+    result.set(row.t,{upper:s.resistanceTo,lower:s.supportTo,slope,groupTrend,legs:legs.length,dir:s.direction});
+  }
+  return result;
+}
+
+// Fixed-price projection: interpolate the original, fitted prices. No pixel
+// refit, so autoscale, zoom and pan cannot change a historical rail's price.
+export function projectPriceBands(model,timeToX,priceToY) {
+  if (!model?.geometry||!model.points?.length) return [];
+  const x=model.points.map(row=>timeToX(row.t/1000));
+  const first=x.findIndex(finite),last=x.findLastIndex(finite);
+  if (first<0||last<=first) return [];
+  const spacing=(x[last]-x[first])/(last-first);
+  if (!(spacing>0)) return [];
+  for(let i=0;i<x.length;i++) if(!finite(x[i]))x[i]=x[first]+(i-first)*spacing;
+  return model.geometry.segments.flatMap(s=>{
+    const start=Math.max(s.start,model.visibleStart??0),end=s.end;
+    if(start>=end)return [];
+    const f=(start-s.start)/(end-s.start);
+    const u1=priceToY(s.resistanceFrom+(s.resistanceTo-s.resistanceFrom)*f),u2=priceToY(s.resistanceTo);
+    const l1=priceToY(s.supportFrom+(s.supportTo-s.supportFrom)*f),l2=priceToY(s.supportTo);
+    if(![u1,u2,l1,l2,x[start],x[end]].every(finite))return [];
+    return [{...s,start,x1:x[start],x2:x[end],upper:{y1:u1,y2:u2},lower:{y1:l1,y2:l2}}];
+  });
+}
+
 export function mountWlrAngleBands({chart, price}) {
-  let groups = [], bandColor = null;
+  let groups = [], bandColor = null, lockPrice = true;
   const primitive = new SpectrumPrimitive(({context, mediaSize}) => {
     if (!groups.length) return;
     const scale = chart.timeScale();
@@ -403,7 +454,7 @@ export function mountWlrAngleBands({chart, price}) {
     for (const model of groups) {
       const left = timeToX(model.points[model.visibleStart ?? 0].t / 1000), right = timeToX(model.points.at(-1).t / 1000);
       if (!finite(left) || !finite(right) || left > mediaSize.width || right < 0) continue;
-      for (const segment of projectAngleBands(model, timeToX, priceToY)) {
+      for (const segment of (lockPrice ? projectPriceBands : projectAngleBands)(model, timeToX, priceToY)) {
         context.setLineDash(segment.confirmedAt === null ? [5, 4] : []);
         const row = model.points[Math.min(segment.end, model.closed - 1)];
         for (const field of ['upper', 'lower']) {
@@ -419,7 +470,7 @@ export function mountWlrAngleBands({chart, price}) {
   });
   price.attachPrimitive(primitive);
   return {
-    update(next, color) {
+    update(next, color, fixedPrice=true) {
       if (!next.length && !groups.length) return;
       groups = next;
       bandColor = color;
