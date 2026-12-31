@@ -5,7 +5,7 @@ let wlrBandShapeControl,wlrAngleLayer,chartSource,renkoInputs;
 let candleRenderInputs;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261129-wedge1';
 let priceWedgeLayer;
-import {mountGex} from './dex-0dte-ui.mjs?v=20261231-weekly-hedge1';
+import {mountGex} from './dex-0dte-ui.mjs?v=20261231-weekly-hedge-main1';
 import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20261231-live-label2';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf,nfOiWeights} from './cluster-taker-nf.mjs?v=20261231-nf-oi1';
@@ -777,10 +777,10 @@ const crossSpyFrames=new Map();
 const hedgeM15Feed={bars:[],at:0,attempt:0,pending:false,error:false};
 function weeklyHedgeContext(){
   const step=STEPS['15m'],now=Date.now()+serverOffsetMs;
-  if($('interval').value==='15m'&&cache?.interval==='15m')return {hedgeBars:cache.SPYUSDT??[],hedgeStep:step,hedgeLive:isChartLive()};
+  if($('interval').value==='15m'&&cache?.interval==='15m')return {hedgeBars:cache.SPYUSDT??[],hedgeStep:step,hedgeLive:isChartLive(),hedgeUpdatedAt:cache.serverTime};
   const recent=hedgeM15Feed.bars,last=recent.at(-1);
   const live=!hedgeM15Feed.error&&Date.now()-hedgeM15Feed.at<15000&&last?.t===Math.floor(now/step)*step;
-  return {hedgeBars:recent,hedgeStep:step,hedgeLive:Boolean(live)};
+  return {hedgeBars:recent,hedgeStep:step,hedgeLive:Boolean(live),hedgeUpdatedAt:hedgeM15Feed.at?hedgeM15Feed.at+serverOffsetMs:null};
 }
 async function refreshWeeklyHedgeM15(){
   if(document.hidden||$('symbol').value!=='SPYUSDT'||$('interval').value==='15m'||!gexLayer?.needsHedgeM15?.())return;

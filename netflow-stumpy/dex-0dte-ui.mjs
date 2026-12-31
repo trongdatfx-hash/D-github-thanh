@@ -1,4 +1,4 @@
-import {HEDGE_MODES,weeklyHedgeSpectrum,hedgeSummary,drawHedge} from './gex-weekly-hedge.mjs?v=20261231-weekly-hedge1';
+import {HEDGE_MODES,weeklyHedgeSpectrum,hedgeSummary,drawHedge} from './gex-weekly-hedge.mjs?v=20261231-weekly-hedge-main1';
 import {mountPam} from './pam-ui.mjs?v=20261231-live-label2';
 import {spectrumLayout} from './spectrum-layout.mjs?v=20261230-pam4';
 import {PAM_AUTO_LIMIT} from './pam-core.mjs?v=20261230-pam5';
@@ -325,8 +325,10 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   if(!RANGES.includes(range)) range=5;
   let mode=usePrefs?preferences.mode??savedSetup?.mode:savedSetup?.mode;
   mode='gex';
-  let profileView=usePrefs?preferences.profileView??savedSetup?.profileView:savedSetup?.profileView;
-  if(!HEDGE_MODES.includes(profileView))profileView='gex';
+  // New default for existing installations once; explicit choices saved after this revision remain respected.
+  const viewPrefs=usePrefs?preferences:savedSetup;
+  let profileView=viewPrefs?.profileViewVersion===2?viewPrefs.profileView:'hedge';
+  if(!HEDGE_MODES.includes(profileView))profileView='hedge';
   const viewLabel=()=>profileView==='hedge'?'Hedge Pressure tuần':profileView==='sensitivity'?'Gamma Sens tuần':'GEX tuần';
   let autoChoice=preferences.autoChoice??'both';
   if(!AUTO_CHOICES.includes(autoChoice))autoChoice='both';
@@ -335,7 +337,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   settings.id='gex-settings';
   settings.open=Boolean(savedSetup?.panelOpen);
   settings.innerHTML=`<summary>GEX tuần · SPX / SPY</summary><section class="dex-panel">
-    <label>Chế độ GEX tuần<select data-mode id="weekly-profile-mode"><option value="gex">GEX tuần gốc</option><option value="hedge">Hedge Pressure · M15 LIVE</option><option value="sensitivity">Gamma Sensitivity · ±0,1%</option></select></label>
+    <label>Chế độ GEX tuần<select data-mode id="weekly-profile-mode"><option value="hedge">Hedge Pressure · M15 LIVE</option><option value="gex">GEX tuần gốc</option><option value="sensitivity">Gamma Sensitivity · ±0,1%</option></select></label>
     <small data-hedge-help hidden></small><small data-hedge-status id="weekly-hedge-status" role="status" style="white-space:pre-line" hidden></small>
     <label class="dex-toggle"><input type="checkbox" data-show> Hiện hai phổ line</label>
     <label>Phạm vi quanh giá nguồn<select data-range><option value="1">±1%</option><option value="2">±2%</option><option value="5">±5%</option><option value="0">Toàn bộ</option></select></label>
@@ -475,7 +477,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
     const active=profileView!=='gex';hedgeHelp.hidden=hedgeReadout.hidden=!active;
     if(!active){hedgeData={};return;}
     const state=context(),now=state.now??Date.now();
-    hedgeHelp.textContent=profileView==='hedge'?'H = −GEX tuần × % thân nến M15 SPYUSDT LIVE trong RTH. Xanh mua, đỏ bán. GEX cũ chỉ là tham chiếu, không phải lệnh dealer thực tế. Hai biên PAM vẫn dùng GEX gốc.':'H↑ = −0,1 × GEX tuần; H↓ = +0,1 × GEX tuần. Không cần nến giá. Xanh mua, đỏ bán. Viền vàng: strike có |H| lớn nhất. Hai biên PAM vẫn dùng GEX gốc.';
+    hedgeHelp.textContent=profileView==='hedge'?'H = −GEX tuần × % thân nến M15 SPYUSDT LIVE trong RTH. Xanh mua, đỏ bán. GEX cũ chỉ là tham chiếu, không phải lệnh dealer thực tế. Viền vàng MAX = strike có |H| lớn nhất trong phạm vi chọn, không phải strike gần giá. Hai biên PAM vẫn dùng GEX gốc.':'H↑ = −0,1 × GEX tuần; H↓ = +0,1 × GEX tuần. Không cần nến giá. Xanh mua, đỏ bán. Viền vàng: strike có |H| lớn nhất. Hai biên PAM vẫn dùng GEX gốc.';
     hedgeData=Object.fromEntries(DEX_SYMBOLS.map(symbol=>[symbol,weeklyHedgeSpectrum(mappedSnapshot(symbol),state,range,profileView,now)]));
     setText(hedgeReadout,DEX_SYMBOLS.map(symbol=>symbol+': '+hedgeSummary(hedgeData[symbol])).join('\n'));
   }
@@ -559,7 +561,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   });
 
   function setPrefs(){
-    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,profileView,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,updatedAt:Date.now()});
+    setSetting(PREFS_KEY,{enabled:toggle.checked,range,mode,profileView,profileViewVersion:2,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,updatedAt:Date.now()});
   }
   function visible(value){
     show.checked=toggle.checked=value;
@@ -859,7 +861,7 @@ export function mountGex({chart,price,context,chartSetup=null}) {
   document.addEventListener('visibilitychange',tick);
   return {update:()=>{syncWeeklyHedge();primitive.redraw();pamLayer?.update();},needsHedgeM15:()=>toggle.checked&&profileView==='hedge',refreshHedge:()=>{if(profileView==='hedge'){syncWeeklyHedge();primitive.redraw();}},async saveSetup(){
     await ready;
-    return {version:14,pam:pamLayer?.saveSetup(),source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,profileView,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,panelOpen:settings.open};
+    return {version:14,pam:pamLayer?.saveSetup(),source:'TRADYTICS',group:'exposure-pair',enabled:toggle.checked,range,mode,profileView,profileViewVersion:2,autoChoice,fieldEnabled:fieldToggle.checked,fieldCurve:curveToggle.checked,gexSolid:solidToggle.checked,panelOpen:settings.open};
   }};
 }
 
