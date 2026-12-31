@@ -1012,12 +1012,14 @@ function syncWrmPane(active){
   if(active&&!series.WRM){
     const before=capturePaneHeightRatios(chart);
     series.WRM=chart.addSeries(L.HistogramSeries,{priceScaleId:'right',base:0,title:'',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'price',precision:0,minMove:1},autoscaleInfoProvider:()=>({priceRange:{minValue:-100,maxValue:100}})},chart.panes().length);
-    const pane=series.WRM.getPane();pane.moveTo(1);
+    const pane=series.WRM.getPane();
+    // Swap the model panes directly; pane.moveTo also consults DOM widgets which may not exist on the first paint.
+    if(pane.paneIndex()!==1)chart.swapPanes(pane.paneIndex(),1);
     series.WRM.priceScale().applyOptions({autoScale:true,visible:true,scaleMargins:{top:.12,bottom:.08}});
     for(const v of [-WRM_THRESHOLD,0,WRM_THRESHOLD])series.WRM.createPriceLine({price:v,color:v===0?'#65758b':v>0?'#258e78':'#9c455a',lineWidth:1,lineStyle:L.LineStyle.Dotted,axisLabelVisible:true,title:''});
     wrmReadout=document.createElement('div');wrmReadout.id='wrm-fixed';wrmReadout.className='pane-fixed-readout missing';$('chart').append(wrmReadout);
     wrmReadout.textContent='WRM M15 · CHỜ';
-    const element=pane.getHTMLElement();if(element)paneLayoutObserver?.observe(element);
+    requestAnimationFrame(()=>{if(series.WRM?.getPane().paneIndex()===pane.paneIndex()){const element=pane.getHTMLElement();if(element)paneLayoutObserver?.observe(element);positionFixedPaneReadouts();}});
     const ratio=savedPaneRatios(3)??(before?.length===2?[before[0]*.81,before[0]*.19,before[1]]:[.62,.14,.24]);
     restorePaneHeightRatios(chart,ratio);wrmPaint=null;
   }else if(!active&&series.WRM){
