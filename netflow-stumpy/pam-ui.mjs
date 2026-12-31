@@ -414,10 +414,6 @@ export function mountPam({chart,price,context,chartSetup,settings,openProfileDb,
       ctx.fillRect(z.gamma>=0?axis:axis-gw,cy-barH/2,gw,barH);
     }
     ctx.strokeStyle='rgba(188,199,214,.28)';ctx.beginPath();ctx.moveTo(axis,header);ctx.lineTo(axis,height);ctx.stroke();
-    if(s.referenceFallback){
-      ctx.fillStyle='rgba(14,23,38,.90)';ctx.fillRect(profileLeft,Math.max(header,height-19),profileWidth,18);
-      ctx.fillStyle='#ffb45b';ctx.fillText('Quy đổi xấp xỉ',profileLeft+4,Math.max(header,height-16),profileWidth-8);
-    }
     ctx.restore();
   });
   price.attachPrimitive(primitive);
