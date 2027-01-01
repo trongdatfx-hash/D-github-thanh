@@ -1,5 +1,5 @@
-import {reversalTrendReadings} from './spy-body-reversal-trend.mjs?v=20261204-native4';
-import {sessionAt} from './engine.mjs?v=20261204-native4';
+import {reversalTrendReadings} from './spy-body-reversal-trend.mjs?v=20261120-v2-hold2';
+import {sessionAt} from './engine.mjs?v=20261118-wlr-band-slope';
 
 const STEP=900000,EPS=1e-9;
 const validBar=b=>b.sourceComplete!==false&&[b.t,b.o,b.h,b.l,b.c].every(Number.isFinite)&&b.l>0&&b.l<=Math.min(b.o,b.c)&&b.h>=Math.max(b.o,b.c);
@@ -25,14 +25,14 @@ export function summarizeReversalTrades(trades){
     meanBars:trades.length?trades.reduce((s,t)=>s+t.heldBars,0)/trades.length:null};
 }
 
-// One position at a time. Signals require a closed BTC-body sign flip and a
+// One position at a time. Signals require a closed SPY-body sign flip and a
 // valid first V2 level on that candle. Entry is the next observed candle open.
 // Optional trend filter waits at most 3 more closed candles for two aligned
-// BTC signs, strength >= .15 growing, and a causal WLR-8 slope/price agreement.
+// SPY signs, strength >= .15 growing, and a causal WLR-8 slope/price agreement.
 // The second same-phase V2 point may take TP only after minHoldBars complete
-// candles since entry. If it arrives early, wait for a closed BTC-body flip
+// candles since entry. If it arrives early, wait for a closed SPY-body flip
 // instead, even if later same-phase levels appear. Optional holdStrongTrend
-// defers an eligible V2 exit while closed BTC sign, causal WLR-8 slope and
+// defers an eligible V2 exit while closed SPY sign, causal WLR-8 slope and
 // price group remain aligned; releases next open after two weak closes.
 // There is no stop-loss exit.
 export function backtestReversalTrades({bars=[],bodyRows=[],points=[],now=Date.now(),step=STEP,roundTripBps=0,entryWindow='PRE_POST',minHoldBars=4,trendFilter=false,holdStrongTrend=false}={}){
@@ -80,7 +80,7 @@ export function backtestReversalTrades({bars=[],bodyRows=[],points=[],now=Date.n
     else if(sign){if(!lastSign||flipped)phase++;lastSign=sign;}
     if(position&&phase!==position.phase)position.tpExpired=true;
 
-    // A confirmed opposite BTC sign closes an existing position, with or
+    // A confirmed opposite SPY sign closes an existing position, with or
     // without an early TP point. This is not subject to the TP minimum or
     // the entry-session window. Live color changes cannot close a trade.
     if(position&&flipped&&sign===-position.direction){
@@ -101,7 +101,7 @@ export function backtestReversalTrades({bars=[],bodyRows=[],points=[],now=Date.n
     }
     // Once an eligible V2 exit is deferred, evaluate every subsequent closed
     // candle. A fresh V2 point is not required to exit when the trend weakens.
-    // Opposite BTC sign above always takes precedence; missing phase data
+    // Opposite SPY sign above always takes precedence; missing phase data
     // cannot become a synthetic TP. There is still no stop-loss.
     if(position?.holdingTrend&&!position.tpDue&&!position.tpExpired&&!position.waitForFlip&&phase===position.phase&&sign===position.direction){
       const trend=trendReadings.get(bar.t);

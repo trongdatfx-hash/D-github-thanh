@@ -1,7 +1,7 @@
 import {WLR_BAND_MODES} from './wlr-band-shape.mjs?v=20261204-native4';
-import {WLR_ANGLE_MODE,WLR_RENKO_DAYS,RENKO_BRICK_ATR,normalizeRenkoBrickAtr} from './wlr-band-angle.mjs?v=20261220-wlr-lock1';
+import {WLR_ANGLE_MODE,WLR_RENKO_DAYS,RENKO_BRICK_ATR,normalizeRenkoBrickAtr} from './wlr-band-angle.mjs?v=20270101-btc-wlr-nf-hedge1';
 
-const KEY='netflow-ml-btc:wlr-band-shape:v1';
+const KEY='netflow-ml-btc:wlr-band-shape:v2';
 const MODE_LABELS=[['original','Gốc'],['segments','Nối đoạn'],['zigzag','Zigzag'],[WLR_ANGLE_MODE,'Zigzag 3 đoạn · Renko']];
 
 export function mountWlrBandShape({document,storage,onChange}){
@@ -15,16 +15,20 @@ export function mountWlrBandShape({document,storage,onChange}){
     option.textContent=text;
     select.append(option);
   }
-  select.value='segments';
-  label.title='Chỉ đổi hình hai biên WLR. Zigzag 3 đoạn dùng Renko để lọc đường giữa WLR trong '+WLR_RENKO_DAYS+' ngày gần nhất. Mỗi cụm có tối đa ba đoạn tăng, giảm hoặc đi ngang theo thời gian và giá. Biên trên là kháng cự theo đỉnh râu nến, biên dưới là hỗ trợ theo đáy râu nến đã đóng trong nhóm. Nét đứt có thể dịch chuyển khi nhóm đang hình thành. Nét liền khi cả nhóm đã chốt giá và điểm gãy. Đường giữa và tín hiệu giữ công thức gốc.';
+  select.value=WLR_ANGLE_MODE;
+  label.title='Renko tối đa 3 đoạn: tăng +45°, giảm −45°, ngang 0° trên màn hình. Khóa giá là chế độ riêng. Nét đứt là nhóm đang hình thành, nét liền là nhóm đã chốt.';
   label.append('Biên WLR: ',select);
 
   const referenceLabel=document.createElement('label'),reference=document.createElement('input');
   reference.id='wlr-angle-reference';
   reference.type='checkbox';
   reference.checked=true;
-  referenceLabel.title='Hiện biên WLR gốc để đối chiếu giá. Các điểm gãy Renko bám theo thời gian và giá khi zoom hoặc kéo biểu đồ.';
+  referenceLabel.title='Biên WLR gốc nét mờ chỉ để đối chiếu giá; không bắt buộc có góc 45°.';
   referenceLabel.append(reference,'Biên gốc mờ');
+  const lockLabel=document.createElement('label'),lockPrice=document.createElement('input');
+  lockPrice.id='wlr-angle-lock-price-v2';lockPrice.type='checkbox';lockPrice.checked=false;
+  lockLabel.title='Mặc định giữ góc ±45° theo pixel. Bật khóa giá để cố định giá biên, khi đó góc hiển thị có thể khác 45°.';
+  lockLabel.append(lockPrice,'Khóa giá (không giữ 45°)');
   const modeLabel=document.createElement('label'),brickMode=document.createElement('select');
   modeLabel.className='compact-control';
   brickMode.id='wlr-renko-brick-mode';
@@ -37,7 +41,7 @@ export function mountWlrBandShape({document,storage,onChange}){
   }
   brickMode.value='manual';
   modeLabel.append('Viên Renko ',brickMode);
-  modeLabel.title='Tự động dùng 0,35–0,85 × ATR14 theo 12 nến WLR đã đóng. Viên lớn hơn khi WLR đổi hướng nhiều.';
+  modeLabel.title='Mục tiêu tự động là 0,35–0,85 × ATR14 theo 12 nến WLR đã đóng. BTC M15 lấy trung bình kích thước viên đang dùng và viên mục tiêu.';
 
   const atrLabel=document.createElement('label'),brickAtr=document.createElement('input');
   atrLabel.className='compact-control';
@@ -56,7 +60,7 @@ export function mountWlrBandShape({document,storage,onChange}){
   const brickReadout=document.createElement('output');
   brickReadout.className='compact-control';
   brickReadout.setAttribute('aria-label','Kích thước Renko tự động đang dùng');
-  document.getElementById('price-bands').closest('label').after(label,referenceLabel,modeLabel,atrLabel,brickReadout);
+  document.getElementById('price-bands').closest('label').after(label,referenceLabel,modeLabel,atrLabel,brickReadout,lockLabel);
 
   const formatAtr=new Intl.NumberFormat('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2});
   function setVisible(node,shown){
@@ -72,11 +76,11 @@ export function mountWlrBandShape({document,storage,onChange}){
   }
   function sync(){
     const shown=select.value===WLR_ANGLE_MODE,automatic=brickMode.value==='auto';
-    setVisible(referenceLabel,shown);
+    setVisible(referenceLabel,shown);setVisible(lockLabel,shown);
     setVisible(modeLabel,shown);
     setVisible(atrLabel,shown&&!automatic);
     setVisible(brickReadout,shown&&automatic);
-    reference.disabled=brickMode.disabled=!shown;
+    reference.disabled=brickMode.disabled=lockPrice.disabled=!shown;
     brickAtr.disabled=!shown||automatic;
   }
   function change(){
@@ -84,20 +88,21 @@ export function mountWlrBandShape({document,storage,onChange}){
     brickAtr.value=settings.brickAtr.toFixed(2);
     sync();
     try{
-      storage?.setItem(KEY,JSON.stringify({mode:select.value,reference:reference.checked,...settings,savedAt:Date.now()}));
+      storage?.setItem(KEY,JSON.stringify({mode:select.value,reference:reference.checked,lockPrice:lockPrice.checked,projectionVersion:2,...settings,savedAt:Date.now()}));
     }catch{}
     onChange();
   }
-  select.onchange=reference.onchange=brickMode.onchange=brickAtr.onchange=change;
+  select.onchange=reference.onchange=lockPrice.onchange=brickMode.onchange=brickAtr.onchange=change;
   updateBrickReadout();
   sync();
 
-  return {select,brickSettings,updateBrickReadout,restore(saved){
+  return {select,brickSettings,updateBrickReadout,toggleProjection(){lockPrice.checked=!lockPrice.checked;change();},restore(saved){
     try{
       const preference=JSON.parse(storage?.getItem(KEY)||'null');
       if(preference&&(!saved?.savedAt||preference.savedAt>=saved.savedAt)){
         if(WLR_BAND_MODES.includes(preference.mode)||preference.mode===WLR_ANGLE_MODE)select.value=preference.mode;
         if(typeof preference.reference==='boolean')reference.checked=preference.reference;
+        if(preference.projectionVersion===2&&typeof preference.lockPrice==='boolean')lockPrice.checked=preference.lockPrice;
         if(preference.brickMode==='auto'||preference.brickMode==='manual')brickMode.value=preference.brickMode;
         if(typeof preference.brickAtr==='number')brickAtr.value=normalizeRenkoBrickAtr(preference.brickAtr).toFixed(2);
       }
