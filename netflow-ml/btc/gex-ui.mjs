@@ -7,7 +7,7 @@ import {btcExposureView} from './btc-exposure-view.mjs?v=20270101-btc-wlr-nf-hed
 import {writeSetupJSON} from './chart-setup-state.mjs?v=20261204-setup-quota1';
 import {SpectrumPrimitive} from './spectrum-primitive.mjs?v=20261204-native4';
 import {drawGex,gexLayout} from './gex-profile.mjs?v=20261204-btc-scale1';
-import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20261204-btc-scale1';
+import {drawDex,exposureLayouts} from './dex-tradytics.mjs?v=20270101-btc-wlr-nf-hedge2';
 import {btcGexDexZones,drawBtcGexDexZones} from './gex-dex-zones.mjs?v=20261212-native-zones1';
 import {btcGexAccelerationZones} from './gex-acceleration-zones.mjs?v=20261212-native-zones1';
 

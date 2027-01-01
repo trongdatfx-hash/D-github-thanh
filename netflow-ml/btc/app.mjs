@@ -10,7 +10,7 @@ import {mountSpyBodyDivergence} from './spy-body-divergence-ui.mjs?v=20270101-bt
 let spyBodyDivergenceLayer;
 import {mountPriceWedges} from './price-wedge-ui.mjs?v=20261204-native4';
 let priceWedgeLayer;
-import {mountGex} from './gex-ui.mjs?v=20270101-btc-wlr-nf-hedge1';
+import {mountGex} from './gex-ui.mjs?v=20270101-btc-wlr-nf-hedge2';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf,nfOiWeights} from './cluster-taker-nf.mjs?v=20270101-btc-wlr-nf-hedge1';
 import {nfAbsorption} from './nf-absorption.mjs?v=20270101-btc-wlr-nf-hedge1';
@@ -561,7 +561,7 @@ function init(){
   for(const element of [$('chart'),...chart.panes().map(pane=>pane.getHTMLElement())].filter(Boolean))paneLayoutObserver.observe(element);
   let scoreInputs=null;
   h1ScoreLayer=mountH1ScoreHistogram({chart,host:$('chart'),storage:colorStorage(),getState:({forScoreLine=false}={})=>{
-    const active=$('symbol').value==='BTCUSDT'&&$('interval').value==='15m'&&(forScoreLine||$('candle-h1-box-color')?.checked);
+    const active=$('symbol').value==='BTCUSDT'&&$('interval').value==='15m'&&forScoreLine;
     if(!active)return {active:false};
     const bars=rows.BTCUSDT??[],flowRows=rows.BTCUSDT??[],oiMap=oiStamp==='15m'?oiWidths:new Map(),now=cache?.serverTime??Date.now();
     if(!scoreInputs||scoreInputs.bars!==bars||scoreInputs.flowRows!==flowRows||scoreInputs.oi!==oiMap||scoreInputs.bands!==priceBandMap){
@@ -819,7 +819,7 @@ function positionH1Status(){
  const axis=chart.priceScale('right',0)?.width?.()??58;
  row.style.right=`${axis+6}px`;
  row.style.maxWidth=`calc(100% - ${axis+12}px)`;
- const b=displayPriceRows().at(-1),y=b?price.priceToCoordinate(b.l):null;row.style.top=`${Math.max(4,Math.min(paneHeight-reserved-Math.ceil(row.getBoundingClientRect().height)-8,Number.isFinite(y)?y+28:paneHeight-reserved-row.offsetHeight-8))}px`;
+ const b=displayPriceRows().at(-1),y=b?price.priceToCoordinate(b.l):null,x=b?chart.timeScale().timeToCoordinate(b.t/1000):null,w=chart.timeScale().width(),rh=Math.ceil(row.getBoundingClientRect().height),rw=Math.ceil(row.getBoundingClientRect().width);const visible=Number.isFinite(x)&&x>=0&&x<=w&&Number.isFinite(y)&&y>=0&&y<=paneHeight;const left=visible?Math.max(6,Math.min(w-rw-6,x-rw/2)):Math.max(6,w-rw-12);row.style.right=`${Math.max(axis+6,$('chart').clientWidth-left-rw)}px`;row.style.top=`${Math.max(85,Math.min(paneHeight-reserved-rh-8,visible?y+32:paneHeight-reserved-rh-8))}px`;
  row.dataset.oiClearance=String(reserved);
 }
 function currentH1TrendAge(){
@@ -1034,7 +1034,7 @@ function render(fit=false){
   writeSeries('COMPOSITE',series.COMPOSITE,hist,seriesContext+'|btc-flow|'+weightOn+'|'+absOn);
   writeSeries('NFABS',series.NFABS,absData,seriesContext+'|abs:'+absOn);
   setMarkers(nfAbsorptionMarkers,p.flatMap(b=>{const a=nfAbsorptionMap.get(b.t);return $('composite').checked&&a?[{time:a.time,position:a.direction>0?'belowBar':'aboveBar',shape:'square',color:a.color,size:.8}]:[];}));
-  const host=$('chart');host.dataset.nfAbsorptionSignals=String(absData.length);host.dataset.nfAbsorptionMode=absOn?'on':'off';host.dataset.nfOiWeightReady=String([...nfOiWeightMap.values()].filter(x=>x.ready).length);
+  const host=$('chart');host.dataset.nfHistogramPoints=String(hist.filter(r=>Number.isFinite(r.value)).length);host.dataset.nfAbsorptionSignals=String(absData.length);host.dataset.nfAbsorptionMode=absOn?'on':'off';host.dataset.nfOiWeightReady=String([...nfOiWeightMap.values()].filter(x=>x.ready).length);
   updateBtcCumLine(p,step,now);
   updateWrmPane($('symbol').value,interval,now,p);
   syncBtcFlowButtons();
@@ -1384,7 +1384,7 @@ function fitChart(windowMs=FIT_WINDOW_MS){
   if(data.length){
     const lastIndex=data.length-1,lastTime=data[lastIndex].t,cutoff=lastTime-windowMs,firstIndex=Math.max(0,data.findIndex(bar=>bar.t>=cutoff));
     const rightPadding=Math.max(0,Math.min(6,Math.max(2,Math.round((lastIndex-firstIndex+1)*.04))));
-    chart.timeScale().setVisibleLogicalRange({from:firstIndex-.5,to:lastIndex+rightPadding});host.dataset.fitWindowHours=String(windowMs/3600000);host.dataset.fitStart=String(data[firstIndex].t);host.dataset.fitEnd=String(lastTime);
+    chart.timeScale().setVisibleRange({from:data[firstIndex].t/1000,to:lastTime/1000});const fitted=chart.timeScale().getVisibleLogicalRange();if(fitted)chart.timeScale().setVisibleLogicalRange({from:fitted.from-.5,to:fitted.to+rightPadding});host.dataset.fitWindowHours=String(windowMs/3600000);host.dataset.fitStart=String(data[firstIndex].t);host.dataset.fitEnd=String(lastTime);
   }else{chart.timeScale().fitContent();delete host.dataset.fitWindowHours;delete host.dataset.fitStart;delete host.dataset.fitEnd;}
   scheduleCvdSpectrum();scheduleDaySeparators();scheduleGeometryOverlay();
 }
