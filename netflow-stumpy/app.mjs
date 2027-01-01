@@ -12,6 +12,8 @@ import {mountGex} from './dex-0dte-ui.mjs?v=20270101-pam-weekly-live1';
 import {spyTakerNdf,splitRthRuns} from './pam-ui.mjs?v=20270101-pam-weekly-live1';
 let gexLayer;let gexFlowState={};
 import {clusterTakerNf,nfOiWeights} from './cluster-taker-nf.mjs?v=20261231-nf-oi1';
+import {nfAbsorption} from './nf-absorption.mjs?v=20270101-nf-abs1';
+let nfAbsorptionMap=new Map();
 import {clusterCandleBody} from './cluster-candle-body.mjs?v=20261218-candle-body-live2';
 let takerNfClusterRows=[],compositePaneRows=[],spyCumRuns=[],spyCumOptions,spyCumPoints=[],spyCumBars=null,spyCumStep=null,nfOiWeightMap=new Map();
 import {mountOiBottomBars} from './oi-bottom-bars.mjs?v=20261125-cluster-live1';
@@ -110,7 +112,7 @@ let nfSmoothRows=[],nfSmoothMap=new Map();
 const spyBodyVolumeEnabled=()=>$('spy-volume-body-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 const nfSmoothEnabled=()=>$('nf-smooth-toggle')?.checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m';
 
-const SETUP_CONTROL_IDS=['price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror','nf-oi-weight-toggle','h1-color-strip-toggle','wrm-pane-toggle','wlr-angle-lock-price-v2'];
+const SETUP_CONTROL_IDS=['price-wedge-toggle','oi-bottom-toggle','dao-v2-toggle','nf-smooth-toggle','nf-smooth-window','symbol','interval','days','signal','composite','alignment','price-bands','wlr-soft-colors','wlr-band-colors','wlr-band-spy-v-colors','phase-width','candle-h1-box-color','oi-candle-bars-toggle','oi-candle-pin-toggle','oi-delta-percentile','oi-bold-candles-toggle','spy-volume-body-toggle','markers','double-tap-full','calendar-impact','calendar-currency','composite-nf-mirror','nf-oi-weight-toggle','nf-absorption-toggle','h1-color-strip-toggle','wrm-pane-toggle','wlr-angle-lock-price-v2'];
 let statsMap=new Map(),inspectedTime=null;
 let calendarState={events:[],updatedAt:null,loading:false};
 let pendingSavedTimeRange=null,pendingSavedLogicalRange=null,pendingSavedPriceRanges=null,saveSetupTimer=null;
@@ -440,11 +442,15 @@ function init(){
   nfOiButton.append(nfOiInput,nfOiLabel);nfOiButton.setAttribute('aria-pressed','true');
   nfOiButton.title='Bật/tắt hiệu chỉnh histogram C Taker NF SPY: w = 1 + 0,5 × tanh(ΔOI/P50(|ΔOI| của 20 nến đóng trước)). Thiếu hoặc cũ OI: w=1. Line Σ RTH vẫn là NF thật.';
   oiBottomLayer.button.after(nfOiButton);
+  const absInput=document.createElement('input');absInput.id='nf-absorption-toggle';absInput.type='checkbox';absInput.hidden=true;absInput.checked=readChartSetup()?.controls?.['nf-absorption-toggle']!==false;
+  const absButton=document.createElement('button');absButton.type='button';absButton.id='nf-absorption-mode';absButton.append(absInput,document.createElement('span'));nfOiButton.after(absButton);
+  absButton.title='NF hấp thụ · SPY M15 RTH đã đóng · cyan: hấp thụ lực bán, cam: hấp thụ lực mua. Cột riêng = −NF gốc từng nến, cùng pane và cùng đơn vị USDT. Tô nhạt cột C Taker NF tương ứng; không đổi giá trị gốc.';
+  absButton.onclick=()=>{absInput.checked=!absInput.checked;try{const saved=readChartSetup()??{version:1,controls:{}};localStorage.setItem(SETUP_STORAGE_KEY,JSON.stringify({...saved,controls:{...saved.controls,'nf-absorption-toggle':absInput.checked}}));}catch{}render(false);};
   const stripInput=document.createElement('input');stripInput.id='h1-color-strip-toggle';stripInput.type='checkbox';stripInput.hidden=true;stripInput.checked=readChartSetup()?.controls?.['h1-color-strip-toggle']!==false;
   const stripButton=document.createElement('button');stripButton.id='h1-color-strip-mode';stripButton.type='button';
   const stripLabel=document.createElement('span');stripLabel.id='h1-color-strip-label';stripButton.append(stripInput,stripLabel);
   stripButton.title='Chỉ bật/tắt dải ô màu H1/H4 ở mép trên pane C Taker NF dưới cùng. Không đổi màu nến, điểm H1, SPY V hoặc C Taker NF.';
-  nfOiButton.after(stripButton);
+  absButton.after(stripButton);
   const wrmInput=document.createElement('input');wrmInput.type='checkbox';wrmInput.hidden=true;wrmInput.id='wrm-pane-toggle';wrmInput.checked=readChartSetup()?.controls?.['wrm-pane-toggle']!==false;
   const wrmButton=document.createElement('button');wrmButton.type='button';wrmButton.id='wrm-pane-mode';wrmButton.append(wrmInput,document.createElement('span'));
   wrmButton.title='Bật hoặc tắt pane WLR Renko Momentum cho SPY M15 RTH, chỉ nến đã đóng; ±35 là ngưỡng mạnh thử nghiệm.';
@@ -480,6 +486,7 @@ function init(){
   for(const key of ['priceUpperPreview','priceLowerPreview'])series[key]=chart.addSeries(L.LineSeries,{color:'#4aa3ff',lineWidth:2,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,title:''},0);
   series.COMPOSITE=chart.addSeries(L.HistogramSeries,{priceScaleId:'taker-flow-strength-overlay',base:0,color:flowColors.COMPOSITE.up,title:'',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'custom',formatter:fmtK},autoscaleInfoProvider:symmetricAutoscale},1);
   series.COMPOSITE.priceScale().applyOptions({autoScale:true,scaleMargins:LOWER_PANE_SCALE_MARGINS});
+  series.NFABS=chart.addSeries(L.HistogramSeries,{priceScaleId:'taker-flow-strength-overlay',base:0,color:'#29dff5',title:'',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'custom',formatter:fmtK},autoscaleInfoProvider:symmetricAutoscale},series.COMPOSITE.getPane().paneIndex());
   spyCumOptions={priceScaleId:'right',baseValue:{type:'price',price:0},topLineColor:'#36e3b1',bottomLineColor:'#ff6870',topFillColor1:'transparent',topFillColor2:'transparent',bottomFillColor1:'transparent',bottomFillColor2:'transparent',lineWidth:3,priceLineVisible:false,lastValueVisible:false,title:'',crosshairMarkerRadius:3,priceFormat:{type:'custom',minMove:.01,formatter:x=>fmt(x)+'M'},autoscaleInfoProvider:symmetricAutoscale};
   series.spyCum=chart.addSeries(L.BaselineSeries,spyCumOptions,1);
   series.spyCum.priceScale().applyOptions({autoScale:true,visible:true,scaleMargins:LOWER_PANE_SCALE_MARGINS});
@@ -958,8 +965,22 @@ function render(fit=false){
     series.COMPOSITE.applyOptions({priceFormat:{type:'custom',formatter:paneBodyMode?fmt:fmtK}});
     compositePaneFormatMode=paneBodyMode;
   }
-  const hist=spyPane?displayCompositePaneRows.map(x=>Number.isFinite(x.value)?{...x,color:x.value>0?'rgba(39,211,164,.55)':x.value<0?'rgba(255,91,116,.55)':'#68778a'}:x):displayCompositePaneRows;
-  writeSeries('COMPOSITE',series.COMPOSITE,hist,seriesContext+'|'+takerSource+'|body:'+paneBodyMode+'|spy-v-clusters|mirror:'+mirrorCompositeNf+'|oi-weight:'+weightOn);
+  const absAvailable=spyPane&&interval==='15m',absOn=absAvailable&&Boolean($('nf-absorption-toggle')?.checked);
+  nfAbsorptionMap=absOn&&cache?.interval==='15m'?nfAbsorption(chartSource?.SPYUSDT??cache.SPYUSDT??[],now,step):new Map();
+  const absData=absOn?p.flatMap(b=>{const a=nfAbsorptionMap.get(b.t);return a?[{time:a.time,value:a.value,color:a.color}]:[];}):[];
+  const hist=spyPane?displayCompositePaneRows.map(x=>{
+    if(!Number.isFinite(x.value))return x;
+    const a=nfAbsorptionMap.get(x.time*1000);
+    return {...x,color:a?(a.direction>0?'rgba(41,223,245,.32)':'rgba(255,184,77,.32)'):x.value>0?'rgba(39,211,164,.55)':x.value<0?'rgba(255,91,116,.55)':'#68778a'};
+  }):displayCompositePaneRows;
+  writeSeries('COMPOSITE',series.COMPOSITE,hist,seriesContext+'|'+takerSource+'|body:'+paneBodyMode+'|spy-v-clusters|mirror:'+mirrorCompositeNf+'|oi-weight:'+weightOn+'|abs:'+absOn);
+  writeSeries('NFABS',series.NFABS,absData,seriesContext+'|abs:'+absOn);
+  $('chart').dataset.nfAbsorptionPane=String(series.NFABS.getPane().paneIndex());
+  $('chart').dataset.nfAbsorptionMode=absOn?'on':'off';
+  $('chart').dataset.nfAbsorptionSignals=String(absData.length);
+  const absButton=$('nf-absorption-mode');
+  if(absButton){absButton.style.display=absAvailable?'':'none';absButton.setAttribute('aria-pressed',String(absOn));absButton.querySelector('span').textContent='NF hấp thụ: '+(absOn?'BẬT':'TẮT');}
+
   updateWrmPane(symbol,interval,now,p);
   updateSpyCumLine(spyPane?(rows.SPYUSDT??[]):null,step);
   oiBottomLayer?.update({bars:p,oiByTime:oiWidths,spyVByTime:bodyVolumeByTime,step,now:cache?Date.now()+serverOffsetMs:0,symbol:$('symbol').value,interval:$('interval').value,oiInterval:oiStamp,liveSample:currentOiLoader.error?null:currentOiLoader.sample});
@@ -1120,6 +1141,7 @@ function updateFixedPaneReadouts(){
     const details=(weightText?' · '+weightText.trim():'')+(rth&&Number.isFinite(delta)?' · Δ4 '+signed(delta)+'M':'')+(rth?(isChartLive()?' · LIVE':' · CŨ'):' · ngoài RTH');
     compositeNode.title=(weightOn?'Histogram trọng số: Σ(NF mỗi nến × w) trong cụm SPY V. w=1+0,5×tanh(ΔOI/P50 của |ΔOI| 20 nến trước); thiếu/cũ OI hoặc nền 0 thì w=1. Hệ số là chỉ số tương đối, không phải NF thực. '+(weight?'ΔOI '+signed(weight.delta)+' · P50 '+fmt(weight.median)+' · '+weight.reason+' · ':''):'Histogram: C Taker NF SPY theo cụm dấu SPY V (USDT), xanh lá dương / đỏ âm. ')+' Line đậm: tổng NF SPY thô từ đầu RTH, triệu USDT, xanh lá dương / đỏ âm. Hai scale độc lập cùng tâm 0. Δ4 = thay đổi tổng NF trong 4 nến gần nhất, chỉ khi đủ chuỗi RTH; gồm nến đang chạy. Ngoài RTH giữ số phiên gần nhất, không vẽ line. Không cộng trùng nến live.';
     compositeNode.title+=details;
+    if($('nf-absorption-toggle')?.checked&&$('interval').value==='15m'){compositeNode.textContent+=' · HT '+($('chart').dataset.nfAbsorptionSignals??'0');compositeNode.title+='\nNF hấp thụ: cyan dương = hấp thụ bán; cam âm = hấp thụ mua. Cột đậm là −NF thô nến tín hiệu; cột C Taker NF tương ứng tô nhạt, giữ nguyên độ cao. SPY M15 RTH nến đóng, P80 của 120 RTH trước; không xác nhận bằng sổ lệnh.';}
     if(checkboxLabel)checkboxLabel.title='C Taker NF SPY và line tổng RTH; hai chuỗi dùng nguồn SPY riêng, không phụ thuộc Nguồn Strength. NF×ΔOI chỉ đổi histogram.';
   }
   requestAnimationFrame(positionFixedPaneReadouts);
@@ -1175,6 +1197,7 @@ function showTooltip(t){
     (()=>{const x=wlrColorMap.get(t);if(x?.model==='h1-box-score')return $('phase-width').checked?null:wlrH1StyleText(x);if(x?.tone)return `Màu WLR khóa mềm: ${{early:'NHỊP SỚM — NHẠT, NÉT MỎNG, CHƯA XÁC NHẬN',confirmed:'ĐỒNG THUẬN ĐẬM',weak:'CHƯA XÁC NHẬN — NHẠT',conflict:'XUNG ĐỘT — VÀNG CAM',neutral:'TRUNG TÍNH — XÁM'}[x.tone]} · dốc/σ EWMA ${fmt(x.smoothed)}${x.early?` · dốc giá 4/σ ${fmt(x.priceScore)} · cụm 2/3 thân nến cùng phía WLR`:``} · Composite ${fmt(x.referenceComposite)} · SPY V ${fmt(x.referenceVolume)}${x.pendingCount?' · đang chờ nến thứ hai xác nhận sắc độ':''}${x.closed?' · nến đã đóng':' · giữ màu nến đóng trước'}.`;return x?`Màu WLR ${x.direction>0?'XANH':x.direction<0?'ĐỎ':'VÀNG TRUNG TÍNH'} theo Composite ${Number.isFinite(x.referenceComposite)?x.referenceComposite.toFixed(3):'—'} × SPY V ${Number.isFinite(x.referenceVolume)?x.referenceVolume.toFixed(3):'—'} · vào ±0,15 / thoát ±0,07${x.closed?' · đã xác nhận khi đóng nến':' · giữ màu nến đóng trước, chưa dùng Strength nến đang chạy'}. Màu thể hiện dòng tiền, không phải dấu độ dốc giá.`:null;})(),
     displayedColorText,
     nfOiDetail(t),
+    (()=>{const a=nfAbsorptionMap.get(t);return a&&$('composite').checked?`NF hấp thụ · ${a.direction>0?'HẤP THỤ BÁN':'HẤP THỤ MUA'} · NF gốc ${signed(a.net)} USDT · cột hấp thụ ${signed(a.value)} USDT · |NF chuẩn hóa| ${fmt(Math.abs(a.x))} / P80 ${fmt(a.threshold)} · thân/biên ${signed(a.y)} · vị trí đóng ${signed(a.closeLoc)} · NẾN ĐÓNG`:null;})(),
     $('oi-candle-bars-toggle')?.checked&&$('symbol').value==='SPYUSDT'?(()=>{const x=oiBarState.points.get(t);return x?`ΔOI theo nến ${signed(x.delta)} · SPY V ${signed(x.spyV)} · C Taker NF ${signed(x.net)} · ${OI_GROUP_LABELS[x.kind]??'không đủ đồng thuận'}${x.pinAdjusted?' · pin bar phản đối chiều thân':''} · ${x.gateReady?`|ΔOI| ${fmt(Math.abs(x.delta))} / ngưỡng P${Math.round(x.percentile*100)} ${fmt(x.threshold)}: ${x.gatePassed?'VƯỢT NGƯỠNG':'CHƯA VƯỢT NGƯỠNG'}`:'CHỜ ĐỦ 10 ΔOI NỀN'}. Chiều cao cột = |ΔOI|; cột xanh khi giá tăng, đỏ khi giá giảm. Thân nến: OI tăng đậm không viền, OI giảm có viền kem; OI giảm là giảm tổng vị thế mở.`:'ΔOI theo nến: cần nến đóng và hai mẫu OI liên tiếp trong lịch sử đã tải.';})():null,
     `Điểm xác nhận ${state.score??'—'}/100 = Taker ${fmt(state.taker)}/50 + Dải ${fmt(state.pair)}/30 + |Strength| ${fmt(state.strength)}/20. Điểm theo quy tắc, không phải xác suất thắng.`];
   const nodes=text.filter(Boolean).map(value=>{const div=document.createElement('div');div.textContent=value;return div;});
@@ -1186,6 +1209,7 @@ function toggle(){
   scheduleAbaBandColors();
   updateH1ScoreLineReadout(inspectedTime);
   setOptions(series.COMPOSITE,{visible:$('composite').checked});
+  setOptions(series.NFABS,{visible:$('composite').checked&&$('symbol').value==='SPYUSDT'&&$('interval').value==='15m'&&Boolean($('nf-absorption-toggle')?.checked)});
   const showCum=$('composite').checked&&$('symbol').value==='SPYUSDT';
   for(const item of [series.spyCum,...spyCumRuns])setOptions(item,{visible:showCum});
   $('day-separators').style.display=$('markers').checked?'block':'none';scheduleDaySeparators();
