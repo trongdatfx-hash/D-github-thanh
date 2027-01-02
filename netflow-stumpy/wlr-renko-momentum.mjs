@@ -1,22 +1,20 @@
 import {weightedPriceBands} from './engine.mjs?v=20261220-chart-perf1';
 import {priorBandAtr} from './wlr-band-shape.mjs?v=20261129-body-div1';
 import {causalAngleRails} from './wlr-band-angle.mjs?v=20270101-wrm-price-lock1';
-import {isUsMarketTradingDay} from './market-calendar.mjs';
 export const WRM_THRESHOLD=35;
 const M15=900000,MONDAY=Date.UTC(1970,0,5),WEEK=604800000,finite=Number.isFinite;
 const week=t=>Math.floor((t-MONDAY)/WEEK);
 const clamp=v=>Math.max(-1,Math.min(1,v));
 const nyClock=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-// Use the source's NY RTH session + holiday filter. Scheduled short sessions
-// (Christmas Eve, Friday after Thanksgiving and July 3) stop at 13:00 ET.
+// SPYUSDT trades continuously. Use the NY regular-hours CLOCK window on
+// all seven calendar days, including NYSE holidays and weekends.
+// This is a synthetic RTH time window, not a live NYSE session on closed days.
+export const WRM_WINDOW_DAYS=7;
 export function wrmRth(bar){
-  if(bar?.session!=='RTH'||!isUsMarketTradingDay(bar.day))return false;
-  const [year,month,day]=bar.day.split('-').map(Number),weekday=new Date(Date.UTC(year,month-1,day)).getUTCDay();
-  const short=(month===12&&day===24)||(month===7&&day===3)||(month===11&&weekday===5&&day>=23&&day<=29);
-  if(!short)return true;
-  const time=nyClock.formatToParts(bar.t);
-  const hour=+time.find(p=>p.type==='hour')?.value;
-  return hour<13;
+  if(!finite(bar?.t))return false;
+  const parts=nyClock.formatToParts(bar.t);
+  const minute=+parts.find(p=>p.type==='hour')?.value*60 + +parts.find(p=>p.type==='minute')?.value;
+  return minute>=570&&minute<960;
 }
 export function wrmScore(bar,priorRail,atr,previous3,flowBars){
   if(!priorRail||!finite(atr)||atr<=0||!finite(bar?.c)||!finite(previous3?.c)||flowBars.length!==4)return null;
