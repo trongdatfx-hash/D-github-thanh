@@ -1,7 +1,7 @@
 {
   "source": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
   "resultsSource": "https://r.jina.ai/http://www.forexfactory.com/calendar?week=this",
-  "updatedAt": "2026-12-30T00:31:50.251Z",
+  "updatedAt": "2027-01-02T06:02:57.433Z",
   "events": [
     {
       "title": "Bank Holiday",
@@ -379,6 +379,16 @@
       "date": "2027-01-01T13:00:00.000Z",
       "timestamp": 1798808400000,
       "impact": "Holiday",
+      "actual": "",
+      "forecast": "",
+      "previous": ""
+    },
+    {
+      "title": "President Trump Speaks",
+      "country": "USD",
+      "date": "2027-01-02T14:00:00.000Z",
+      "timestamp": 1798898400000,
+      "impact": "Medium",
       "actual": "",
       "forecast": "",
       "previous": ""
